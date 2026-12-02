@@ -1,0 +1,446 @@
+import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@/types";
+
+export const androidAppSpecs = {
+  packageName: "com.sumanonline.sumanmovies",
+  repositoryVersionName: "1.2.0",
+  repositoryVersionCode: 3,
+  minSdk: 26,
+  minAndroidVersion: "Android 8.0 (API 26)",
+  targetSdk: 35,
+  targetAndroidVersion: "Android 15 (API 35)",
+  compileSdk: 35,
+  architectures: ["arm64-v8a", "armeabi-v7a", "x86_64"],
+  media3Version: "1.5.0",
+  roomSchemaVersion: 5,
+  kotlinVersion: "2.0.21",
+  composeBom: "2024.11.00",
+  tvSupport: {
+    isAvailable: false,
+    hasLeanbackLauncher: false,
+    statusLabel: "Not yet verified",
+    explanation:
+      "AndroidManifest.xml currently declares standard mobile/tablet LAUNCHER intent filters without android.software.leanback or LEANBACK_LAUNCHER. Dedicated Android TV support is not available in the current build.",
+  },
+  permissions: [
+    {
+      name: "INTERNET",
+      purpose: "Fetch catalog metadata, resolve streams, sync user preferences, and download media.",
+    },
+    {
+      name: "ACCESS_NETWORK_STATE",
+      purpose: "Detect connectivity changes, enforce Wi-Fi-only download rules, and trigger backoff retries.",
+    },
+    {
+      name: "WAKE_LOCK",
+      purpose: "Keep the device awake during active video playback and background downloads.",
+    },
+    {
+      name: "POST_NOTIFICATIONS",
+      purpose: "Display download progress, pause/resume/cancel controls, and completion notifications.",
+    },
+    {
+      name: "FOREGROUND_SERVICE & FOREGROUND_SERVICE_DATA_SYNC",
+      purpose: "Run DownloadForegroundService reliably while downloading HLS segments or direct files.",
+    },
+    {
+      name: "WRITE_EXTERNAL_STORAGE (maxSdkVersion 28)",
+      purpose: "Save downloaded media files on Android 8.0–9.0 devices.",
+    },
+  ],
+  externalServices: [
+    "Firebase Analytics, Firebase Auth (optional Google Sign-In via Credential Manager), and Cloud Firestore (for syncing watchlist, history, and preferences when signed in)",
+    "TMDB metadata proxy & AniList GraphQL API for catalog, artwork, and episode details",
+    "TheIntroDB for intro, recap, and credits skip segments",
+    "Cloudflare Workers backend proxy & configured streaming providers",
+  ],
+};
+
+export const trustAttributes = [
+  "Free to use",
+  "Ad-free interface",
+  "Offline viewing",
+  "Android 8.0+ compatible",
+  "Media3 1.5.0 playback",
+];
+
+export const productFeatures: ProductFeature[] = [
+  {
+    id: "movie-series-discovery",
+    title: "Movies & TV Series",
+    description:
+      "Browse trending titles, curated category rails, season breakdowns, and full episode lists enriched with TMDB metadata.",
+    category: "discovery",
+    iconName: "Film",
+  },
+  {
+    id: "multi-provider-search",
+    title: "Search & Multi-Server Discovery",
+    description:
+      "Search across supported providers with persistent local search history, server health checks, and automatic fallback.",
+    category: "discovery",
+    iconName: "Search",
+  },
+  {
+    id: "live-tv-iptv",
+    title: "Live TV & IPTV Streaming",
+    description:
+      "Browse categorized live channels across Entertainment, Movies, Sports, News, and Music with live-window error recovery.",
+    category: "discovery",
+    iconName: "Radio",
+    qualification: "Channel availability depends on upstream IPTV playlists.",
+  },
+  {
+    id: "watch-history-watchlist",
+    title: "Continue Watching & Watchlist",
+    description:
+      "Room database v5 tracks playback position, episode progress, and favorites locally with optional Firestore cloud sync.",
+    category: "discovery",
+    iconName: "Bookmark",
+  },
+  {
+    id: "media3-exoplayer",
+    title: "AndroidX Media3 ExoPlayer",
+    description:
+      "Hardware-accelerated adaptive HLS and DASH playback powered by Media3 1.5.0 with Jellyfin FFmpeg audio decoder fallback.",
+    category: "player",
+    iconName: "Play",
+  },
+  {
+    id: "audio-subtitles",
+    title: "Multi-Audio & Subtitle Tracks",
+    description:
+      "Switch audio languages (including AC3, EAC3, TrueHD, and DTS via FFmpeg) and customize subtitle tracks mid-playback.",
+    category: "player",
+    iconName: "Subtitles",
+  },
+  {
+    id: "gesture-pip-controls",
+    title: "Gestures, Speed & Picture-in-Picture",
+    description:
+      "Swipe vertically for brightness and volume, double-tap to seek 10s, adjust playback speed, change aspect ratio, or enter PiP.",
+    category: "player",
+    iconName: "Sliders",
+  },
+  {
+    id: "smart-skip-preview",
+    title: "Auto-Skip & Seek Previews",
+    description:
+      "TheIntroDB intro/recap/credits skipping, end-of-episode Next Episode prompt, and proactive seek-bar frame previews.",
+    category: "player",
+    iconName: "FastForward",
+  },
+  {
+    id: "hls-mp4-remux",
+    title: "Segmented HLS to MP4 Remuxer",
+    description:
+      "Concurrently downloads M3U8 TS segments and remuxes them via MediaRemuxer into standard, seekable MP4 files.",
+    category: "downloads",
+    iconName: "Download",
+  },
+  {
+    id: "foreground-download-controls",
+    title: "Background Queue & Telemetry",
+    description:
+      "Runs in a foreground service with pause, resume, cancel actions, live MB/s throughput, and remaining time estimates.",
+    category: "downloads",
+    iconName: "Gauge",
+  },
+  {
+    id: "offline-playback-share",
+    title: "Persistent Offline Library",
+    description:
+      "Play authorized downloaded media offline inside SumanMovies or open files in external players via FileProvider.",
+    category: "downloads",
+    iconName: "HardDrive",
+  },
+  {
+    id: "anilist-anime-hub",
+    title: "AniList-Enriched Anime Hub",
+    description:
+      "Dedicated ReAnime and AnimeXin views with GraphQL metadata, relations, compact/list episode pickers, and SUB/DUB tags.",
+    category: "anime",
+    iconName: "Sparkles",
+  },
+  {
+    id: "inline-anime-player",
+    title: "Inline & Fullscreen Anime Player",
+    description:
+      "Seamless sensor-landscape fullscreen transitions, mirror racing, and automatic prequel/sequel episode progression.",
+    category: "anime",
+    iconName: "Maximize2",
+  },
+  {
+    id: "theme-accents",
+    title: "Dark, Light & 7 Accent Palettes",
+    description:
+      "Switch between Dark, Light, or System themes with 7 curated accent palettes and configurable home navigation styles.",
+    category: "personalization",
+    iconName: "Palette",
+  },
+  {
+    id: "native-compose-stack",
+    title: "Native Kotlin & Material 3",
+    description:
+      "Built with Kotlin 2.0, Jetpack Compose, Material 3, Room DB, and Android 15 edge-to-edge display cutout support.",
+    category: "platform",
+    iconName: "Smartphone",
+  },
+];
+
+export const screenshotEntries: ScreenshotEntry[] = [
+  {
+    id: "home-discover",
+    title: "Home & Discover",
+    category: "Home and Discover",
+    platform: "mobile",
+    description: "Trending hero showcase, Continue Watching rail, and category carousels.",
+    alt: "SumanMovies Home screen layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+  {
+    id: "details-episodes",
+    title: "Content Details & Seasons",
+    category: "Content details",
+    platform: "mobile",
+    description: "TMDB metadata, season selector, multi-server stream picker, and watchlist toggle.",
+    alt: "SumanMovies Content details layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+  {
+    id: "modern-player",
+    title: "Modern Video Player",
+    category: "Modern media player",
+    platform: "mobile",
+    description: "Landscape Media3 ExoPlayer with gesture overlays, seek preview, and Next Episode prompt.",
+    alt: "SumanMovies Modern Video Player layout preview",
+    imageSrc: null,
+    aspectRatio: "landscape",
+    isPlaceholder: true,
+  },
+  {
+    id: "quality-servers-drawer",
+    title: "Quality & Servers Drawer",
+    category: "Playback settings",
+    platform: "mobile",
+    description: "In-player drawer to switch streaming servers, resolutions, and source sizes without leaving playback.",
+    alt: "SumanMovies Quality and Servers drawer layout preview",
+    imageSrc: null,
+    aspectRatio: "landscape",
+    isPlaceholder: true,
+  },
+  {
+    id: "offline-downloads",
+    title: "Download Manager",
+    category: "Downloads",
+    platform: "mobile",
+    description: "Foreground HLS segment downloader with MB/s speed telemetry, pause/resume, and MP4 remuxing.",
+    alt: "SumanMovies Offline Download Manager layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+  {
+    id: "live-tv",
+    title: "Live TV & IPTV",
+    category: "Live TV",
+    platform: "mobile",
+    description: "Categorized channel directory with adaptive M3U8 playback and live-window recovery.",
+    alt: "SumanMovies Live TV layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+  {
+    id: "anime-hub",
+    title: "Anime Hub (ReAnime)",
+    category: "Anime",
+    platform: "mobile",
+    description: "AniList-powered anime browsing with inline player, episode grid, and SUB/DUB indicators.",
+    alt: "SumanMovies Anime Hub layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+  {
+    id: "theme-customization",
+    title: "Theme & Accent Customization",
+    category: "Theme customization",
+    platform: "mobile",
+    description: "Dark, Light, and System appearance modes with 7 accent palettes and navigation layout options.",
+    alt: "SumanMovies Theme Customization layout preview",
+    imageSrc: null,
+    aspectRatio: "portrait",
+    isPlaceholder: true,
+  },
+];
+
+export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.0",
+    date: "2026-12-02",
+    summary:
+      "Upgrades Main Player and ReAnime Inline Player with smart intro/recap/outro skipping, automatic next-episode playback, and resilient anime stream resolution.",
+    added: [
+      "Auto-Skip Intro, Recap & Outro integrated with TheIntroDB and configurable toggles.",
+      "Auto-Play Next Episode and sequel season transitions across Main Player and ReAnime Inline Player.",
+      "Updated AboutProjectScreen with official launcher brand icon.",
+    ],
+    changed: [
+      "Decoupled skip-segment resolution from video startup and extracted tmdbId directly from ReAnime metadata.",
+      "Added concurrent anime details + episode resolution, staggered mirror racing, and parallel backup probing.",
+      "Upgraded ReAnime ExoPlayer to use PlaybackNetworkConfig, PlayerCacheManager disk caching, FFmpeg fallback, and fast-start LoadControl.",
+    ],
+    fixed: [
+      "Fixed silent 00:00 / 00:00 freeze in ReAnimeDetailsScreen with automatic server fallback and Retry controls.",
+      "Fixed auto-skip intro/recap/outro detection edge cases.",
+    ],
+  },
+  {
+    version: "1.1.0",
+    date: "2026-11-24",
+    summary:
+      "Introduces Live TV & IPTV streaming, dedicated anime providers, in-player Quality & Servers drawer, segmented HLS-to-MP4 downloader, and Room DB v5.",
+    added: [
+      "Live TV & IPTV categorized channel directory with M3U8 live window recovery.",
+      "Dedicated AnimeXin and ReAnime provider hubs.",
+      "In-player Quality & Servers drawer with live server switching and direct download trigger.",
+      "Segmented HLS TS downloader with MediaRemuxer TS-to-MP4 conversion and foreground service notifications.",
+      "Dedicated AboutProjectScreen and automated Gradle APK copy tasks.",
+    ],
+    changed: [
+      "Promoted dynamic version metadata via BuildConfig across screens.",
+      "Improved MovieBox full-length stream filtering, multilingual dub/subtitle matching, and 30s timeout resilience.",
+      "Migrated Room database to v5 with backdropUrl and stillUrl columns.",
+      "Added jittered exponential backoff and URI-independent cache keys in PlayerCacheManager.",
+    ],
+    fixed: [
+      "Fixed MovieBox series episode/season parsing and NumberFormatException on rating parsing.",
+      "Added automatic 1080p fallback for non-HEVC devices on 4K streams.",
+      "Fixed subtitle contrast across light and dark themes.",
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-11-19",
+    summary: "Initial stable release of the SumanMovies Android application.",
+    added: [
+      "Multi-provider streaming engine with server health checks and fallback.",
+      "Media3 ExoPlayer with gesture controls, dynamic aspect ratios, and PiP.",
+      "Room database local watch history and favorites.",
+    ],
+    changed: [],
+    fixed: [],
+  },
+];
+
+export const faqItems: FaqItem[] = [
+  {
+    id: "what-is-sumanmovies",
+    category: "General",
+    question: "What is SumanMovies?",
+    answer:
+      "SumanMovies is a native Android application built with Kotlin, Jetpack Compose, Material 3, and AndroidX Media3 ExoPlayer. It unifies catalog discovery, multi-server playback, AniList-enriched anime browsing, live IPTV streaming, and offline downloading in an ad-free interface.",
+  },
+  {
+    id: "is-it-free",
+    category: "General",
+    question: "Is SumanMovies free?",
+    answer:
+      "Yes. SumanMovies is free to use with no subscription fees or in-app paywalls.",
+  },
+  {
+    id: "contains-ads",
+    category: "General",
+    question: "Does SumanMovies contain advertisements?",
+    answer:
+      "No. Both the SumanMovies Android application and this official promotional website are completely ad-free, with no ad SDKs, pop-ups, or monetized download links.",
+  },
+  {
+    id: "supported-android",
+    category: "General",
+    question: "Which Android versions are supported?",
+    answer:
+      "SumanMovies requires Android 8.0 (Oreo, API 26) or higher and targets Android 15 (API 35) across arm64-v8a, armeabi-v7a, and x86_64 architectures.",
+  },
+  {
+    id: "android-tv-support",
+    category: "General",
+    question: "Is Android TV supported?",
+    answer:
+      "Not yet. Inspection of AndroidManifest.xml confirms the current build targets Android phones and tablets and does not yet declare android.software.leanback or LEANBACK_LAUNCHER. Dedicated Android TV support will be listed once verified in a signed TV or universal release.",
+  },
+  {
+    id: "offline-viewing",
+    category: "Downloads & Offline",
+    question: "Can I watch authorized downloaded content offline?",
+    answer:
+      "Yes. SumanMovies includes a foreground download manager with pause, resume, cancel, and speed telemetry. Segmented HLS streams are remuxed into standard seekable MP4 files for offline playback inside the app or external players via FileProvider. Users are responsible for only downloading content they are authorized to access.",
+  },
+  {
+    id: "subtitles-support",
+    category: "Playback & Features",
+    question: "Does SumanMovies support subtitles?",
+    answer:
+      "Yes. The Media3 player supports switching subtitle tracks, configuring default subtitle language preferences, and adapting subtitle contrast across light and dark themes.",
+  },
+  {
+    id: "multi-audio",
+    category: "Playback & Features",
+    question: "Does it support multiple audio tracks?",
+    answer:
+      "Yes. You can switch between available audio tracks directly inside the player, backed by Media3 and the Jellyfin FFmpeg decoder extension for formats like AC3, EAC3, TrueHD, and DTS when present in the stream.",
+  },
+  {
+    id: "4k-playback",
+    category: "Playback & Features",
+    question: "Is 4K playback supported?",
+    answer:
+      "Resolutions up to 4K UHD are supported depending on the selected media source and device hardware codec capabilities. On devices without HEVC 4K support, the player automatically falls back to 1080p.",
+  },
+  {
+    id: "how-to-install",
+    category: "Installation & Updates",
+    question: "How do I install the APK?",
+    answer:
+      "Download an official signed release APK from the Downloads page or GitHub Releases, open the file on your Android device, allow installation from that source when prompted by Android, and follow the installer steps. Keep Google Play Protect enabled.",
+  },
+  {
+    id: "how-to-update",
+    category: "Installation & Updates",
+    question: "How do I update the application?",
+    answer:
+      "Check the Downloads or Changelog page (or the in-app update checker in Profile/Settings) for newer signed releases. Installing a newer APK signed with the same release key updates the app while preserving your local Room database.",
+  },
+  {
+    id: "install-warning",
+    category: "Installation & Updates",
+    question: "Why might Android display an installation warning?",
+    answer:
+      "Android displays a standard prompt whenever you install an APK outside of Google Play. Granting permission for your browser or file manager to install apps lets you proceed safely while keeping Play Protect active.",
+  },
+  {
+    id: "previous-versions",
+    category: "Installation & Updates",
+    question: "Where can I find previous versions?",
+    answer:
+      "Published release history and assets are fetched dynamically from GitHub Releases and displayed on the Changelog page, alongside the full commit-backed CHANGELOG.md history.",
+  },
+  {
+    id: "report-issue",
+    category: "Installation & Updates",
+    question: "Where can I report an issue?",
+    answer:
+      "You can report bugs, playback issues, or feature requests directly on the official GitHub repository Issues tracker via the Support page.",
+  },
+  {
+    id: "source-code",
+    category: "General",
+    question: "Can I view the application source code?",
+    answer:
+      "Yes. The project source code, Android application, Cloudflare Workers backend, and release history are hosted on GitHub at github.com/SumanCH8514/SumanMovies-Android-App-Project.",
+  },
+];
