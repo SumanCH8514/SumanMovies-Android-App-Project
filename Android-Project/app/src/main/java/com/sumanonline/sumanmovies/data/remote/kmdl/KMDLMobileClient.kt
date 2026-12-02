@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import kotlinx.coroutines.Dispatchers
@@ -79,26 +80,30 @@ class KMDLMobileClient {
         }
     }
 
-    suspend fun search(query: String, driveIndex: Int? = null): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        driveIndex: Int? = null,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
 
         val primaryDrive = driveIndex ?: 0
-        var rawItems = searchDrive(primaryDrive, trimmed)
+        var rawItems = searchDrive(primaryDrive, trimmed, probeTracker)
         if (rawItems.isEmpty() && primaryDrive != 0) {
-            rawItems = searchDrive(0, trimmed)
+            rawItems = searchDrive(0, trimmed, probeTracker)
         }
         if (rawItems.isEmpty() && primaryDrive != 2) {
-            rawItems = searchDrive(2, trimmed)
+            rawItems = searchDrive(2, trimmed, probeTracker)
         }
         if (rawItems.isEmpty() && primaryDrive != 1) {
-            rawItems = searchDrive(1, trimmed)
+            rawItems = searchDrive(1, trimmed, probeTracker)
         }
         if (rawItems.isEmpty() && primaryDrive != 4) {
-            rawItems = searchDrive(4, trimmed)
+            rawItems = searchDrive(4, trimmed, probeTracker)
         }
         if (rawItems.isEmpty() && primaryDrive != 5) {
-            rawItems = searchDrive(5, trimmed)
+            rawItems = searchDrive(5, trimmed, probeTracker)
         }
 
         val hasFolders = rawItems.any { it.genres.contains("Folder") }
@@ -139,7 +144,11 @@ class KMDLMobileClient {
         }
     }
 
-    private fun searchDrive(driveIndex: Int, query: String): List<MediaItem> {
+    private fun searchDrive(
+        driveIndex: Int,
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val endpoint = "$baseUrl/$driveIndex:search?q=$encodedQuery"
@@ -153,8 +162,9 @@ class KMDLMobileClient {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return emptyList()
-                val body = response.body?.string() ?: return emptyList()
+                val body = response.body?.string()
+                probeTracker?.recordSearchResponse(response.code, body, "kmdl.eu.org")
+                if (!response.isSuccessful || body == null) return emptyList()
                 val json = gson.fromJson(body, JsonObject::class.java)
                 val files = json.getAsJsonObject("data")?.getAsJsonArray("files") ?: return emptyList()
 
@@ -169,7 +179,8 @@ class KMDLMobileClient {
                 }
                 items
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -250,7 +261,8 @@ class KMDLMobileClient {
     suspend fun resolveStreamAndSubtitles(
         mediaId: String,
         season: Int = 1,
-        episode: Int = 1
+        episode: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = withContext(Dispatchers.IO) {
         try {
             val parts = mediaId.removePrefix("kmdl:").split(":")
@@ -316,8 +328,9 @@ class KMDLMobileClient {
                     val subfolders = mutableListOf<Pair<String, String>>()
 
                     client.newCall(listReq).execute().use { resp ->
-                        if (!resp.isSuccessful) return
-                        val body = resp.body?.string() ?: ""
+                        val body = resp.body?.string()
+                        probeTracker?.recordStreamResponse(resp.code, body, "kmdl.eu.org")
+                        if (!resp.isSuccessful || body == null) return
                         val json = gson.fromJson(body, JsonObject::class.java)
                         val files = json.getAsJsonObject("data")?.getAsJsonArray("files") ?: return
 
@@ -390,7 +403,9 @@ class KMDLMobileClient {
                         val subPath = "${path.trimEnd('/')}/$enc/"
                         exploreFolder(subPath, mirrorLabel, depth + 1)
                     }
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    probeTracker?.recordStreamException(e)
+                }
             }
 
             for ((mIdx, fId) in fileIds.withIndex()) {
@@ -406,12 +421,15 @@ class KMDLMobileClient {
                         .build()
 
                     client.newCall(pathReq).execute().use { resp ->
-                        if (resp.isSuccessful) {
-                            val body = resp.body?.string() ?: ""
+                        val body = resp.body?.string()
+                        probeTracker?.recordStreamResponse(resp.code, body, "kmdl.eu.org")
+                        if (resp.isSuccessful && body != null) {
                             folderPath = gson.fromJson(body, JsonObject::class.java)?.get("path")?.asString ?: ""
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    probeTracker?.recordStreamException(e)
+                }
 
                 if (folderPath.isBlank() && driveIndex != 0) {
                     try {
@@ -496,8 +514,12 @@ class KMDLMobileClient {
             }
 
             val matchedVideos = filterEpisodeVideos(collectedVideos, season, episode)
+            if (matchedVideos.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(matchedVideos.size)
+            }
             Pair(matchedVideos, collectedSubtitles)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordStreamException(e)
             Pair(emptyList(), emptyList())
         }
     }

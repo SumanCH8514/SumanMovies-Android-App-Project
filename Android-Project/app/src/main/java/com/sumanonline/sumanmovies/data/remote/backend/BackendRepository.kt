@@ -2,9 +2,14 @@ package com.sumanonline.sumanmovies.data.remote.backend
 
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.models.cleanMediaFileName
+import com.sumanonline.sumanmovies.data.models.deduplicateStreams
+import com.sumanonline.sumanmovies.data.models.extractMediaFileNameFromUrl
 import okhttp3.OkHttpClient
+import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
@@ -23,9 +28,14 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
 
     private val api = retrofit.create(BackendApi::class.java)
 
-    suspend fun search(query: String, provider: String? = null): List<MediaItem> {
+    suspend fun search(
+        query: String,
+        provider: String? = null,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val resp = api.search(query, provider)
+            probeTracker?.recordSearchResponse(200)
             resp.data.map { dto ->
                 val type = when (dto.mediaType.lowercase()) {
                     "series", "tv" -> MediaType.SERIES
@@ -42,7 +52,11 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
                     provider = dto.provider
                 )
             }
-        } catch (_: Exception) {
+        } catch (e: HttpException) {
+            probeTracker?.recordSearchResponse(e.code())
+            emptyList()
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -51,13 +65,28 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
         provider: String,
         id: String,
         season: Int = 1,
-        episode: Int = 1
+        episode: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         return try {
             val resp = api.getStreams(provider, id, season, episode)
+            probeTracker?.recordStreamResponse(200)
             val streamData = resp.data ?: return Pair(emptyList(), emptyList())
 
+            val isDramachi = provider.equals("dramachi", ignoreCase = true)
             val streams = streamData.streams?.map { s ->
+                val extractedFileName = extractMediaFileNameFromUrl(s.url)
+                val explicitTitle = s.fileName?.takeIf { it.isNotBlank() }
+                    ?: s.title?.takeIf { it.isNotBlank() }
+                val resolvedTitle = if (isDramachi) {
+                    explicitTitle
+                        ?.takeIf { !it.startsWith("Dramachi CDN", ignoreCase = true) }
+                        ?.let { cleanMediaFileName(it) }
+                        ?: extractedFileName
+                        ?: s.label.takeIf { it.isNotBlank() }
+                } else {
+                    explicitTitle
+                }
                 StreamSource(
                     quality = s.quality,
                     format = s.format,
@@ -68,9 +97,10 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
                     codec = s.codec,
                     label = s.label,
                     provider = provider,
-                    audioLangs = s.audioLangs
+                    audioLangs = s.audioLangs,
+                    title = resolvedTitle
                 )
-            } ?: emptyList()
+            }?.deduplicateStreams() ?: emptyList()
 
             val subs = streamData.subtitles?.map { sub ->
                 SubtitleTrack(
@@ -82,8 +112,15 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
                 )
             } ?: emptyList()
 
+            if (streams.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(streams.size)
+            }
             Pair(streams, subs)
-        } catch (_: Exception) {
+        } catch (e: HttpException) {
+            probeTracker?.recordStreamResponse(e.code())
+            Pair(emptyList(), emptyList())
+        } catch (e: Exception) {
+            probeTracker?.recordStreamException(e)
             Pair(emptyList(), emptyList())
         }
     }

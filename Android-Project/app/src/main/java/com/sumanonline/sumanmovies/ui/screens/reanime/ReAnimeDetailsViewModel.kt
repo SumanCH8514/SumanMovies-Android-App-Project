@@ -2,8 +2,11 @@ package com.sumanonline.sumanmovies.ui.screens.reanime
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sumanonline.sumanmovies.SumanMoviesApp
 import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.data.models.MediaSegment
+import com.sumanonline.sumanmovies.data.models.MediaSegmentType
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ReAnimeAnimeDetails
 import com.sumanonline.sumanmovies.data.models.ReAnimeEpisode
@@ -12,10 +15,17 @@ import com.sumanonline.sumanmovies.data.models.ReAnimeSeasonRelation
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class ReAnimeEpisodeFilter(val label: String) {
     ALL("ALL"),
@@ -40,14 +50,60 @@ data class ReAnimeDetailsUiState(
     val isLoadingPlayback: Boolean = false,
     val playbackError: String? = null,
     val isWebEmbedMode: Boolean = false,
-    val isFullscreen: Boolean = false
+    val isFullscreen: Boolean = false,
+    val resumePositionMs: Long = 0L,
+    val savedPositionNotice: String? = null,
+    val skipSegments: List<MediaSegment> = emptyList(),
+    val currentSkipSegment: MediaSegment? = null,
+    val autoSkipNotice: String? = null,
+    val autoPlayNextEpisode: Boolean = true,
+    val autoSkipIntro: Boolean = false,
+    val autoSkipCredits: Boolean = false
 ) {
+    val orderedEpisodes: List<ReAnimeEpisode>
+        get() {
+            val eps = details?.episodes
+            if (!eps.isNullOrEmpty()) {
+                return eps.sortedBy { it.episodeNumber }.distinctBy { it.episodeNumber }
+            }
+            val total = details?.episodesTotal ?: 0
+            return if (total > 0) {
+                (1..total).map { ReAnimeEpisode(episodeNumber = it, title = "Episode $it") }
+            } else {
+                emptyList()
+            }
+        }
+
     val totalEpisodesCount: Int
         get() = details?.episodes?.size ?: details?.episodesTotal ?: 0
 
+    val previousEpisode: ReAnimeEpisode?
+        get() = orderedEpisodes.lastOrNull { it.episodeNumber < currentlyPlayingEpisode }
+
+    val nextEpisode: ReAnimeEpisode?
+        get() = orderedEpisodes.firstOrNull { it.episodeNumber > currentlyPlayingEpisode }
+
+    val prequelSeason: ReAnimeSeasonRelation?
+        get() = details?.seasons?.firstOrNull { it.relationType.equals("PREQUEL", ignoreCase = true) }
+
+    val sequelSeason: ReAnimeSeasonRelation?
+        get() = details?.seasons?.firstOrNull { it.relationType.equals("SEQUEL", ignoreCase = true) }
+
+    val hasNextEpisode: Boolean
+        get() = details != null && (nextEpisode != null || sequelSeason != null)
+
+    val hasPreviousEpisode: Boolean
+        get() = details != null && (previousEpisode != null || prequelSeason != null)
+
+    val nextEpisodeLabel: String?
+        get() = nextEpisode?.let { "Ep ${it.episodeNumber}" } ?: sequelSeason?.let { "Next Season" }
+
+    val previousEpisodeLabel: String?
+        get() = previousEpisode?.let { "Ep ${it.episodeNumber}" } ?: prequelSeason?.let { "Prev Season" }
+
     val chunkOptions: List<Pair<Int, String>>
         get() {
-            val total = totalEpisodesCount
+            val total = maxOf(totalEpisodesCount, orderedEpisodes.lastOrNull()?.episodeNumber ?: 0)
             if (total <= 0) return listOf(0 to "1-1")
             val chunks = mutableListOf<Pair<Int, String>>()
             var start = 1
@@ -68,18 +124,18 @@ data class ReAnimeDetailsUiState(
         }
 
     val currentPlayingEpisodeObj: ReAnimeEpisode?
-        get() = details?.episodes?.firstOrNull { it.episodeNumber == currentlyPlayingEpisode }
+        get() = orderedEpisodes.firstOrNull { it.episodeNumber == currentlyPlayingEpisode }
 
     val displayedEpisodes: List<ReAnimeEpisode>
         get() {
-            val all = details?.episodes ?: emptyList()
+            val all = orderedEpisodes
             if (searchQuery.isNotBlank()) {
                 val q = searchQuery.trim().lowercase()
                 return all.filter { ep ->
                     ep.episodeNumber.toString() == q ||
-                    ep.title.lowercase().contains(q) ||
-                    "episode ${ep.episodeNumber}".contains(q) ||
-                    "ep ${ep.episodeNumber}".contains(q)
+                        ep.title.lowercase().contains(q) ||
+                        "episode ${ep.episodeNumber}".contains(q) ||
+                        "ep ${ep.episodeNumber}".contains(q)
                 }
             }
 
@@ -111,22 +167,156 @@ class ReAnimeDetailsViewModel(
     private val _uiState = MutableStateFlow(ReAnimeDetailsUiState())
     val uiState: StateFlow<ReAnimeDetailsUiState> = _uiState.asStateFlow()
 
+    private var currentTrackedPositionMs: Long = 0L
+    private var currentTrackedDurationMs: Long = 0L
+    private var lastSavedTimestamp: Long = 0L
+    private val dismissedSegmentTypes = mutableSetOf<MediaSegmentType>()
+    private val failedServerAccessIds = mutableSetOf<String>()
+    private var autoSkipNoticeJob: Job? = null
+    private var loadDetailsJob: Job? = null
+    private var episodePlaybackJob: Job? = null
+    private var skipSegmentsJob: Job? = null
+    private var switchServerJob: Job? = null
+    private var playbackRequestToken: Long = 0L
+    private var detailsRequestToken: Long = 0L
+    private var preferredServerName: String? = null
+    private var preferredServerType: String? = null
+    private var userPreferredWebEmbed: Boolean = false
+
     init {
         loadDetails(initialMediaId)
+        viewModelScope.launch {
+            try {
+                SumanMoviesApp.get().preferencesManager.autoPlayNextEpisode.collectLatest { autoPlay ->
+                    _uiState.value = _uiState.value.copy(autoPlayNextEpisode = autoPlay)
+                }
+            } catch (_: Exception) {}
+        }
+        viewModelScope.launch {
+            try {
+                SumanMoviesApp.get().preferencesManager.autoSkipIntro.collectLatest { autoIntro ->
+                    _uiState.value = _uiState.value.copy(autoSkipIntro = autoIntro)
+                }
+            } catch (_: Exception) {}
+        }
+        viewModelScope.launch {
+            try {
+                SumanMoviesApp.get().preferencesManager.autoSkipCredits.collectLatest { autoCredits ->
+                    _uiState.value = _uiState.value.copy(autoSkipCredits = autoCredits)
+                }
+            } catch (_: Exception) {}
+        }
     }
 
-    fun loadDetails(mediaId: String) {
-        viewModelScope.launch {
+    fun loadDetails(
+        mediaId: String,
+        targetEpisodeNumber: Int? = null,
+        startAtLastEpisode: Boolean = false
+    ) {
+        saveCurrentProgress()
+        loadDetailsJob?.cancel()
+        episodePlaybackJob?.cancel()
+        skipSegmentsJob?.cancel()
+        switchServerJob?.cancel()
+        playbackRequestToken++
+        val requestToken = ++detailsRequestToken
+        currentTrackedPositionMs = 0L
+        currentTrackedDurationMs = 0L
+        lastSavedTimestamp = 0L
+        dismissedSegmentTypes.clear()
+        failedServerAccessIds.clear()
+
+        loadDetailsJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
                 errorMessage = null,
-                selectedSeasonId = mediaId
+                selectedSeasonId = mediaId,
+                playbackInfo = null,
+                selectedServer = null,
+                selectedStream = null,
+                isLoadingPlayback = false,
+                playbackError = null,
+                resumePositionMs = 0L,
+                savedPositionNotice = null,
+                skipSegments = emptyList(),
+                currentSkipSegment = null
             )
+            var earlyEp: Int? = null
+            var earlyPlaybackDeferred: Deferred<ReAnimePlaybackInfo?>? = null
             try {
+                val cleanId = mediaId.removePrefix("reanime:").trim()
+                val idParts = cleanId.split(":")
+                val parsedAnilistId = if (idParts.size >= 2) idParts[0].toIntOrNull() else null
+                val parsedSlug = if (idParts.size >= 2) idParts[1].takeIf { it.isNotBlank() } else null
+
+                if (targetEpisodeNumber == null && !startAtLastEpisode && parsedAnilistId != null && parsedSlug != null) {
+                    val earlyProgress = try {
+                        repository.getLatestProgressForMedia("reanime:$parsedSlug")
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val candidateEp = if (earlyProgress != null && earlyProgress.episodeNumber > 0 && !earlyProgress.isCompleted) {
+                        earlyProgress.episodeNumber
+                    } else {
+                        1
+                    }
+                    earlyEp = candidateEp
+                    val filterHintType = when (_uiState.value.filterType) {
+                        ReAnimeEpisodeFilter.DUB -> "dub"
+                        ReAnimeEpisodeFilter.SUB -> "sub"
+                        ReAnimeEpisodeFilter.ALL -> null
+                    }
+                    val effectivePrefType = preferredServerType ?: filterHintType
+                    earlyPlaybackDeferred = async {
+                        try {
+                            repository.resolveReAnimePlayback(
+                                anilistId = parsedAnilistId,
+                                slug = parsedSlug,
+                                episodeNumber = candidateEp,
+                                preferredServerName = preferredServerName,
+                                preferredDataType = effectivePrefType
+                            )
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+
                 val result = repository.getReAnimeAnimeDetails(mediaId)
+                if (requestToken != detailsRequestToken) {
+                    earlyPlaybackDeferred?.cancel()
+                    return@launch
+                }
                 if (result != null) {
-                    val defaultEp = 1
-                    val chunkIdx = (defaultEp - 1) / 100
+                    val ordered = result.episodes.sortedBy { it.episodeNumber }.distinctBy { it.episodeNumber }
+                    val slug = result.slug.ifBlank { result.id.ifBlank { mediaId } }
+                    val mediaKey = "reanime:$slug"
+                    val latestProgress = try {
+                        repository.getLatestProgressForMedia(mediaKey)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (requestToken != detailsRequestToken) {
+                        earlyPlaybackDeferred?.cancel()
+                        return@launch
+                    }
+
+                    val defaultEp = when {
+                        startAtLastEpisode -> {
+                            ordered.lastOrNull()?.episodeNumber ?: result.episodesTotal.coerceAtLeast(1)
+                        }
+                        targetEpisodeNumber != null -> {
+                            ordered.firstOrNull { it.episodeNumber == targetEpisodeNumber }?.episodeNumber
+                                ?: ordered.firstOrNull()?.episodeNumber
+                                ?: targetEpisodeNumber
+                        }
+                        latestProgress != null && latestProgress.episodeNumber > 0 && !latestProgress.isCompleted &&
+                            (ordered.isEmpty() || ordered.any { it.episodeNumber == latestProgress.episodeNumber }) -> {
+                            latestProgress.episodeNumber
+                        }
+                        else -> ordered.firstOrNull()?.episodeNumber ?: 1
+                    }
+                    val chunkIdx = chunkIndexForEpisode(defaultEp)
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         details = result,
@@ -134,14 +324,28 @@ class ReAnimeDetailsViewModel(
                         currentlyPlayingEpisode = defaultEp,
                         errorMessage = null
                     )
-                    playEpisodeNumber(defaultEp, result)
+                    val matchingPreload = if (earlyEp == defaultEp) {
+                        earlyPlaybackDeferred
+                    } else {
+                        earlyPlaybackDeferred?.cancel()
+                        null
+                    }
+                    playEpisodeNumber(
+                        episodeNumber = defaultEp,
+                        currentDetails = result,
+                        forceReload = true,
+                        preloadedPlayback = matchingPreload
+                    )
                 } else {
+                    earlyPlaybackDeferred?.cancel()
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         errorMessage = "Unable to load anime details from ReAnime or AniList"
                     )
                 }
             } catch (e: Exception) {
+                earlyPlaybackDeferred?.cancel()
+                if (requestToken != detailsRequestToken) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     errorMessage = e.message ?: "Failed to load anime details"
@@ -150,23 +354,158 @@ class ReAnimeDetailsViewModel(
         }
     }
 
+    private fun chunkIndexForEpisode(episodeNumber: Int): Int {
+        return ((episodeNumber - 1).coerceAtLeast(0)) / 100
+    }
+
     fun playEpisode(episode: ReAnimeEpisode) {
         playEpisodeNumber(episode.episodeNumber, _uiState.value.details)
     }
 
-    fun playEpisodeNumber(episodeNumber: Int, currentDetails: ReAnimeAnimeDetails? = _uiState.value.details) {
-        val details = currentDetails ?: _uiState.value.details
-        _uiState.value = _uiState.value.copy(
-            currentlyPlayingEpisode = episodeNumber,
-            isLoadingPlayback = true,
-            playbackError = null
+    fun playNextEpisode() {
+        val state = _uiState.value
+        val nextEp = state.nextEpisode
+        if (nextEp != null) {
+            if (state.isLoadingPlayback && state.currentlyPlayingEpisode == nextEp.episodeNumber) return
+            playEpisodeNumber(nextEp.episodeNumber, state.details)
+            return
+        }
+        val sequel = state.sequelSeason ?: return
+        showAutoSkipNotice("Loading ${sequel.title}")
+        loadDetails(sequel.id)
+    }
+
+    fun playPreviousEpisode() {
+        val state = _uiState.value
+        val prevEp = state.previousEpisode
+        if (prevEp != null) {
+            if (state.isLoadingPlayback && state.currentlyPlayingEpisode == prevEp.episodeNumber) return
+            playEpisodeNumber(prevEp.episodeNumber, state.details)
+            return
+        }
+        val prequel = state.prequelSeason ?: return
+        showAutoSkipNotice("Loading ${prequel.title}")
+        loadDetails(prequel.id, startAtLastEpisode = true)
+    }
+
+    fun playEpisodeNumber(
+        episodeNumber: Int,
+        currentDetails: ReAnimeAnimeDetails? = _uiState.value.details,
+        forceReload: Boolean = false,
+        preloadedPlayback: Deferred<ReAnimePlaybackInfo?>? = null
+    ) {
+        val currentState = _uiState.value
+        if (!forceReload &&
+            currentState.currentlyPlayingEpisode == episodeNumber &&
+            !currentState.isLoadingPlayback &&
+            currentState.selectedStream != null &&
+            currentState.playbackError == null
+        ) {
+            return
+        }
+
+        val details = currentDetails ?: currentState.details
+        saveWatchProgressSnapshot(
+            details = details,
+            epNum = currentState.currentlyPlayingEpisode,
+            pos = currentTrackedPositionMs,
+            dur = currentTrackedDurationMs
         )
 
-        viewModelScope.launch {
+        episodePlaybackJob?.cancel()
+        skipSegmentsJob?.cancel()
+        switchServerJob?.cancel()
+        val requestToken = ++playbackRequestToken
+
+        currentTrackedPositionMs = 0L
+        currentTrackedDurationMs = 0L
+        lastSavedTimestamp = 0L
+        dismissedSegmentTypes.clear()
+        failedServerAccessIds.clear()
+
+        val chunkIdx = chunkIndexForEpisode(episodeNumber)
+        val filterHintType = when (currentState.filterType) {
+            ReAnimeEpisodeFilter.DUB -> "dub"
+            ReAnimeEpisodeFilter.SUB -> "sub"
+            ReAnimeEpisodeFilter.ALL -> null
+        }
+        val effectivePrefType = preferredServerType ?: filterHintType
+
+        _uiState.value = currentState.copy(
+            currentlyPlayingEpisode = episodeNumber,
+            selectedChunkIndex = chunkIdx,
+            playbackInfo = null,
+            selectedServer = null,
+            selectedStream = null,
+            isLoadingPlayback = true,
+            playbackError = null,
+            resumePositionMs = 0L,
+            savedPositionNotice = null,
+            skipSegments = emptyList(),
+            currentSkipSegment = null
+        )
+
+        val anilistId = details?.anilistId
+        val slug = details?.slug ?: initialMediaId
+        val mediaId = "reanime:${slug.ifBlank { details?.id ?: initialMediaId }}"
+        val historyKey = "$mediaId:s1e$episodeNumber"
+
+        skipSegmentsJob = viewModelScope.launch {
+            val segments = try {
+                repository.getSkipSegments(
+                    mediaId = mediaId,
+                    title = details?.displayTitle ?: "",
+                    type = MediaType.ANIME,
+                    year = details?.year,
+                    seasonNumber = 1,
+                    episodeNumber = episodeNumber,
+                    tmdbIdOverride = details?.tmdbId
+                )
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (requestToken == playbackRequestToken && _uiState.value.currentlyPlayingEpisode == episodeNumber) {
+                _uiState.value = _uiState.value.copy(skipSegments = segments)
+            }
+        }
+
+        episodePlaybackJob = viewModelScope.launch {
             try {
-                val anilistId = details?.anilistId
-                val slug = details?.slug ?: initialMediaId
-                val info = repository.resolveReAnimePlayback(anilistId, slug, episodeNumber)
+                val (savedProgress, info) = coroutineScope {
+                    val progressDeferred = async {
+                        try {
+                            repository.getWatchProgress(historyKey)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    val playbackDeferred = async {
+                        preloadedPlayback?.await() ?: repository.resolveReAnimePlayback(
+                            anilistId = anilistId,
+                            slug = slug,
+                            episodeNumber = episodeNumber,
+                            preferredServerName = preferredServerName,
+                            preferredDataType = effectivePrefType
+                        )
+                    }
+                    Pair(
+                        progressDeferred.await(),
+                        playbackDeferred.await()
+                    )
+                }
+
+                if (requestToken != playbackRequestToken) return@launch
+
+                val resumePos = if (savedProgress != null && savedProgress.positionMs > 5_000L && !savedProgress.isCompleted) {
+                    savedProgress.positionMs
+                } else 0L
+
+                val resumeNotice = if (resumePos > 0L) {
+                    val totalSec = resumePos / 1000
+                    val m = totalSec / 60
+                    val s = totalSec % 60
+                    String.format(java.util.Locale.US, "Resumed from %02d:%02d", m, s)
+                } else null
 
                 val selectedServer = info.selectedServer
                 val selectedStream = info.selectedStream
@@ -174,7 +513,7 @@ class ReAnimeDetailsViewModel(
                 val effectiveWebEmbed = if (info.directStreams.isEmpty() && !info.embedUrl.isNullOrBlank()) {
                     true
                 } else {
-                    _uiState.value.isWebEmbedMode
+                    userPreferredWebEmbed
                 }
 
                 _uiState.value = _uiState.value.copy(
@@ -183,11 +522,14 @@ class ReAnimeDetailsViewModel(
                     selectedStream = selectedStream,
                     isWebEmbedMode = effectiveWebEmbed,
                     isLoadingPlayback = false,
+                    resumePositionMs = resumePos,
+                    savedPositionNotice = resumeNotice,
                     playbackError = if (info.servers.isEmpty() && info.directStreams.isEmpty() && info.embedUrl.isNullOrBlank()) {
                         "No streaming source found for Episode $episodeNumber"
                     } else null
                 )
             } catch (e: Exception) {
+                if (requestToken != playbackRequestToken) return@launch
                 _uiState.value = _uiState.value.copy(
                     isLoadingPlayback = false,
                     playbackError = e.message ?: "Failed to resolve stream for Episode $episodeNumber"
@@ -196,8 +538,17 @@ class ReAnimeDetailsViewModel(
         }
     }
 
-    fun switchServer(server: ReAnimeServerOption) {
-        viewModelScope.launch {
+    fun switchServer(server: ReAnimeServerOption, isUserChoice: Boolean = true) {
+        if (isUserChoice) {
+            preferredServerName = server.serverName
+            preferredServerType = server.dataType
+            failedServerAccessIds.clear()
+        }
+        switchServerJob?.cancel()
+        val requestToken = playbackRequestToken
+        val targetEpisode = _uiState.value.currentlyPlayingEpisode
+
+        switchServerJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 selectedServer = server,
                 isLoadingPlayback = true,
@@ -205,6 +556,17 @@ class ReAnimeDetailsViewModel(
             )
             try {
                 val direct = repository.resolveReAnimeDirectStreams(server)
+                if (requestToken != playbackRequestToken || _uiState.value.currentlyPlayingEpisode != targetEpisode) {
+                    return@launch
+                }
+                if (direct.isEmpty() && !isUserChoice) {
+                    if (server.accessId.isNotBlank()) {
+                        failedServerAccessIds.add(server.accessId)
+                    }
+                    _uiState.value = _uiState.value.copy(isLoadingPlayback = false)
+                    handlePlaybackError("No streaming source found on ${server.serverName}")
+                    return@launch
+                }
                 val currentInfo = _uiState.value.playbackInfo
                 val updatedInfo = currentInfo?.copy(
                     selectedServer = server,
@@ -212,18 +574,82 @@ class ReAnimeDetailsViewModel(
                     directStreams = direct,
                     selectedStream = direct.firstOrNull()
                 )
+                val effectiveWebEmbed = if (direct.isEmpty() && server.embedUrl.isNotBlank()) {
+                    true
+                } else if (!isUserChoice && direct.isNotEmpty()) {
+                    false
+                } else {
+                    userPreferredWebEmbed
+                }
                 _uiState.value = _uiState.value.copy(
                     playbackInfo = updatedInfo,
                     selectedStream = direct.firstOrNull(),
-                    isLoadingPlayback = false
+                    isWebEmbedMode = effectiveWebEmbed,
+                    isLoadingPlayback = false,
+                    playbackError = if (direct.isEmpty() && server.embedUrl.isBlank()) {
+                        "No streaming source found on ${server.serverName}"
+                    } else null
                 )
             } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    isLoadingPlayback = false,
-                    playbackError = e.message ?: "Failed to switch server"
-                )
+                if (requestToken != playbackRequestToken || _uiState.value.currentlyPlayingEpisode != targetEpisode) {
+                    return@launch
+                }
+                if (!isUserChoice) {
+                    if (server.accessId.isNotBlank()) {
+                        failedServerAccessIds.add(server.accessId)
+                    }
+                    _uiState.value = _uiState.value.copy(isLoadingPlayback = false)
+                    handlePlaybackError(e.message ?: "Failed to switch server")
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingPlayback = false,
+                        playbackError = e.message ?: "Failed to switch server"
+                    )
+                }
             }
         }
+    }
+
+    fun handlePlaybackError(errorMessage: String) {
+        val state = _uiState.value
+        if (state.isLoadingPlayback || state.isWebEmbedMode) return
+        val currentServer = state.selectedServer
+        if (currentServer != null && currentServer.accessId.isNotBlank()) {
+            failedServerAccessIds.add(currentServer.accessId)
+        }
+        val servers = state.playbackInfo?.servers.orEmpty()
+        val untriedSameType = servers.firstOrNull { srv ->
+            srv.accessId.isNotBlank() &&
+                !failedServerAccessIds.contains(srv.accessId) &&
+                (currentServer == null || srv.dataType.equals(currentServer.dataType, ignoreCase = true))
+        }
+        val untriedOtherType = if (preferredServerType == null) {
+            servers.firstOrNull { srv ->
+                srv.accessId.isNotBlank() && !failedServerAccessIds.contains(srv.accessId)
+            }
+        } else {
+            null
+        }
+        val nextServer = untriedSameType ?: untriedOtherType
+        if (nextServer != null) {
+            showAutoSkipNotice("Switching to ${nextServer.serverName}...")
+            switchServer(nextServer, isUserChoice = false)
+            return
+        }
+        if (!state.playbackInfo?.embedUrl.isNullOrBlank()) {
+            _uiState.value = state.copy(
+                isWebEmbedMode = true,
+                isLoadingPlayback = false,
+                playbackError = null
+            )
+            showAutoSkipNotice("Switched to backup web player")
+            return
+        }
+        _uiState.value = state.copy(
+            isLoadingPlayback = false,
+            selectedStream = null,
+            playbackError = errorMessage
+        )
     }
 
     fun selectStream(stream: StreamSource) {
@@ -231,7 +657,8 @@ class ReAnimeDetailsViewModel(
     }
 
     fun togglePlayerMode() {
-        _uiState.value = _uiState.value.copy(isWebEmbedMode = !_uiState.value.isWebEmbedMode)
+        userPreferredWebEmbed = !_uiState.value.isWebEmbedMode
+        _uiState.value = _uiState.value.copy(isWebEmbedMode = userPreferredWebEmbed)
     }
 
     fun setFullscreen(fullscreen: Boolean) {
@@ -300,6 +727,115 @@ class ReAnimeDetailsViewModel(
 
     fun refresh() {
         val currentId = _uiState.value.selectedSeasonId ?: initialMediaId
-        loadDetails(currentId)
+        loadDetails(currentId, targetEpisodeNumber = _uiState.value.currentlyPlayingEpisode)
+    }
+
+    fun updatePlaybackProgress(positionMs: Long, durationMs: Long) {
+        val state = _uiState.value
+        if (state.isLoadingPlayback || state.isWebEmbedMode || state.selectedStream == null) return
+
+        currentTrackedPositionMs = positionMs
+        currentTrackedDurationMs = durationMs
+
+        val segments = state.skipSegments
+        segments.forEach { seg ->
+            val endBound = seg.endMs ?: Long.MAX_VALUE
+            if (positionMs < seg.startMs - 2000L || positionMs > endBound + 2000L) {
+                dismissedSegmentTypes.remove(seg.type)
+            }
+        }
+
+        var activeSegment: MediaSegment? = null
+
+        for (seg in segments) {
+            if (seg.contains(positionMs) && !dismissedSegmentTypes.contains(seg.type)) {
+                activeSegment = seg
+                break
+            }
+        }
+
+        if (activeSegment == null && durationMs > 180_000L) {
+            val hasApiIntro = segments.any { it.type == MediaSegmentType.INTRO }
+            val hasApiCredits = segments.any { it.type == MediaSegmentType.CREDITS }
+            if (!hasApiIntro && positionMs in 0L..85_000L && !dismissedSegmentTypes.contains(MediaSegmentType.INTRO)) {
+                activeSegment = MediaSegment(MediaSegmentType.INTRO, 0L, 85_000L, isEstimated = true)
+            } else if (!hasApiCredits && positionMs >= (durationMs - 90_000L) && !dismissedSegmentTypes.contains(MediaSegmentType.CREDITS)) {
+                activeSegment = MediaSegment(MediaSegmentType.CREDITS, durationMs - 90_000L, durationMs, isEstimated = true)
+            }
+        }
+
+        if (activeSegment != _uiState.value.currentSkipSegment) {
+            _uiState.value = _uiState.value.copy(currentSkipSegment = activeSegment)
+        }
+
+        val now = System.currentTimeMillis()
+        if ((now - lastSavedTimestamp >= 4000L || (durationMs > 0L && positionMs >= durationMs - 1000L)) && positionMs > 1000L && durationMs > 0L) {
+            lastSavedTimestamp = now
+            saveCurrentProgress()
+        }
+    }
+
+    fun saveCurrentProgress() {
+        val details = _uiState.value.details ?: return
+        val epNum = _uiState.value.currentlyPlayingEpisode
+        saveWatchProgressSnapshot(details, epNum, currentTrackedPositionMs, currentTrackedDurationMs)
+    }
+
+    private fun saveWatchProgressSnapshot(
+        details: ReAnimeAnimeDetails?,
+        epNum: Int,
+        pos: Long,
+        dur: Long
+    ) {
+        if (details == null || pos <= 0L || dur <= 0L) return
+        val slug = details.slug.ifBlank { details.id.ifBlank { initialMediaId } }
+        val mediaId = "reanime:$slug"
+        val epObj = details.episodes.firstOrNull { it.episodeNumber == epNum }
+
+        viewModelScope.launch {
+            try {
+                repository.saveWatchProgress(
+                    mediaId = mediaId,
+                    title = details.displayTitle,
+                    mediaType = MediaType.ANIME,
+                    posterUrl = details.posterUrl,
+                    season = 1,
+                    episode = epNum,
+                    positionMs = pos,
+                    durationMs = dur,
+                    backdropUrl = details.bannerUrl,
+                    stillUrl = epObj?.thumbnailUrl ?: details.bannerUrl
+                )
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun dismissSkipSegment(type: MediaSegmentType? = null) {
+        val t = type ?: _uiState.value.currentSkipSegment?.type
+        if (t != null) dismissedSegmentTypes.add(t)
+        _uiState.value = _uiState.value.copy(currentSkipSegment = null)
+    }
+
+    fun showAutoSkipNotice(message: String) {
+        autoSkipNoticeJob?.cancel()
+        _uiState.value = _uiState.value.copy(autoSkipNotice = message)
+        autoSkipNoticeJob = viewModelScope.launch {
+            delay(2800.milliseconds)
+            _uiState.value = _uiState.value.copy(autoSkipNotice = null)
+        }
+    }
+
+    fun dismissAutoSkipNotice() {
+        autoSkipNoticeJob?.cancel()
+        _uiState.value = _uiState.value.copy(autoSkipNotice = null)
+    }
+
+    fun clearSavedPositionNotice() {
+        _uiState.value = _uiState.value.copy(savedPositionNotice = null)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        saveCurrentProgress()
     }
 }

@@ -93,6 +93,7 @@ class PlayerActivity : ComponentActivity() {
         val season = intent.getIntExtra("EXTRA_SEASON", 1)
         val episode = intent.getIntExtra("EXTRA_EPISODE", 1)
         val episodeTitle = intent.getStringExtra("EXTRA_EPISODE_TITLE")
+        val tmdbId = intent.getIntExtra("EXTRA_TMDB_ID", -1).takeIf { it > 0 }
 
         viewModel.initPlayback(
             mediaId = mediaId,
@@ -114,7 +115,8 @@ class PlayerActivity : ComponentActivity() {
             initialSubtitles = allSubtitles,
             seasonNumber = season,
             episodeNumber = episode,
-            initialEpisodeTitle = episodeTitle
+            initialEpisodeTitle = episodeTitle,
+            initialTmdbId = tmdbId
         )
 
         setContent {
@@ -181,8 +183,16 @@ class PlayerActivity : ComponentActivity() {
         super.onStop()
         val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
         if (!inPip && !isChangingConfigurations) {
-            wasPlayingBeforeStop = viewModel.playerManager.playbackState.value.isPlaying
+            wasPlayingBeforeStop = if (isFinishing) {
+                false
+            } else {
+                viewModel.playerManager.playbackState.value.isPlaying
+            }
             viewModel.playerManager.pause()
+            if (isFinishing) {
+                viewModel.thumbnailPreviewManager.cancelAll()
+                viewModel.thumbnailRepository.releaseSession()
+            }
         }
     }
 

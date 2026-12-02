@@ -270,6 +270,7 @@ fun SeasonsEpisodesScreen(
             pageTitle = pageTitle,
             streams = currentStreams,
             isLoading = state.isDownloadModalLoading,
+            serverStates = state.serverStates,
             resolvingStreamUrl = state.resolvingStreamUrl,
             onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
             onDismiss = { viewModel.closeDownloadModal() },
@@ -278,6 +279,9 @@ fun SeasonsEpisodesScreen(
                 viewModel.downloadStreamOption(context, stream, mirror) {
                     onNavigateToDownloads()
                 }
+            },
+            onCopyLinkStream = { stream, mirror ->
+                viewModel.copyDirectStreamLink(context, stream, mirror)
             }
         )
     }

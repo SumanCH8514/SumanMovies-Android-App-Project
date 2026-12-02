@@ -4,11 +4,13 @@ import android.app.Application
 import android.content.Context
 import coil.ImageLoader
 import coil.ImageLoaderFactory
+import com.sumanonline.sumanmovies.data.auth.GoogleAuthManager
 import com.sumanonline.sumanmovies.data.download.AppDownloadManager
 import com.sumanonline.sumanmovies.data.local.AppDatabase
 import com.sumanonline.sumanmovies.data.local.AppPreferencesManager
 import com.sumanonline.sumanmovies.data.remote.animexin.AnimeXinMobileClient
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
+import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
@@ -21,6 +23,11 @@ import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import com.sumanonline.sumanmovies.data.repository.PlaybackResolver
 import com.sumanonline.sumanmovies.data.repository.ServerSelectionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 class SumanMoviesApp : Application(), ImageLoaderFactory {
 
@@ -72,8 +79,16 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
     lateinit var playbackResolver: PlaybackResolver
         private set
 
+    lateinit var googleAuthManager: GoogleAuthManager
+        private set
+
+    lateinit var userSyncManager: FirestoreUserSyncManager
+        private set
+
     lateinit var mediaRepository: MediaRepository
         private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -95,6 +110,18 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         downloadManager = AppDownloadManager(this, database.downloadDao(), preferencesManager)
         serverSelectionManager = ServerSelectionManager(this)
         val searchHistoryManager = com.sumanonline.sumanmovies.data.repository.SearchHistoryManager(this)
+        googleAuthManager = GoogleAuthManager(this)
+        userSyncManager = FirestoreUserSyncManager(
+            database = database,
+            preferencesManager = preferencesManager,
+            searchHistoryManager = searchHistoryManager,
+            serverSelectionManager = serverSelectionManager
+        )
+        appScope.launch {
+            googleAuthManager.currentUser.collectLatest { authUser ->
+                userSyncManager.onAuthStateChanged(authUser)
+            }
+        }
         playbackResolver = PlaybackResolver(
             backendRepo = backendRepository,
             movieBoxClient = movieBoxClient,
@@ -121,7 +148,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             kmdlClient = kmdlClient,
             moviesLeechClient = moviesLeechClient,
             moviesModClient = moviesModClient,
-            animeXinClient = animeXinClient
+            animeXinClient = animeXinClient,
+            userSyncManager = userSyncManager
         )
     }
 

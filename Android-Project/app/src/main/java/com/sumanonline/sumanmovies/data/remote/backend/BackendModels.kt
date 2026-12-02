@@ -61,7 +61,9 @@ data class BackendReleaseStreamDto(
     val directFile: Boolean,
     val codec: String?,
     val label: String,
-    val audioLangs: String? = null
+    val audioLangs: String? = null,
+    val title: String? = null,
+    val fileName: String? = null
 )
 
 data class BackendSubtitleDto(

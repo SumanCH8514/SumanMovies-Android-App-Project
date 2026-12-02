@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
         val repo = app.mediaRepository
         val prefs = app.preferencesManager
         val updateMgr = app.updateManager
+        val authMgr = app.googleAuthManager
+        val syncMgr = app.userSyncManager
 
         setContent {
             val customizationViewModel: CustomizationViewModel = viewModel(
@@ -69,8 +71,8 @@ class MainActivity : ComponentActivity() {
                     val window = (view.context as? android.app.Activity)?.window
                     if (window != null) {
                         val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
-                        insetsController.isAppearanceLightStatusBars = !isDark
-                        insetsController.isAppearanceLightNavigationBars = !isDark
+                        insetsController.isAppearanceLightStatusBars = !isDark && !showCinematicSplash
+                        insetsController.isAppearanceLightNavigationBars = !isDark && !showCinematicSplash
                     }
                 }
             }
@@ -118,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                            return ProfileViewModel(repo, prefs, updateMgr) as T
+                            return ProfileViewModel(repo, prefs, updateMgr, authMgr, syncMgr) as T
                         }
                     }
                 )

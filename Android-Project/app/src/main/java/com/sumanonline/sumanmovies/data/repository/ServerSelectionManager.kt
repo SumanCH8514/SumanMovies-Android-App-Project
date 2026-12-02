@@ -19,4 +19,22 @@ class ServerSelectionManager(context: Context) {
     fun clearSelection(mediaId: String) {
         prefs.edit().remove("server_$mediaId").apply()
     }
+
+    fun getAllSelections(): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+        for ((key, value) in prefs.all) {
+            if (key.startsWith("server_") && value is String && value.isNotBlank()) {
+                result[key.removePrefix("server_")] = value
+            }
+        }
+        return result
+    }
+
+    fun setSelectedServerId(mediaId: String, serverId: String) {
+        prefs.edit().putString("server_$mediaId", serverId).apply()
+    }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
 }

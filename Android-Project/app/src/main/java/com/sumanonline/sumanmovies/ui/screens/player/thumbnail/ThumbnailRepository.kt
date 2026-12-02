@@ -6,26 +6,53 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import com.sumanonline.sumanmovies.ui.screens.player.PlaybackNetworkConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class ThumbnailRepository(
     private val context: Context? = null,
     val cacheManager: ThumbnailCacheManager? = context?.let { ThumbnailCacheManager(it) }
 ) {
-    private val httpClient = PlaybackNetworkConfig.streamingHttpClient
+    private class RetrieverSessionHolder(val generation: Long) {
+        val lock = Any()
+        val extractionSemaphore = Semaphore(permits = 1)
+        @Volatile var closed = false
+        var url: String? = null
+        var retriever: MediaMetadataRetriever? = null
+    }
+
+    private val httpClient = PlaybackNetworkConfig.streamingHttpClient.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .build()
 
     private val vttCuesByStream = ConcurrentHashMap<String, List<ThumbnailSpriteCue>>()
     private val hlsSegmentsByStream = ConcurrentHashMap<String, List<HlsSegmentEntry>>()
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
 
-    @Volatile
-    private var activeRetrieverUrl: String? = null
-    private var activeRetriever: MediaMetadataRetriever? = null
-    private val retrieverLock = Any()
+    private val sessionGeneration = AtomicLong(0L)
+    private val currentSession = AtomicReference(RetrieverSessionHolder(0L))
+
+    private val cleanupExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "ThumbnailRetrieverCleanup").apply {
+            isDaemon = true
+        }
+    }
 
     fun registerWebVttCues(streamKey: String, cues: List<ThumbnailSpriteCue>) {
         vttCuesByStream[streamKey] = cues
@@ -38,7 +65,8 @@ class ThumbnailRepository(
         timestampMs: Long,
         posterUrl: String? = null
     ): ThumbnailFrame = withContext(Dispatchers.IO) {
-        if (streamUrl.isNullOrBlank() || timestampMs < 0L) {
+        val holder = currentSession.get()
+        if (holder.closed || streamUrl.isNullOrBlank() || timestampMs < 0L) {
             return@withContext ThumbnailFrame(
                 timestampMs = timestampMs.coerceAtLeast(0L),
                 bitmap = null,
@@ -60,11 +88,21 @@ class ThumbnailRepository(
             )
         }
 
+        currentCoroutineContext().ensureActive()
+        if (holder.closed) {
+            return@withContext ThumbnailFrame(
+                timestampMs = timestampMs,
+                bitmap = null,
+                isPlaceholder = true,
+                placeholderUrl = posterUrl
+            )
+        }
+
         val vttCues = vttCuesByStream[streamUrl]
         if (!vttCues.isNullOrEmpty()) {
             val matchedCue = vttCues.firstOrNull { it.contains(timestampMs) }
             if (matchedCue != null) {
-                val spriteBitmap = loadAndCropSprite(matchedCue)
+                val spriteBitmap = loadAndCropSprite(matchedCue, holder)
                 if (spriteBitmap != null) {
                     cacheManager?.putBitmap(cacheKey, spriteBitmap)
                     return@withContext ThumbnailFrame(
@@ -77,12 +115,12 @@ class ThumbnailRepository(
         }
 
         val extractedBitmap = if (isHlsStream(streamUrl)) {
-            extractHlsFrame(streamUrl, headers, bucketTimestampMs)
+            extractHlsFrame(streamUrl, headers, bucketTimestampMs, holder)
         } else {
-            extractProgressiveFrame(streamUrl, headers, bucketTimestampMs)
+            extractProgressiveFrame(streamUrl, headers, bucketTimestampMs, holder)
         }
 
-        if (extractedBitmap != null) {
+        if (extractedBitmap != null && !holder.closed) {
             cacheManager?.putBitmap(cacheKey, extractedBitmap)
             return@withContext ThumbnailFrame(
                 timestampMs = timestampMs,
@@ -104,41 +142,71 @@ class ThumbnailRepository(
         return lower.contains(".m3u8") || lower.contains("/hls/") || lower.contains("m3u8")
     }
 
+    private fun executeCall(request: Request, holder: RetrieverSessionHolder): Response? {
+        if (holder.closed) return null
+        val call = httpClient.newCall(request)
+        activeCalls.add(call)
+        return try {
+            if (holder.closed) {
+                call.cancel()
+                null
+            } else {
+                call.execute()
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            activeCalls.remove(call)
+        }
+    }
+
     private fun extractHlsFrame(
         streamUrl: String,
         headers: Map<String, String>,
-        timestampMs: Long
+        timestampMs: Long,
+        holder: RetrieverSessionHolder
     ): Bitmap? {
+        if (holder.closed) return null
         val segments = hlsSegmentsByStream.getOrPut(streamUrl) {
-            fetchHlsSegments(streamUrl, headers)
+            fetchHlsSegments(streamUrl, headers, holder)
         }
-        if (segments.isEmpty()) {
+        if (segments.isEmpty() || holder.closed) {
             return null
         }
 
         val targetSegment = segments.firstOrNull { it.contains(timestampMs) }
-            ?: segments.minByOrNull { Math.abs(it.startMs - timestampMs) }
+            ?: segments.minByOrNull { kotlin.math.abs(it.startMs - timestampMs) }
             ?: return null
 
-        return downloadAndExtractSegmentFrame(targetSegment.segmentUrl, headers, timestampMs - targetSegment.startMs)
+        return downloadAndExtractSegmentFrame(
+            segmentUrl = targetSegment.segmentUrl,
+            headers = headers,
+            offsetMsInSegment = timestampMs - targetSegment.startMs,
+            holder = holder
+        )
     }
 
-    private fun fetchHlsSegments(playlistUrl: String, headers: Map<String, String>): List<HlsSegmentEntry> {
+    private fun fetchHlsSegments(
+        playlistUrl: String,
+        headers: Map<String, String>,
+        holder: RetrieverSessionHolder
+    ): List<HlsSegmentEntry> {
+        if (holder.closed) return emptyList()
         return try {
             val safeHeaders = sanitizeHeaders(headers)
             val reqBuilder = Request.Builder().url(playlistUrl)
             safeHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
-            val content = httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val content = executeCall(reqBuilder.build(), holder)?.use { resp ->
                 if (!resp.isSuccessful) return emptyList()
                 resp.body?.string() ?: ""
-            }
+            } ?: ""
 
-            if (content.isBlank()) return emptyList()
+            if (content.isBlank() || holder.closed) return emptyList()
 
             if (content.contains("#EXT-X-STREAM-INF")) {
                 val mediaPlaylistUrl = extractLowestBitrateVariant(content, playlistUrl)
                 if (mediaPlaylistUrl != null && mediaPlaylistUrl != playlistUrl) {
-                    return fetchHlsSegments(mediaPlaylistUrl, headers)
+                    return fetchHlsSegments(mediaPlaylistUrl, headers, holder)
                 }
             }
 
@@ -200,10 +268,12 @@ class ThumbnailRepository(
     private fun downloadAndExtractSegmentFrame(
         segmentUrl: String,
         headers: Map<String, String>,
-        offsetMsInSegment: Long
+        offsetMsInSegment: Long,
+        holder: RetrieverSessionHolder
     ): Bitmap? {
+        if (holder.closed) return null
         val tempDir = context?.cacheDir ?: return null
-        val tempFile = File(tempDir, "hls_thumb_${segmentUrl.hashCode()}.tmp")
+        val tempFile = File(tempDir, "hls_thumb_${holder.generation}_${segmentUrl.hashCode()}.tmp")
         val retriever = MediaMetadataRetriever()
 
         return try {
@@ -214,87 +284,125 @@ class ThumbnailRepository(
             val reqBuilder = Request.Builder().url(segmentUrl)
             safeHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val downloaded = executeCall(reqBuilder.build(), holder)?.use { resp ->
                 if (!resp.isSuccessful) return null
                 val bytes = resp.body?.bytes() ?: return null
+                if (holder.closed) return null
                 FileOutputStream(tempFile).use { fos ->
                     fos.write(bytes)
                     fos.flush()
                 }
-            }
+                true
+            } ?: false
+
+            if (!downloaded || holder.closed) return null
 
             retriever.setDataSource(tempFile.absolutePath)
+            if (holder.closed) return null
+
             val timeUs = (offsetMsInSegment.coerceAtLeast(0L)) * 1000L
             val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: (if (!holder.closed) retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST) else null)
+                ?: (if (!holder.closed) retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST) else null)
 
-            if (raw != null) {
+            if (raw != null && !holder.closed) {
                 scaleDownThumbnail(raw, 240, 135)
             } else {
+                if (raw != null && !raw.isRecycled) raw.recycle()
                 null
             }
         } catch (_: Throwable) {
             null
         } finally {
-            try {
-                retriever.release()
-            } catch (_: Throwable) {}
-            try {
+            runCatching { retriever.release() }
+            runCatching {
                 if (tempFile.exists()) tempFile.delete()
-            } catch (_: Throwable) {}
-        }
-    }
-
-    private fun extractProgressiveFrame(
-        streamUrl: String,
-        headers: Map<String, String>,
-        timestampMs: Long
-    ): Bitmap? {
-        val safeHeaders = sanitizeHeaders(headers)
-        val finalUrl = resolveRedirectUrl(streamUrl, safeHeaders)
-
-        return synchronized(retrieverLock) {
-            try {
-                if (activeRetrieverUrl != finalUrl || activeRetriever == null) {
-                    try {
-                        activeRetriever?.release()
-                    } catch (_: Throwable) {}
-
-                    val newRetriever = MediaMetadataRetriever()
-                    newRetriever.setDataSource(finalUrl, safeHeaders)
-                    activeRetriever = newRetriever
-                    activeRetrieverUrl = finalUrl
-                }
-
-                val current = activeRetriever ?: return null
-                val timeUs = timestampMs * 1000L
-                val raw = current.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: current.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
-
-                if (raw != null) {
-                    scaleDownThumbnail(raw, 240, 135)
-                } else {
-                    null
-                }
-            } catch (_: Throwable) {
-                try {
-                    activeRetriever?.release()
-                } catch (_: Throwable) {}
-                activeRetriever = null
-                activeRetrieverUrl = null
-                null
             }
         }
     }
 
-    private fun resolveRedirectUrl(url: String, headers: Map<String, String>): String {
+    private suspend fun extractProgressiveFrame(
+        streamUrl: String,
+        headers: Map<String, String>,
+        timestampMs: Long,
+        holder: RetrieverSessionHolder
+    ): Bitmap? {
+        if (holder.closed) return null
+        currentCoroutineContext().ensureActive()
+
+        val safeHeaders = sanitizeHeaders(headers)
+        val finalUrl = resolveRedirectUrl(streamUrl, safeHeaders, holder)
+        if (holder.closed) return null
+        currentCoroutineContext().ensureActive()
+
+        return holder.extractionSemaphore.withPermit {
+            if (holder.closed) return@withPermit null
+            currentCoroutineContext().ensureActive()
+
+            withContext(Dispatchers.IO) {
+                synchronized(holder.lock) {
+                    if (holder.closed) {
+                        runCatching { holder.retriever?.release() }
+                        holder.retriever = null
+                        holder.url = null
+                        return@synchronized null
+                    }
+                    try {
+                        if (holder.url != finalUrl || holder.retriever == null) {
+                            runCatching { holder.retriever?.release() }
+                            val newRetriever = MediaMetadataRetriever()
+                            newRetriever.setDataSource(finalUrl, safeHeaders)
+                            if (holder.closed) {
+                                runCatching { newRetriever.release() }
+                                holder.retriever = null
+                                holder.url = null
+                                return@synchronized null
+                            }
+                            holder.retriever = newRetriever
+                            holder.url = finalUrl
+                        }
+
+                        val current = holder.retriever ?: return@synchronized null
+                        val timeUs = timestampMs * 1000L
+                        val raw = current.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?: if (!holder.closed) current.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST) else null
+
+                        if (holder.closed) {
+                            if (raw != null && !raw.isRecycled) raw.recycle()
+                            runCatching { holder.retriever?.release() }
+                            holder.retriever = null
+                            holder.url = null
+                            return@synchronized null
+                        }
+
+                        if (raw != null) {
+                            scaleDownThumbnail(raw, 240, 135)
+                        } else {
+                            null
+                        }
+                    } catch (_: Throwable) {
+                        runCatching { holder.retriever?.release() }
+                        holder.retriever = null
+                        holder.url = null
+                        null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveRedirectUrl(
+        url: String,
+        headers: Map<String, String>,
+        holder: RetrieverSessionHolder
+    ): String {
+        if (holder.closed) return url
         return try {
             val reqBuilder = Request.Builder().url(url).head()
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            executeCall(reqBuilder.build(), holder)?.use { resp ->
                 resp.request.url.toString()
-            }
+            } ?: url
         } catch (_: Throwable) {
             url
         }
@@ -323,19 +431,27 @@ class ThumbnailRepository(
         val aspectRatio = srcW.toFloat() / srcH.toFloat()
         val finalW = if (aspectRatio > 1f) targetW else (targetH * aspectRatio).toInt()
         val finalH = if (aspectRatio > 1f) (targetW / aspectRatio).toInt() else targetH
-        return Bitmap.createScaledBitmap(source, finalW.coerceAtLeast(1), finalH.coerceAtLeast(1), true)
+        val scaled = Bitmap.createScaledBitmap(source, finalW.coerceAtLeast(1), finalH.coerceAtLeast(1), true)
+        if (scaled !== source && !source.isRecycled) {
+            source.recycle()
+        }
+        return scaled
     }
 
-    private fun loadAndCropSprite(cue: ThumbnailSpriteCue): Bitmap? {
+    private fun loadAndCropSprite(
+        cue: ThumbnailSpriteCue,
+        holder: RetrieverSessionHolder
+    ): Bitmap? {
+        if (holder.closed) return null
         return try {
             val fullSpriteKey = "sprite_${cue.imageUrl.hashCode()}"
             var fullBitmap = cacheManager?.getBitmap(fullSpriteKey)
-            if (fullBitmap == null) {
+            if (fullBitmap == null && !holder.closed) {
                 val req = Request.Builder().url(cue.imageUrl).build()
-                httpClient.newCall(req).execute().use { resp ->
+                executeCall(req, holder)?.use { resp ->
                     if (resp.isSuccessful) {
                         val bytes = resp.body?.bytes()
-                        if (bytes != null) {
+                        if (bytes != null && !holder.closed) {
                             fullBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                             if (fullBitmap != null) {
                                 cacheManager?.putBitmap(fullSpriteKey, fullBitmap!!)
@@ -345,6 +461,7 @@ class ThumbnailRepository(
                 }
             }
 
+            if (holder.closed) return null
             val sprite = fullBitmap ?: return null
             if (cue.width > 0 && cue.height > 0 &&
                 cue.x + cue.width <= sprite.width &&
@@ -457,14 +574,21 @@ class ThumbnailRepository(
     }
 
     fun releaseSession() {
-        synchronized(retrieverLock) {
-            try {
-                activeRetriever?.release()
-            } catch (_: Throwable) {}
-            activeRetriever = null
-            activeRetrieverUrl = null
-        }
+        val previous = currentSession.getAndSet(
+            RetrieverSessionHolder(sessionGeneration.incrementAndGet())
+        )
+        previous.closed = true
         hlsSegmentsByStream.clear()
         vttCuesByStream.clear()
+        activeCalls.toList().forEach { call ->
+            runCatching { call.cancel() }
+        }
+        cleanupExecutor.execute {
+            synchronized(previous.lock) {
+                runCatching { previous.retriever?.release() }
+                previous.retriever = null
+                previous.url = null
+            }
+        }
     }
 }

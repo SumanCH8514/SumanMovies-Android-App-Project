@@ -1,12 +1,15 @@
 package com.sumanonline.sumanmovies.data.repository
 
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.ServerAvailability
 import com.sumanonline.sumanmovies.data.models.ServerState
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.models.deduplicateStreams
 import com.sumanonline.sumanmovies.data.remote.animexin.AnimeXinMobileClient
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
+import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
@@ -16,12 +19,11 @@ import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.util.MediaMatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 
 class PlaybackResolver(
     private val backendRepo: BackendRepository,
@@ -35,6 +37,7 @@ class PlaybackResolver(
     private val moviesModClient: MoviesModMobileClient = MoviesModMobileClient(),
     private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient()
 ) {
+    private val dramachiClient = DramachiMobileClient()
     private val serverCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServerState>>()
     private val cacheTtlMs = 15 * 60 * 1000L
 
@@ -74,58 +77,92 @@ class PlaybackResolver(
             }
         }
 
+        val tracker = ProviderProbeTracker()
         try {
             val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
-                    StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear)
-                    StreamingServer.FOURKHDHUB -> resolveFourKHdHub(title, season, episode, providerId, releaseYear)
-                    StreamingServer.HDHUB4U -> resolveHDHub4u(title, season, episode, providerId, releaseYear)
-                    StreamingServer.PLAY4U -> resolvePlay4U(title, season, episode, providerId, releaseYear)
-                    StreamingServer.DRAMACHI -> resolveDramachi(title, season, episode, providerId, releaseYear)
-                    StreamingServer.REANIME -> resolveReAnime(title, season, episode, providerId, releaseYear, absoluteEpisode)
-                    StreamingServer.KMDL -> resolveKMDL(title, season, episode, providerId, releaseYear)
-                    StreamingServer.MOVIESLEECH -> resolveMoviesLeech(title, season, episode, providerId, releaseYear)
-                    StreamingServer.MOVIESMOD -> resolveMoviesMod(title, season, episode, providerId, releaseYear)
-                    StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear)
+                    StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.FOURKHDHUB -> resolveFourKHdHub(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.HDHUB4U -> resolveHDHub4u(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.PLAY4U -> resolvePlay4U(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.DRAMACHI -> resolveDramachi(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.REANIME -> resolveReAnime(title, season, episode, providerId, releaseYear, absoluteEpisode, tracker)
+                    StreamingServer.KMDL -> resolveKMDL(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.MOVIESLEECH -> resolveMoviesLeech(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.MOVIESMOD -> resolveMoviesMod(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear, tracker)
                 }
 
-                val validStreams = rawStreams.filter { validateStreamSource(it) }
+                val validStreams = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
 
-                if (validStreams.isNotEmpty()) {
-                    val best = determineBestQuality(validStreams)
-                    ServerState(
-                        server = server,
-                        status = ServerAvailability.AVAILABLE,
-                        streams = validStreams,
-                        subtitles = subtitles,
-                        bestQuality = best
-                    )
-                } else {
-                    ServerState(
-                        server = server,
-                        status = ServerAvailability.UNAVAILABLE,
-                        streams = emptyList(),
-                        subtitles = emptyList(),
-                        errorMessage = "No streaming links found on ${server.displayName}"
-                    )
+                when {
+                    validStreams.isNotEmpty() -> {
+                        val best = determineBestQuality(validStreams)
+                        ServerState(
+                            server = server,
+                            status = ServerAvailability.AVAILABLE,
+                            streams = validStreams,
+                            subtitles = subtitles,
+                            bestQuality = best
+                        )
+                    }
+                    tracker.hasMatchedContent() -> {
+                        if (tracker.hasStreamFetchAttempted() && !tracker.hasStreamFetchSucceeded()) {
+                            ServerState(
+                                server = server,
+                                status = ServerAvailability.OFFLINE,
+                                streams = emptyList(),
+                                subtitles = emptyList(),
+                                errorMessage = tracker.getBestFailureReason(server.displayName)
+                            )
+                        } else {
+                            ServerState(
+                                server = server,
+                                status = ServerAvailability.CONTENT_UNAVAILABLE,
+                                streams = emptyList(),
+                                subtitles = emptyList(),
+                                errorMessage = "No playable streams available on ${server.displayName}"
+                            )
+                        }
+                    }
+                    tracker.hasAnyReachableSearch() -> {
+                        ServerState(
+                            server = server,
+                            status = ServerAvailability.NOT_FOUND,
+                            streams = emptyList(),
+                            subtitles = emptyList(),
+                            errorMessage = "\"$title\" was not found on ${server.displayName}"
+                        )
+                    }
+                    else -> {
+                        ServerState(
+                            server = server,
+                            status = ServerAvailability.OFFLINE,
+                            streams = emptyList(),
+                            subtitles = emptyList(),
+                            errorMessage = tracker.getBestFailureReason(server.displayName)
+                        )
+                    }
                 }
             } ?: ServerState(
                 server = server,
-                status = ServerAvailability.UNAVAILABLE,
+                status = ServerAvailability.OFFLINE,
                 streams = emptyList(),
                 subtitles = emptyList(),
-                errorMessage = "${server.displayName} response timed out"
+                errorMessage = "${server.displayName} timed out (cannot be reached)"
             )
 
             if (state.status == ServerAvailability.AVAILABLE) {
                 serverCache[key] = Pair(System.currentTimeMillis(), state)
             }
             state
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             ServerState(
                 server = server,
-                status = ServerAvailability.ERROR,
+                status = ServerAvailability.OFFLINE,
                 streams = emptyList(),
                 subtitles = emptyList(),
                 errorMessage = e.message ?: "Connection error to ${server.displayName}"
@@ -138,13 +175,18 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = coroutineScope {
         if (providerId?.startsWith("moviebox:") == true) {
+            tracker.markContentMatched()
             val cleanId = providerId.removePrefix("moviebox:").substringBefore(":").trim()
             val (directStreams, directSubs) = try {
-                movieBoxClient.resolveStreams(cleanId, season, episode)
-            } catch (_: Exception) { Pair(emptyList(), emptyList()) }
+                movieBoxClient.resolveStreams(cleanId, season, episode, tracker)
+            } catch (e: Exception) {
+                tracker.recordStreamException(e)
+                Pair(emptyList(), emptyList())
+            }
             if (directStreams.isNotEmpty()) {
                 return@coroutineScope Pair(directStreams, directSubs)
             }
@@ -156,6 +198,7 @@ class PlaybackResolver(
             val backendStreams = backendJob?.first ?: emptyList()
             val backendSubs = backendJob?.second ?: emptyList()
             if (backendStreams.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendStreams.size)
                 return@coroutineScope Pair(backendStreams, backendSubs)
             }
             return@coroutineScope Pair(emptyList(), emptyList())
@@ -167,8 +210,11 @@ class PlaybackResolver(
             val list = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
             for (q in queries) {
                 val results = try {
-                    movieBoxClient.search(q)
-                } catch (_: Exception) { emptyList() }
+                    movieBoxClient.search(q, probeTracker = tracker, includeAdult = true)
+                } catch (e: Exception) {
+                    tracker.recordSearchException(e)
+                    emptyList()
+                }
                 if (results.isNotEmpty()) {
                     list.addAll(results)
                     break
@@ -213,10 +259,17 @@ class PlaybackResolver(
             it.first.id.removePrefix("moviebox:").substringBefore(":").trim()
         }.distinct().take(4)
 
+        if (candidatesToTry.isNotEmpty()) {
+            tracker.markContentMatched()
+        }
+
         for (cid in candidatesToTry) {
             val (directStreams, directSubs) = try {
-                movieBoxClient.resolveStreams(cid, season, episode)
-            } catch (_: Exception) { Pair(emptyList(), emptyList()) }
+                movieBoxClient.resolveStreams(cid, season, episode, tracker)
+            } catch (e: Exception) {
+                tracker.recordStreamException(e)
+                Pair(emptyList(), emptyList())
+            }
 
             if (directStreams.isNotEmpty()) {
                 return@coroutineScope Pair(directStreams, directSubs)
@@ -230,6 +283,7 @@ class PlaybackResolver(
             val backendStreams = backendJob?.first ?: emptyList()
             val backendSubs = backendJob?.second ?: emptyList()
             if (backendStreams.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendStreams.size)
                 return@coroutineScope Pair(backendStreams, backendSubs)
             }
         }
@@ -242,22 +296,28 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("fourkhdhub:") == true || providerId?.startsWith("4khdhub:") == true) {
+            tracker.markContentMatched()
             val cleanId = providerId.substringAfter(":")
-            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode)
+            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("fourkhdhub", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("fourkhdhub", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         val queries = MediaMatcher.buildSearchQueries(title)
         val localResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
         for (q in queries) {
             val queryText = if (season > 0) "$q Season $season" else q
-            val results = fourKHdHubClient.search(queryText).ifEmpty { fourKHdHubClient.search(q) }
+            val results = fourKHdHubClient.search(queryText, tracker).ifEmpty { fourKHdHubClient.search(q, tracker) }
             if (results.isNotEmpty()) {
                 localResults.addAll(results)
                 break
@@ -273,8 +333,9 @@ class PlaybackResolver(
         )
 
         if (localMatch != null) {
+            tracker.markContentMatched()
             val cleanId = localMatch.id.substringAfter(":")
-            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode)
+            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
@@ -299,12 +360,17 @@ class PlaybackResolver(
         )
 
         if (match != null) {
+            tracker.markContentMatched()
             val cleanId = match.id.substringAfter(":")
-            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode)
+            val directStreams = fourKHdHubClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("fourkhdhub", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("fourkhdhub", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         return Pair(emptyList(), emptyList())
@@ -315,22 +381,28 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("hdhub4u:") == true) {
+            tracker.markContentMatched()
             val cleanId = providerId.substringAfter(":")
-            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode)
+            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("hdhub4u", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("hdhub4u", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         val queries = MediaMatcher.buildSearchQueries(title)
         val localResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
         for (q in queries) {
             val queryText = if (season > 0) "$q Season $season" else q
-            val results = hdHub4uClient.search(queryText).ifEmpty { hdHub4uClient.search(q) }
+            val results = hdHub4uClient.search(queryText, tracker).ifEmpty { hdHub4uClient.search(q, tracker) }
             if (results.isNotEmpty()) {
                 localResults.addAll(results)
                 break
@@ -346,8 +418,9 @@ class PlaybackResolver(
         )
 
         if (localMatch != null) {
+            tracker.markContentMatched()
             val cleanId = localMatch.id.substringAfter(":")
-            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode)
+            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
@@ -372,12 +445,17 @@ class PlaybackResolver(
         )
 
         if (match != null) {
+            tracker.markContentMatched()
             val cleanId = match.id.substringAfter(":")
-            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode)
+            val directStreams = hdHub4uClient.resolveStreams(cleanId, season, episode, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("hdhub4u", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("hdhub4u", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         return Pair(emptyList(), emptyList())
@@ -388,21 +466,28 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val targetTmdbId = providerId?.removePrefix("tmdb:")?.trim()?.toIntOrNull()
         if (providerId?.startsWith("play4u:") == true) {
+            tracker.markContentMatched()
             val cleanId = providerId.removePrefix("play4u:")
-            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear)
+            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear, tracker, targetTmdbId)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("play4u", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("play4u", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         val queries = MediaMatcher.buildSearchQueries(title)
         val localResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
         for (q in queries) {
-            val results = play4UClient.search(q)
+            val results = play4UClient.search(q, probeTracker = tracker)
             if (results.isNotEmpty()) {
                 localResults.addAll(results)
                 break
@@ -414,15 +499,21 @@ class PlaybackResolver(
             targetTitle = title,
             targetYear = releaseYear,
             season = season,
-            isSeries = season > 0
+            isSeries = season > 0,
+            targetTmdbId = targetTmdbId
         )
 
         if (localMatch != null) {
+            tracker.markContentMatched()
             val cleanId = localMatch.id.removePrefix("play4u:")
-            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear)
+            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear, tracker, targetTmdbId)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
+        }
+
+        if (tracker.hasAnyReachableSearch()) {
+            return Pair(emptyList(), emptyList())
         }
 
         val backendResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
@@ -439,19 +530,43 @@ class PlaybackResolver(
             targetTitle = title,
             targetYear = releaseYear,
             season = season,
-            isSeries = season > 0
+            isSeries = season > 0,
+            targetTmdbId = targetTmdbId
         )
 
         if (match != null) {
+            tracker.markContentMatched()
             val cleanId = match.id.removePrefix("play4u:")
-            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear)
+            val directStreams = play4UClient.resolveStreams(cleanId, season, episode, title, releaseYear, tracker, targetTmdbId)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
-            return backendRepo.getStreams("play4u", cleanId, season, episode)
+            val backendRes = backendRepo.getStreams("play4u", cleanId, season, episode)
+            if (backendRes.first.isNotEmpty()) {
+                tracker.recordRawStreamsFound(backendRes.first.size)
+            }
+            return backendRes
         }
 
         return Pair(emptyList(), emptyList())
+    }
+
+    private fun filterDramachiStreamsForEpisode(
+        streams: List<StreamSource>,
+        season: Int,
+        episode: Int
+    ): List<StreamSource> {
+        if (season <= 0 || episode <= 0) return streams
+        val seRegex = Regex("""(?i)S0*(\d+)\s*E0*(\d+)(?!\d)""")
+        return streams.filter { stream ->
+            val candidate = stream.title?.takeIf { it.isNotBlank() }
+                ?: stream.label.takeIf { it.isNotBlank() }
+                ?: stream.url
+            val match = seRegex.find(candidate) ?: return@filter true
+            val parsedSeason = match.groupValues[1].toIntOrNull()
+            val parsedEpisode = match.groupValues[2].toIntOrNull()
+            parsedSeason == season && parsedEpisode == episode
+        }
     }
 
     private suspend fun resolveDramachi(
@@ -459,17 +574,64 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("dramachi:") == true) {
-            val cleanId = providerId.removePrefix("dramachi:")
-            return backendRepo.getStreams("dramachi", cleanId, season, episode)
+            tracker.markContentMatched()
+            val cleanId = providerId.removePrefix("dramachi:").trim()
+            val directStreams = dramachiClient.resolveStreams(cleanId, season, episode, tracker)
+            if (directStreams.first.isNotEmpty() || tracker.hasStreamFetchSucceeded()) {
+                return directStreams
+            }
+            val backendRes = backendRepo.getStreams("dramachi", cleanId, season, episode, tracker)
+            val validated = filterDramachiStreamsForEpisode(backendRes.first, season, episode)
+            if (validated.isNotEmpty()) {
+                tracker.recordRawStreamsFound(validated.size)
+            }
+            return Pair(validated, backendRes.second)
         }
 
         val queries = MediaMatcher.buildSearchQueries(title)
+        val localResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
+        for (q in queries) {
+            val results = dramachiClient.search(q, tracker)
+            if (results.isNotEmpty()) {
+                localResults.addAll(results)
+                break
+            }
+        }
+
+        val localMatch = MediaMatcher.findBestMatch(
+            localResults,
+            targetTitle = title,
+            targetYear = releaseYear,
+            season = season,
+            isSeries = season > 0
+        )
+
+        if (localMatch != null) {
+            tracker.markContentMatched()
+            val cleanId = localMatch.id.removePrefix("dramachi:").trim()
+            val directStreams = dramachiClient.resolveStreams(cleanId, season, episode, tracker)
+            if (directStreams.first.isNotEmpty() || tracker.hasStreamFetchSucceeded()) {
+                return directStreams
+            }
+            val backendRes = backendRepo.getStreams("dramachi", cleanId, season, episode, tracker)
+            val validated = filterDramachiStreamsForEpisode(backendRes.first, season, episode)
+            if (validated.isNotEmpty()) {
+                tracker.recordRawStreamsFound(validated.size)
+            }
+            return Pair(validated, backendRes.second)
+        }
+
+        if (tracker.hasAnyReachableSearch()) {
+            return Pair(emptyList(), emptyList())
+        }
+
         val backendResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
         for (q in queries) {
-            val results = backendRepo.search(q, "dramachi")
+            val results = backendRepo.search(q, "dramachi", tracker)
             if (results.isNotEmpty()) {
                 backendResults.addAll(results)
                 break
@@ -485,8 +647,18 @@ class PlaybackResolver(
         )
 
         if (match != null) {
-            val cleanId = match.id.removePrefix("dramachi:")
-            return backendRepo.getStreams("dramachi", cleanId, season, episode)
+            tracker.markContentMatched()
+            val cleanId = match.id.removePrefix("dramachi:").trim()
+            val directStreams = dramachiClient.resolveStreams(cleanId, season, episode, tracker)
+            if (directStreams.first.isNotEmpty() || tracker.hasStreamFetchSucceeded()) {
+                return directStreams
+            }
+            val backendRes = backendRepo.getStreams("dramachi", cleanId, season, episode, tracker)
+            val validated = filterDramachiStreamsForEpisode(backendRes.first, season, episode)
+            if (validated.isNotEmpty()) {
+                tracker.recordRawStreamsFound(validated.size)
+            }
+            return Pair(validated, backendRes.second)
         }
 
         return Pair(emptyList(), emptyList())
@@ -498,12 +670,14 @@ class PlaybackResolver(
         episode: Int,
         providerId: String?,
         releaseYear: String? = null,
-        absoluteEpisode: Int? = null
+        absoluteEpisode: Int? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         val isMovie = (season == 0)
         if (providerId?.startsWith("reanime:") == true) {
+            tracker.markContentMatched()
             val cleanId = providerId.removePrefix("reanime:").trim()
-            val directStreams = reAnimeClient.resolveStreams(cleanId, season, episode, title, releaseYear, absoluteEpisode, isMovie)
+            val directStreams = reAnimeClient.resolveStreams(cleanId, season, episode, title, releaseYear, absoluteEpisode, isMovie, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
@@ -520,14 +694,15 @@ class PlaybackResolver(
             .trim()
 
         val resolvedAniListId = if (absoluteEpisode != null && absoluteEpisode > 0) {
-            reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, 1, isMovie)?.toString()
+            reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, 1, isMovie, tracker)?.toString()
         } else {
-            reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, season, isMovie)?.toString()
-                ?: reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, 1, isMovie)?.toString()
+            reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, season, isMovie, tracker)?.toString()
+                ?: reAnimeClient.resolveAniListId(cleanAnimeTitle, releaseYear, 1, isMovie, tracker)?.toString()
         }
 
         if (!resolvedAniListId.isNullOrBlank()) {
-            val aniStreams = reAnimeClient.resolveStreams(resolvedAniListId, season, episode, cleanAnimeTitle, releaseYear, absoluteEpisode, isMovie)
+            tracker.markContentMatched()
+            val aniStreams = reAnimeClient.resolveStreams(resolvedAniListId, season, episode, cleanAnimeTitle, releaseYear, absoluteEpisode, isMovie, tracker)
             if (aniStreams.first.isNotEmpty()) {
                 return aniStreams
             }
@@ -536,7 +711,7 @@ class PlaybackResolver(
         val queries = MediaMatcher.buildSearchQueries(cleanAnimeTitle.ifBlank { title })
         val localResults = mutableListOf<com.sumanonline.sumanmovies.data.models.MediaItem>()
         for (q in queries) {
-            val results = reAnimeClient.search(q)
+            val results = reAnimeClient.search(q, tracker)
             if (results.isNotEmpty()) {
                 localResults.addAll(results)
                 break
@@ -558,8 +733,9 @@ class PlaybackResolver(
         )
 
         if (match != null) {
+            tracker.markContentMatched()
             val cleanId = match.id.removePrefix("reanime:").trim()
-            val directStreams = reAnimeClient.resolveStreams(cleanId, season, episode, cleanAnimeTitle, releaseYear, absoluteEpisode, isMovie)
+            val directStreams = reAnimeClient.resolveStreams(cleanId, season, episode, cleanAnimeTitle, releaseYear, absoluteEpisode, isMovie, tracker)
             if (directStreams.first.isNotEmpty()) {
                 return directStreams
             }
@@ -573,21 +749,23 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("kmdl:") == true) {
-            val res = kmdlClient.resolveStreamAndSubtitles(providerId, season, episode)
+            tracker.markContentMatched()
+            val res = kmdlClient.resolveStreamAndSubtitles(providerId, season, episode, tracker)
             if (res.first.isNotEmpty()) {
                 return res
             }
         }
 
-        var results = kmdlClient.search(title)
+        var results = kmdlClient.search(title, probeTracker = tracker)
         if (results.isEmpty()) {
             val queries = MediaMatcher.buildSearchQueries(title)
             for (q in queries) {
                 if (q.equals(title, ignoreCase = true)) continue
-                results = kmdlClient.search(q)
+                results = kmdlClient.search(q, probeTracker = tracker)
                 if (results.isNotEmpty()) break
             }
         }
@@ -597,10 +775,11 @@ class PlaybackResolver(
             targetYear = releaseYear,
             season = season,
             isSeries = (season > 0)
-        ) ?: results.firstOrNull()
+        )
 
         if (match != null) {
-            val res = kmdlClient.resolveStreamAndSubtitles(match.id, season, episode)
+            tracker.markContentMatched()
+            val res = kmdlClient.resolveStreamAndSubtitles(match.id, season, episode, tracker)
             if (res.first.isNotEmpty()) {
                 return res
             }
@@ -614,21 +793,23 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("moviesleech:") == true) {
-            val streams = moviesLeechClient.resolveStream(providerId, season, episode)
+            tracker.markContentMatched()
+            val streams = moviesLeechClient.resolveStream(providerId, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }
         }
 
-        var results = moviesLeechClient.search(title)
+        var results = moviesLeechClient.search(title, probeTracker = tracker)
         if (results.isEmpty()) {
             val queries = MediaMatcher.buildSearchQueries(title)
             for (q in queries) {
                 if (q.equals(title, ignoreCase = true)) continue
-                results = moviesLeechClient.search(q)
+                results = moviesLeechClient.search(q, probeTracker = tracker)
                 if (results.isNotEmpty()) break
             }
         }
@@ -639,10 +820,11 @@ class PlaybackResolver(
             targetYear = releaseYear,
             season = season,
             isSeries = (season > 0)
-        ) ?: results.firstOrNull()
+        )
 
         if (match != null) {
-            val streams = moviesLeechClient.resolveStream(match.id, season, episode)
+            tracker.markContentMatched()
+            val streams = moviesLeechClient.resolveStream(match.id, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }
@@ -656,21 +838,23 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("moviesmod:") == true) {
-            val streams = moviesModClient.resolveStream(providerId, season, episode)
+            tracker.markContentMatched()
+            val streams = moviesModClient.resolveStream(providerId, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }
         }
 
-        var results = moviesModClient.search(title)
+        var results = moviesModClient.search(title, probeTracker = tracker)
         if (results.isEmpty()) {
             val queries = MediaMatcher.buildSearchQueries(title)
             for (q in queries) {
                 if (q.equals(title, ignoreCase = true)) continue
-                results = moviesModClient.search(q)
+                results = moviesModClient.search(q, probeTracker = tracker)
                 if (results.isNotEmpty()) break
             }
         }
@@ -681,10 +865,11 @@ class PlaybackResolver(
             targetYear = releaseYear,
             season = season,
             isSeries = (season > 0)
-        ) ?: results.firstOrNull()
+        )
 
         if (match != null) {
-            val streams = moviesModClient.resolveStream(match.id, season, episode)
+            tracker.markContentMatched()
+            val streams = moviesModClient.resolveStream(match.id, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }
@@ -698,21 +883,23 @@ class PlaybackResolver(
         season: Int,
         episode: Int,
         providerId: String?,
-        releaseYear: String? = null
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         if (providerId?.startsWith("animexin:") == true) {
-            val streams = animeXinClient.resolveStream(providerId, season, episode)
+            tracker.markContentMatched()
+            val streams = animeXinClient.resolveStream(providerId, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }
         }
 
-        var results = animeXinClient.search(title)
+        var results = animeXinClient.search(title, probeTracker = tracker)
         if (results.isEmpty()) {
             val queries = MediaMatcher.buildSearchQueries(title)
             for (q in queries) {
                 if (q.equals(title, ignoreCase = true)) continue
-                results = animeXinClient.search(q)
+                results = animeXinClient.search(q, probeTracker = tracker)
                 if (results.isNotEmpty()) break
             }
         }
@@ -723,10 +910,11 @@ class PlaybackResolver(
             targetYear = releaseYear,
             season = season,
             isSeries = (season > 0)
-        ) ?: results.firstOrNull()
+        )
 
         if (match != null) {
-            val streams = animeXinClient.resolveStream(match.id, season, episode)
+            tracker.markContentMatched()
+            val streams = animeXinClient.resolveStream(match.id, season, episode, tracker)
             if (streams.isNotEmpty()) {
                 return Pair(streams, emptyList())
             }

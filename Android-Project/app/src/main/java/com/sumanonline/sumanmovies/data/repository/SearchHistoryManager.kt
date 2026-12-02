@@ -31,4 +31,13 @@ class SearchHistoryManager(context: Context) {
     fun clearSearchHistory() {
         prefs.edit().remove("search_history").apply()
     }
+
+    fun replaceSearchHistory(queries: List<String>) {
+        val clean = queries.map { it.trim() }.filter { it.length >= 2 }.distinctBy { it.lowercase() }.take(12)
+        if (clean.isEmpty()) {
+            prefs.edit().remove("search_history").apply()
+        } else {
+            prefs.edit().putString("search_history", clean.joinToString("|||")).apply()
+        }
+    }
 }

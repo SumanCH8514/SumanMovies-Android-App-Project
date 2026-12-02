@@ -54,9 +54,31 @@ fun isAnimeCandidate(
 enum class ServerAvailability {
     CHECKING,
     AVAILABLE,
-    UNAVAILABLE,
-    ERROR
+    NOT_FOUND,
+    CONTENT_UNAVAILABLE,
+    OFFLINE
 }
+
+fun ServerAvailability?.sortPriority(): Int = when (this) {
+    ServerAvailability.AVAILABLE -> 0
+    ServerAvailability.CHECKING -> 1
+    ServerAvailability.CONTENT_UNAVAILABLE -> 2
+    ServerAvailability.NOT_FOUND -> 3
+    ServerAvailability.OFFLINE -> 4
+    null -> 5
+}
+
+fun List<StreamingServer>.sortedByAvailability(
+    serverStates: Map<StreamingServer, ServerState>
+): List<StreamingServer> = this
+    .withIndex()
+    .sortedWith(
+        compareBy<IndexedValue<StreamingServer>>(
+            { serverStates[it.value]?.status.sortPriority() },
+            { it.index }
+        )
+    )
+    .map { it.value }
 
 data class ServerState(
     val server: StreamingServer,
@@ -67,6 +89,134 @@ data class ServerState(
     val errorMessage: String? = null
 )
 
+class ProviderProbeTracker {
+    private val lock = Any()
+    private var anySearchReachable = false
+    private var anyStreamFetchAttempted = false
+    private var anyStreamFetchSucceeded = false
+    private var matchedContent = false
+    private var rawStreamsDiscovered = 0
+    private var lastSearchFailureReason: String? = null
+    private var lastStreamFailureReason: String? = null
+    private var sawTimeout = false
+
+    fun recordSearchResponse(code: Int, bodyPreview: String? = null, host: String? = null) {
+        recordResponse(isStream = false, code = code, bodyPreview = bodyPreview, host = host)
+    }
+
+    fun recordStreamResponse(code: Int, bodyPreview: String? = null, host: String? = null) {
+        synchronized(lock) {
+            anyStreamFetchAttempted = true
+        }
+        recordResponse(isStream = true, code = code, bodyPreview = bodyPreview, host = host)
+    }
+
+    fun recordSearchException(e: Throwable) {
+        recordException(isStream = false, e = e)
+    }
+
+    fun recordStreamException(e: Throwable) {
+        synchronized(lock) {
+            anyStreamFetchAttempted = true
+        }
+        recordException(isStream = true, e = e)
+    }
+
+    fun markContentMatched() {
+        synchronized(lock) {
+            matchedContent = true
+            anySearchReachable = true
+        }
+    }
+
+    fun recordRawStreamsFound(count: Int) {
+        synchronized(lock) {
+            rawStreamsDiscovered += count
+            if (count > 0) {
+                anyStreamFetchAttempted = true
+                anyStreamFetchSucceeded = true
+                matchedContent = true
+                anySearchReachable = true
+            }
+        }
+    }
+
+    private fun recordResponse(isStream: Boolean, code: Int, bodyPreview: String?, host: String?) {
+        synchronized(lock) {
+            val preview = bodyPreview?.take(1500)?.lowercase().orEmpty()
+            val isAntiBotBlock = code in 200..299 && (
+                preview.contains("just a moment...") ||
+                    preview.contains("cf-browser-verification") ||
+                    preview.contains("attention required! | cloudflare") ||
+                    preview.contains("enable javascript and cookies to continue") ||
+                    preview.contains("checking your browser before accessing")
+                )
+            if (code in 200..299 && !isAntiBotBlock) {
+                if (isStream) {
+                    anyStreamFetchSucceeded = true
+                } else {
+                    anySearchReachable = true
+                }
+            } else if (code == 404) {
+                if (isStream) {
+                    if (!isAntiBotBlock) anyStreamFetchSucceeded = true
+                } else {
+                    anySearchReachable = true
+                }
+            } else {
+                val msg = when {
+                    isAntiBotBlock -> "Blocked by anti-bot protection${host?.let { " ($it)" } ?: ""}"
+                    code == 403 -> "Access blocked (HTTP 403)"
+                    code == 429 -> "Rate limited (HTTP 429)"
+                    code in 500..599 -> "Provider server error (HTTP $code)"
+                    else -> "HTTP error $code"
+                }
+                if (isStream) {
+                    if (lastStreamFailureReason == null) lastStreamFailureReason = msg
+                } else {
+                    if (lastSearchFailureReason == null) lastSearchFailureReason = msg
+                }
+            }
+        }
+    }
+
+    private fun recordException(isStream: Boolean, e: Throwable) {
+        if (e is kotlinx.coroutines.CancellationException) return
+        synchronized(lock) {
+            val msgLower = e.message?.lowercase().orEmpty()
+            val isTimeout = e is java.net.SocketTimeoutException ||
+                e is java.io.InterruptedIOException ||
+                msgLower.contains("timed out") ||
+                msgLower.contains("timeout")
+            if (isTimeout) sawTimeout = true
+
+            val reason = when {
+                e is java.net.UnknownHostException -> "Provider domain cannot be reached"
+                e is java.net.ConnectException || e is java.net.NoRouteToHostException -> "Cannot connect to provider"
+                e is javax.net.ssl.SSLException -> "Secure connection (SSL) failed"
+                isTimeout -> "Connection timed out"
+                e.message?.contains("403") == true -> "Access blocked (HTTP 403)"
+                else -> e.message?.takeIf { it.isNotBlank() } ?: "Network connection error"
+            }
+
+            if (isStream) {
+                if (lastStreamFailureReason == null) lastStreamFailureReason = reason
+            } else {
+                if (lastSearchFailureReason == null) lastSearchFailureReason = reason
+            }
+        }
+    }
+
+    fun hasAnyReachableSearch(): Boolean = synchronized(lock) { anySearchReachable }
+    fun hasMatchedContent(): Boolean = synchronized(lock) { matchedContent }
+    fun hasStreamFetchAttempted(): Boolean = synchronized(lock) { anyStreamFetchAttempted }
+    fun hasStreamFetchSucceeded(): Boolean = synchronized(lock) { anyStreamFetchSucceeded }
+    fun getRawStreamsCount(): Int = synchronized(lock) { rawStreamsDiscovered }
+    fun getBestFailureReason(serverName: String): String = synchronized(lock) {
+        lastStreamFailureReason ?: lastSearchFailureReason ?: "$serverName cannot be reached"
+    }
+}
+
 data class MoviesLeechGenre(
     val name: String,
     val path: String
@@ -75,4 +225,10 @@ data class MoviesLeechGenre(
 data class AnimeXinGenre(
     val name: String,
     val path: String
+)
+
+data class MovieBoxGenre(
+    val name: String,
+    val key: String,
+    val isAdult: Boolean = false
 )

@@ -20,9 +20,14 @@ class ThumbnailCacheManager(context: Context) {
         }
     }
 
-    fun getBitmap(key: String): Bitmap? {
+    fun getMemoryBitmap(key: String): Bitmap? {
         val mem = memoryCache.get(key)
-        if (mem != null && !mem.isRecycled) {
+        return if (mem != null && !mem.isRecycled) mem else null
+    }
+
+    fun getBitmap(key: String): Bitmap? {
+        val mem = getMemoryBitmap(key)
+        if (mem != null) {
             return mem
         }
 
@@ -43,16 +48,16 @@ class ThumbnailCacheManager(context: Context) {
 
     fun getNearestBitmap(mediaId: String, streamHash: Int, targetBucketIndex: Long, maxBucketDelta: Long = 6): Bitmap? {
         val exactKey = "${mediaId}_${streamHash}_${targetBucketIndex}"
-        val exact = getBitmap(exactKey)
+        val exact = getMemoryBitmap(exactKey)
         if (exact != null) return exact
 
         for (delta in 1..maxBucketDelta) {
             val forwardKey = "${mediaId}_${streamHash}_${targetBucketIndex + delta}"
-            val forward = getBitmap(forwardKey)
+            val forward = getMemoryBitmap(forwardKey)
             if (forward != null) return forward
 
             val backwardKey = "${mediaId}_${streamHash}_${targetBucketIndex - delta}"
-            val backward = getBitmap(backwardKey)
+            val backward = getMemoryBitmap(backwardKey)
             if (backward != null) return backward
         }
         return null

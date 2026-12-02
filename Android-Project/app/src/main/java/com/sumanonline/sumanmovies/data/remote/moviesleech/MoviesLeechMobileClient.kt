@@ -3,6 +3,7 @@ package com.sumanonline.sumanmovies.data.remote.moviesleech
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.MoviesLeechGenre
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -120,21 +121,28 @@ class MoviesLeechMobileClient {
         }
     }
 
-    suspend fun search(query: String, page: Int = 1): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
         val encoded = URLEncoder.encode(trimmed, "UTF-8").replace("+", "%20")
         val searchPathUrl = if (page == 1) "$baseUrl/search/$encoded/" else "$baseUrl/search/$encoded/page/$page/"
-        val results = parseListingPage(searchPathUrl)
+        val results = parseListingPage(searchPathUrl, probeTracker)
         if (results.isNotEmpty()) {
             results
         } else {
             val fallbackUrl = if (page == 1) "$baseUrl/?s=$encoded" else "$baseUrl/page/$page/?s=$encoded"
-            parseListingPage(fallbackUrl)
+            parseListingPage(fallbackUrl, probeTracker)
         }
     }
 
-    private fun parseListingPage(url: String): List<MediaItem> {
+    private fun parseListingPage(
+        url: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val request = Request.Builder()
                 .url(url)
@@ -143,8 +151,9 @@ class MoviesLeechMobileClient {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return emptyList()
-                val html = response.body?.string() ?: return emptyList()
+                val html = response.body?.string()
+                probeTracker?.recordSearchResponse(response.code, html, "moviesleech.help")
+                if (!response.isSuccessful || html == null) return emptyList()
                 val articlePattern = Pattern.compile("<article[^>]*>([\\s\\S]*?)</article>")
                 val matcher = articlePattern.matcher(html)
                 val items = mutableListOf<MediaItem>()
@@ -158,7 +167,8 @@ class MoviesLeechMobileClient {
                 }
                 items.distinctBy { it.id }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -207,7 +217,8 @@ class MoviesLeechMobileClient {
     suspend fun resolveStream(
         targetUrlOrId: String,
         season: Int = 1,
-        episode: Int = 1
+        episode: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
     ): List<StreamSource> = withContext(Dispatchers.IO) {
         try {
             val postUrl = if (targetUrlOrId.startsWith("moviesleech:")) {
@@ -224,7 +235,9 @@ class MoviesLeechMobileClient {
 
             var postHtml = ""
             client.newCall(postReq).execute().use { resp ->
-                if (resp.isSuccessful) postHtml = resp.body?.string() ?: ""
+                val body = resp.body?.string()
+                probeTracker?.recordStreamResponse(resp.code, body, "moviesleech.help")
+                if (resp.isSuccessful && body != null) postHtml = body
             }
             if (postHtml.isBlank()) return@withContext emptyList()
 
@@ -357,8 +370,12 @@ class MoviesLeechMobileClient {
                 if (streams.isNotEmpty()) break
             }
 
+            if (streams.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(streams.size)
+            }
             streams
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordStreamException(e)
             emptyList()
         }
     }

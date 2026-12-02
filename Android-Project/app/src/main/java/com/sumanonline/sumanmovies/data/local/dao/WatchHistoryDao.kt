@@ -12,6 +12,9 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history ORDER BY lastWatchedTimestamp DESC")
     fun getAllHistory(): Flow<List<WatchHistoryEntity>>
 
+    @Query("SELECT * FROM watch_history ORDER BY lastWatchedTimestamp DESC")
+    suspend fun getAllHistoryList(): List<WatchHistoryEntity>
+
     @Query("SELECT * FROM watch_history WHERE isCompleted = 0 ORDER BY lastWatchedTimestamp DESC")
     fun getContinueWatching(): Flow<List<WatchHistoryEntity>>
 
@@ -21,8 +24,14 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_history WHERE id = :id LIMIT 1")
     suspend fun getProgress(id: String): WatchHistoryEntity?
 
+    @Query("SELECT * FROM watch_history WHERE mediaId = :mediaId ORDER BY lastWatchedTimestamp DESC LIMIT 1")
+    suspend fun getLatestProgressForMedia(mediaId: String): WatchHistoryEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdate(entity: WatchHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<WatchHistoryEntity>)
 
     @Query("UPDATE watch_history SET isCompleted = :isCompleted WHERE id = :id")
     suspend fun setCompleted(id: String, isCompleted: Boolean)

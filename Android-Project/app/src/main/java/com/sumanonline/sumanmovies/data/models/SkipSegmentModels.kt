@@ -10,7 +10,8 @@ enum class MediaSegmentType {
 data class MediaSegment(
     val type: MediaSegmentType,
     val startMs: Long,
-    val endMs: Long?
+    val endMs: Long?,
+    val isEstimated: Boolean = false
 ) {
     fun contains(positionMs: Long): Boolean {
         val end = endMs ?: Long.MAX_VALUE
@@ -18,10 +19,11 @@ data class MediaSegment(
     }
 
     fun targetPosition(durationMs: Long): Long {
+        val maxTarget = if (durationMs > 1000L) (durationMs - 1000L).coerceAtLeast(0L) else Long.MAX_VALUE
         return when {
-            endMs != null && endMs > 0L -> endMs + 200L
-            durationMs > 0L -> (durationMs - 1000L).coerceAtLeast(0L)
-            else -> startMs + 30_000L
+            endMs != null && endMs > startMs -> (endMs + 200L).coerceAtMost(maxTarget)
+            type == MediaSegmentType.CREDITS && durationMs > 0L -> (durationMs - 1000L).coerceAtLeast(0L)
+            else -> (startMs + 30_000L).coerceAtMost(maxTarget)
         }
     }
 

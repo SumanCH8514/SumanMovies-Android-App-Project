@@ -3,6 +3,7 @@ package com.sumanonline.sumanmovies.data.remote.animexin
 import com.sumanonline.sumanmovies.data.models.AnimeXinGenre
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -135,15 +136,23 @@ class AnimeXinMobileClient {
         }
     }
 
-    suspend fun search(query: String, page: Int = 1): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
         val encoded = URLEncoder.encode(trimmed, "UTF-8").replace("+", "%20")
         val searchUrl = if (page == 1) "$baseUrl/?s=$encoded" else "$baseUrl/page/$page/?s=$encoded"
-        parseListingPage(searchUrl)
+        parseListingPage(searchUrl, probeTracker = probeTracker)
     }
 
-    private fun parseListingPage(url: String, isTodayLatestRelease: Boolean = false): List<MediaItem> {
+    private fun parseListingPage(
+        url: String,
+        isTodayLatestRelease: Boolean = false,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val request = Request.Builder()
                 .url(url)
@@ -152,8 +161,9 @@ class AnimeXinMobileClient {
                 .build()
 
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return emptyList()
-                val html = response.body?.string() ?: return emptyList()
+                val html = response.body?.string()
+                probeTracker?.recordSearchResponse(response.code, html, "animexin.dev")
+                if (!response.isSuccessful || html == null) return emptyList()
                 val items = mutableListOf<MediaItem>()
 
                 val targetHtml = if (isTodayLatestRelease) {
@@ -178,7 +188,8 @@ class AnimeXinMobileClient {
 
                 items.distinctBy { it.id }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -234,7 +245,8 @@ class AnimeXinMobileClient {
     suspend fun resolveStream(
         targetUrlOrId: String,
         season: Int = 1,
-        episode: Int = 1
+        episode: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
     ): List<StreamSource> = withContext(Dispatchers.IO) {
         try {
             val rawUrl = if (targetUrlOrId.startsWith("animexin:")) {
@@ -261,7 +273,9 @@ class AnimeXinMobileClient {
 
             var epHtml = ""
             client.newCall(epReq).execute().use { resp ->
-                if (resp.isSuccessful) epHtml = resp.body?.string() ?: ""
+                val body = resp.body?.string()
+                probeTracker?.recordStreamResponse(resp.code, body, "animexin.dev")
+                if (resp.isSuccessful && body != null) epHtml = body
             }
             if (epHtml.isBlank()) return@withContext emptyList()
 
@@ -335,8 +349,12 @@ class AnimeXinMobileClient {
                 }
             }
 
+            if (streams.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(streams.size)
+            }
             streams
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordStreamException(e)
             emptyList()
         }
     }

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-12-02
+
+### Overview
+SumanMovies `v1.2.0` upgrades both the Main Player and ReAnime Inline Player with smart intro/recap/outro skipping, automatic next-episode playback, and significantly faster, more resilient anime stream resolution and playback recovery.
+
+### Added
+- **Auto-Skip Intro, Recap & Outro**: Integrated **TheIntroDB** segment detection with configurable auto-skip toggles across both the Main Player and ReAnime Inline Player.
+- **Auto-Play Next Episode**: Added automatic episode and sequel season transitions across both players when playback completes or credits skip triggers.
+- **ReAnime Custom Brand Logo**: Updated `AboutProjectScreen.kt` with the official launcher brand icon.
+
+### Changed
+- **ReAnime Inline Player Performance Overhaul**:
+  - Decoupled skip-segment resolution from video startup and extracted `tmdbId` directly from ReAnime metadata.
+  - Added concurrent initial anime details + episode playback resolution when `anilistId` and `slug` are available.
+  - Added staggered cancellable mirror racing (`reanime.wtf`, `reindex.to`, `reanime.cz`), parallel backup server probing, and `Range: bytes=0-0` redirect probes.
+  - Upgraded ReAnime's `ExoPlayer` instance to use `PlaybackNetworkConfig` (pooled OkHttp + stream-specific headers), `PlayerCacheManager` disk caching, `DefaultRenderersFactory` with Jellyfin FFmpeg fallback, `DefaultTrackSelector`, and fast-start `DefaultLoadControl`.
+- **ReAnime Episode Navigation**: Improved Next/Previous episode and prequel/sequel season switching in the inline player header and controls.
+
+### Fixed
+- Fixed silent `00:00 / 00:00` freeze in `ReAnimeDetailsScreen.kt` by implementing `onPlayerError` with automatic untried-server fallback, WebEmbed fallback, buffering status text, and visible Retry controls.
+- Fixed auto-skip intro/recap/outro detection edge cases on the Main Player and ReAnime Player.
+
+---
+
 ## [1.1.0] - 2026-11-24
 
 ### Overview

@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "62588630738",
+    "project_id": "movies-sumanonline",
+    "storage_bucket": "movies-sumanonline.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:62588630738:android:1fcaa8781945c864579f0b",
+        "android_client_info": {
+          "package_name": "com.sumanonline.sumanmovies"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "62588630738-28q017f1v3m034m8vql800a3s2leca64.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sumanonline.sumanmovies",
+            "certificate_hash": "249f4c0b1b969dc13003c561acdefcf91e7d7a4e"
+          }
+        },
+        {
+          "client_id": "62588630738-074cnqk30od900uircper2n1n2pel54e.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcq2-8c3xJEvOCy8NYS-iPn8HFAb06qAY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "62588630738-074cnqk30od900uircper2n1n2pel54e.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

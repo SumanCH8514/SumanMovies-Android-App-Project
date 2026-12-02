@@ -1,11 +1,24 @@
 package com.sumanonline.sumanmovies.ui.screens.home
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.data.local.entities.WatchHistoryEntity
+import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ServerAvailability
+import com.sumanonline.sumanmovies.data.models.ServerState
+import com.sumanonline.sumanmovies.data.models.StreamMirror
+import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.data.models.StreamingServer
+import com.sumanonline.sumanmovies.data.models.isAnimeCandidate
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -13,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
@@ -72,7 +86,14 @@ data class HomeUiState(
     val popularDramas: List<MediaItem> = emptyList(),
 
     val isLoading: Boolean = true,
-    val userToastMessage: String? = null
+    val userToastMessage: String? = null,
+    val showDownloadModal: Boolean = false,
+    val downloadPageTitle: String = "",
+    val downloadModalServer: StreamingServer = StreamingServer.FOURKHDHUB,
+    val downloadServerStates: Map<StreamingServer, ServerState> = emptyMap(),
+    val isDownloadModalLoading: Boolean = false,
+    val downloadIsAnime: Boolean = false,
+    val resolvingStreamUrl: String? = null
 )
 
 class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
@@ -80,6 +101,13 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     val categories = listOf("Movies", "Series", "Anime", "Drama")
+
+    private var activeDownloadTarget: WatchHistoryEntity? = null
+    private var activeDownloadBaseTitle: String = ""
+    private var activeDownloadYear: String? = null
+    private var activeDownloadIsSeries: Boolean = false
+    private var activeDownloadJob: Job? = null
+    private var activeResolveJob: Job? = null
 
     init {
         loadData()
@@ -197,6 +225,318 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
 
     fun clearToastMessage() {
         _uiState.value = _uiState.value.copy(userToastMessage = null)
+    }
+
+    private fun cleanContinueWatchingTitle(raw: String): String {
+        return raw
+            .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
+            .trim()
+            .ifBlank { raw }
+    }
+
+    fun openDownloadModal(item: WatchHistoryEntity) {
+        activeDownloadJob?.cancel()
+        activeResolveJob?.cancel()
+
+        val isSeries = item.mediaType.equals("SERIES", ignoreCase = true) ||
+            item.mediaType.equals("ANIME", ignoreCase = true) ||
+            item.mediaType.equals("DRAMA", ignoreCase = true)
+        val cleanTitle = cleanContinueWatchingTitle(item.title)
+        val cachedItem = repository.getCachedItem(item.mediaId)
+        val year = cachedItem?.year
+        val isAnime = item.mediaType.equals("ANIME", ignoreCase = true) ||
+            isAnimeCandidate(cleanTitle, cachedItem?.mediaType, cachedItem?.genres, item.mediaId)
+
+        val downloadProviders = if (isAnime) {
+            listOf(
+                StreamingServer.FOURKHDHUB,
+                StreamingServer.HDHUB4U,
+                StreamingServer.PLAY4U,
+                StreamingServer.MOVIEBOX,
+                StreamingServer.REANIME
+            )
+        } else {
+            listOf(
+                StreamingServer.FOURKHDHUB,
+                StreamingServer.HDHUB4U,
+                StreamingServer.PLAY4U,
+                StreamingServer.MOVIEBOX
+            )
+        }
+
+        val seasonArg = if (isSeries) item.seasonNumber else 0
+        val episodeArg = if (isSeries) item.episodeNumber else 0
+
+        val cachedStates = mutableMapOf<StreamingServer, ServerState>()
+        for (srv in downloadProviders) {
+            val cached = repository.getCachedServerState(
+                server = srv,
+                title = cleanTitle,
+                season = seasonArg,
+                episode = episodeArg,
+                providerId = item.mediaId,
+                releaseYear = year
+            )
+            if (cached != null) {
+                cachedStates[srv] = cached
+            }
+        }
+
+        val preferred = repository.getSelectedServer(item.mediaId)
+        val initialServer = when {
+            item.mediaId.startsWith("moviebox:") -> StreamingServer.MOVIEBOX
+            item.mediaId.startsWith("reanime:") && isAnime -> StreamingServer.REANIME
+            preferred in downloadProviders -> preferred
+            else -> StreamingServer.FOURKHDHUB
+        }
+
+        val chosenServer = if (cachedStates[initialServer]?.status == ServerAvailability.AVAILABLE) {
+            initialServer
+        } else {
+            cachedStates.entries.firstOrNull { it.value.status == ServerAvailability.AVAILABLE }?.key ?: initialServer
+        }
+
+        val pageTitle = if (isSeries) {
+            "$cleanTitle S${item.seasonNumber}.E${item.episodeNumber} Download Page"
+        } else {
+            "$cleanTitle Download Page"
+        }
+
+        activeDownloadTarget = item
+        activeDownloadBaseTitle = cleanTitle
+        activeDownloadYear = year
+        activeDownloadIsSeries = isSeries
+
+        val alreadyAvailable = cachedStates[chosenServer]?.status == ServerAvailability.AVAILABLE
+        _uiState.value = _uiState.value.copy(
+            showDownloadModal = true,
+            downloadPageTitle = pageTitle,
+            downloadModalServer = chosenServer,
+            downloadServerStates = cachedStates,
+            downloadIsAnime = isAnime,
+            isDownloadModalLoading = !alreadyAvailable,
+            resolvingStreamUrl = null
+        )
+
+        if (!alreadyAvailable) {
+            fetchDownloadQualities(chosenServer)
+        }
+    }
+
+    fun selectDownloadServer(server: StreamingServer) {
+        _uiState.value = _uiState.value.copy(downloadModalServer = server)
+        val currentStreams = _uiState.value.downloadServerStates[server]?.streams
+        if (currentStreams.isNullOrEmpty()) {
+            fetchDownloadQualities(server)
+        }
+    }
+
+    fun retryDownloadFetch() {
+        fetchDownloadQualities(_uiState.value.downloadModalServer, forceRefresh = true)
+    }
+
+    fun closeDownloadModal() {
+        activeDownloadJob?.cancel()
+        activeResolveJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            showDownloadModal = false,
+            isDownloadModalLoading = false,
+            resolvingStreamUrl = null
+        )
+    }
+
+    private fun fetchDownloadQualities(server: StreamingServer, forceRefresh: Boolean = false) {
+        val target = activeDownloadTarget ?: return
+        activeDownloadJob?.cancel()
+        activeDownloadJob = viewModelScope.launch {
+            _uiState.update { state ->
+                val checking = state.downloadServerStates.toMutableMap()
+                checking[server] = ServerState(server = server, status = ServerAvailability.CHECKING)
+                state.copy(
+                    downloadServerStates = checking,
+                    isDownloadModalLoading = true
+                )
+            }
+
+            if (activeDownloadYear.isNullOrBlank() && target.mediaId.toIntOrNull() != null) {
+                val mediaType = try {
+                    MediaType.valueOf(target.mediaType)
+                } catch (_: Exception) {
+                    if (activeDownloadIsSeries) MediaType.SERIES else MediaType.MOVIE
+                }
+                val details = try {
+                    repository.getDetails(target.mediaId, mediaType)
+                } catch (_: Exception) {
+                    null
+                }
+                if (details != null) {
+                    activeDownloadYear = details.year ?: details.releaseDate?.take(4)
+                }
+            }
+
+            val seasonArg = if (activeDownloadIsSeries) target.seasonNumber else 0
+            val episodeArg = if (activeDownloadIsSeries) target.episodeNumber else 0
+
+            val resolved = repository.resolveServer(
+                server = server,
+                title = activeDownloadBaseTitle,
+                season = seasonArg,
+                episode = episodeArg,
+                providerId = target.mediaId,
+                releaseYear = activeDownloadYear,
+                forceRefresh = forceRefresh
+            )
+
+            _uiState.update { state ->
+                val updated = state.downloadServerStates.toMutableMap()
+                updated[server] = resolved
+                state.copy(
+                    downloadServerStates = updated,
+                    isDownloadModalLoading = false
+                )
+            }
+        }
+    }
+
+    fun downloadStreamOption(
+        context: Context,
+        stream: StreamSource,
+        mirror: StreamMirror? = null,
+        onComplete: () -> Unit = {}
+    ) {
+        val target = activeDownloadTarget ?: return
+        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
+            stream.copy(
+                url = mirror.url,
+                mirrorName = mirror.name,
+                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
+            )
+        } else {
+            stream.copy(
+                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
+            )
+        }
+
+        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
+        if (isLocker) {
+            activeResolveJob?.cancel()
+            activeResolveJob = viewModelScope.launch {
+                _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
+                val resolved = repository.resolveLockerUrl(targetStream.url)
+                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
+
+                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
+                    val finalStream = targetStream.copy(
+                        url = resolved.url,
+                        headers = resolved.headers,
+                        format = resolved.format,
+                        codec = resolved.codec,
+                        isLockerUrl = false
+                    )
+                    startDownloadInternal(context, target, finalStream)
+                    onComplete()
+                } else {
+                    Toast.makeText(context, "Could not resolve direct CDN download link. Try another mirror.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        } else {
+            startDownloadInternal(context, target, targetStream)
+            onComplete()
+        }
+    }
+
+    fun copyDirectStreamLink(
+        context: Context,
+        stream: StreamSource,
+        mirror: StreamMirror? = null
+    ) {
+        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
+            stream.copy(
+                url = mirror.url,
+                mirrorName = mirror.name,
+                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
+            )
+        } else {
+            stream.copy(
+                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
+            )
+        }
+
+        fun copyToClipboard(url: String, isDirect: Boolean) {
+            try {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = ClipData.newPlainText("Direct Video Link", url)
+                clipboard.setPrimaryClip(clip)
+                val msg = if (isDirect) "Direct link copied to clipboard" else "Link copied to clipboard"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
+        if (!isLocker && targetStream.url.isNotBlank()) {
+            copyToClipboard(targetStream.url, isDirect = true)
+            return
+        }
+
+        activeResolveJob?.cancel()
+        activeResolveJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
+            try {
+                val resolved = repository.resolveLockerUrl(targetStream.url)
+                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
+                    copyToClipboard(resolved.url, isDirect = true)
+                } else {
+                    copyToClipboard(targetStream.url, isDirect = false)
+                }
+            } catch (_: Exception) {
+                copyToClipboard(targetStream.url, isDirect = false)
+            } finally {
+                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
+            }
+        }
+    }
+
+    private fun startDownloadInternal(
+        context: Context,
+        target: WatchHistoryEntity,
+        stream: StreamSource
+    ) {
+        viewModelScope.launch {
+            val itemTitle = if (activeDownloadIsSeries) {
+                "$activeDownloadBaseTitle - S${target.seasonNumber}E${target.episodeNumber}"
+            } else {
+                activeDownloadBaseTitle
+            }
+            val mediaType = try {
+                MediaType.valueOf(target.mediaType)
+            } catch (_: Exception) {
+                if (activeDownloadIsSeries) MediaType.SERIES else MediaType.MOVIE
+            }
+            val mediaItem = MediaItem(
+                id = target.mediaId,
+                title = itemTitle,
+                posterUrl = target.posterUrl ?: target.stillUrl ?: target.backdropUrl,
+                backdropUrl = target.backdropUrl,
+                mediaType = mediaType
+            )
+            val episode = if (activeDownloadIsSeries) {
+                Episode(
+                    id = target.id,
+                    episodeNumber = target.episodeNumber,
+                    seasonNumber = target.seasonNumber,
+                    title = "Episode ${target.episodeNumber}",
+                    stillUrl = target.stillUrl
+                )
+            } else null
+
+            repository.startDownload(mediaItem, stream, episode)
+            Toast.makeText(context, "Starting download: $itemTitle", Toast.LENGTH_SHORT).show()
+            _uiState.value = _uiState.value.copy(showDownloadModal = false, resolvingStreamUrl = null)
+        }
     }
 
     fun loadData() {

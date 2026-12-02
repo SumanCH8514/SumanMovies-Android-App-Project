@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class QualityModalMode {
@@ -45,6 +48,7 @@ data class DetailsUiState(
     val isLoading: Boolean = true,
     val isStreamsLoading: Boolean = false,
     val isOverviewExpanded: Boolean = false,
+    val serverErrorTitle: String? = null,
     val serverErrorMessage: String? = null,
     val fallbackCandidates: List<StreamingServer> = emptyList(),
     val showQualityModal: Boolean = false,
@@ -62,6 +66,7 @@ class DetailsViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(DetailsUiState())
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
+    private var userManuallySelectedServer = false
 
     private val mediaType = try {
         MediaType.valueOf(mediaTypeStr.uppercase())
@@ -74,6 +79,29 @@ class DetailsViewModel(
         _uiState.value = _uiState.value.copy(selectedServer = initialServer)
         loadDetails()
         observeFavorite()
+    }
+
+    private fun statusTitleFor(status: ServerAvailability?): String = when (status) {
+        ServerAvailability.OFFLINE -> "Provider Offline"
+        ServerAvailability.NOT_FOUND -> "Content Not Found"
+        ServerAvailability.CONTENT_UNAVAILABLE -> "Content Unavailable"
+        else -> "Server Unavailable"
+    }
+
+    private fun buildUnavailableMessage(
+        server: StreamingServer,
+        serverState: ServerState?,
+        episodeLabel: String? = null
+    ): String {
+        val customReason = serverState?.errorMessage?.takeIf { it.isNotBlank() }
+        if (customReason != null) return customReason
+        val target = if (episodeLabel != null) "for $episodeLabel" else "for this title"
+        return when (serverState?.status) {
+            ServerAvailability.NOT_FOUND -> "This title was not found on ${server.displayName}."
+            ServerAvailability.CONTENT_UNAVAILABLE -> "No playable streams are available on ${server.displayName} $target."
+            ServerAvailability.OFFLINE -> "${server.displayName} cannot be reached right now."
+            else -> "${server.displayName} is currently unavailable $target."
+        }
     }
 
     private fun observeFavorite() {
@@ -104,18 +132,20 @@ class DetailsViewModel(
     }
 
     fun selectServer(server: StreamingServer, openModalIfSupported: Boolean = true) {
-        _uiState.value = _uiState.value.copy(selectedServer = server)
+        userManuallySelectedServer = true
+        val serverState = _uiState.value.serverStates[server]
+        _uiState.value = _uiState.value.copy(
+            selectedServer = server,
+            availableStreams = if (serverState?.status == ServerAvailability.AVAILABLE) serverState.streams else emptyList()
+        )
         repository.setSelectedServer(mediaId, server)
 
-        val serverState = _uiState.value.serverStates[server]
-        if (serverState != null && serverState.status == ServerAvailability.AVAILABLE) {
-            _uiState.value = _uiState.value.copy(availableStreams = serverState.streams)
-        } else if (serverState == null || serverState.status == ServerAvailability.UNAVAILABLE || serverState.status == ServerAvailability.ERROR) {
+        if (serverState?.status == ServerAvailability.AVAILABLE) {
+            if (openModalIfSupported && (server == StreamingServer.FOURKHDHUB || server == StreamingServer.HDHUB4U || server == StreamingServer.MOVIEBOX || server == StreamingServer.REANIME)) {
+                openQualityModal(server)
+            }
+        } else if (serverState == null || serverState.status == ServerAvailability.OFFLINE) {
             retryServer(server)
-        }
-
-        if (openModalIfSupported && (server == StreamingServer.FOURKHDHUB || server == StreamingServer.HDHUB4U || server == StreamingServer.MOVIEBOX || server == StreamingServer.REANIME)) {
-            openQualityModal(server)
         }
     }
 
@@ -124,6 +154,22 @@ class DetailsViewModel(
         onLaunchPlayer: (MediaItem, StreamSource, StreamingServer, List<StreamSource>, List<SubtitleTrack>) -> Unit
     ) {
         val currentServer = _uiState.value.selectedServer
+        val currentState = _uiState.value.serverStates[currentServer]
+        if (currentState != null &&
+            (currentState.status == ServerAvailability.OFFLINE ||
+                currentState.status == ServerAvailability.NOT_FOUND ||
+                currentState.status == ServerAvailability.CONTENT_UNAVAILABLE)
+        ) {
+            val availableAlternatives = _uiState.value.serverStates.filter {
+                it.key != currentServer && it.value.status == ServerAvailability.AVAILABLE
+            }.keys.toList()
+            _uiState.value = _uiState.value.copy(
+                serverErrorTitle = statusTitleFor(currentState.status),
+                serverErrorMessage = buildUnavailableMessage(currentServer, currentState),
+                fallbackCandidates = availableAlternatives
+            )
+            return
+        }
         if (currentServer == StreamingServer.PLAY4U || currentServer == StreamingServer.DRAMACHI) {
             playDirect(context, currentServer, onLaunchPlayer)
         } else {
@@ -179,7 +225,20 @@ class DetailsViewModel(
             val resolvedState = if (currentState != null && currentState.status == ServerAvailability.AVAILABLE && currentState.streams.isNotEmpty()) {
                 currentState
             } else {
-                repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
+                val probed = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
+                _uiState.update { state ->
+                    val updated = state.serverStates.toMutableMap()
+                    updated[server] = probed
+                    state.copy(
+                        serverStates = updated,
+                        availableStreams = if (state.selectedServer == server && probed.status == ServerAvailability.AVAILABLE) {
+                            probed.streams
+                        } else {
+                            state.availableStreams
+                        }
+                    )
+                }
+                probed
             }
 
             _uiState.value = _uiState.value.copy(isDirectPlaying = false)
@@ -192,7 +251,9 @@ class DetailsViewModel(
                     title = displayTitle,
                     posterUrl = d.posterUrl,
                     backdropUrl = d.backdropUrl,
-                    mediaType = d.mediaType
+                    mediaType = d.mediaType,
+                    year = d.year ?: d.releaseDate?.take(4),
+                    tmdbId = d.tmdbId
                 )
 
                 if (stream.isLockerUrl || repository.isLockerUrl(stream.url)) {
@@ -219,18 +280,11 @@ class DetailsViewModel(
                     it.key != server && it.value.status == ServerAvailability.AVAILABLE
                 }.keys.toList()
 
-                if (availableAlternatives.isNotEmpty()) {
-                    _uiState.value = _uiState.value.copy(
-                        serverErrorMessage = "${server.displayName} is currently unavailable for this title. Try ${availableAlternatives.first().displayName}.",
-                        fallbackCandidates = availableAlternatives
-                    )
-                } else {
-                    Toast.makeText(
-                        context,
-                        "${server.displayName} is currently unavailable for this title.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                _uiState.value = _uiState.value.copy(
+                    serverErrorTitle = statusTitleFor(resolvedState.status),
+                    serverErrorMessage = buildUnavailableMessage(server, resolvedState),
+                    fallbackCandidates = availableAlternatives
+                )
             }
         }
     }
@@ -288,7 +342,7 @@ class DetailsViewModel(
         _uiState.value = _uiState.value.copy(showQualityModal = false)
     }
 
-    fun fetchRealtimeQualities(server: StreamingServer) {
+    fun fetchRealtimeQualities(server: StreamingServer, forceRefresh: Boolean = false) {
         val d = _uiState.value.details ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isQualityModalLoading = true)
@@ -298,15 +352,20 @@ class DetailsViewModel(
 
             val yr = d.year ?: d.releaseDate?.take(4)
             val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
-            val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
-            val updated = _uiState.value.serverStates.toMutableMap()
-            updated[server] = resolved
-
-            _uiState.value = _uiState.value.copy(
-                serverStates = updated,
-                availableStreams = if (_uiState.value.selectedServer == server) resolved.streams else _uiState.value.availableStreams,
-                isQualityModalLoading = false
-            )
+            val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, forceRefresh, absEp)
+            _uiState.update { state ->
+                val updated = state.serverStates.toMutableMap()
+                updated[server] = resolved
+                state.copy(
+                    serverStates = updated,
+                    availableStreams = if (state.selectedServer == server && resolved.status == ServerAvailability.AVAILABLE) {
+                        resolved.streams
+                    } else {
+                        state.availableStreams
+                    },
+                    isQualityModalLoading = false
+                )
+            }
         }
     }
 
@@ -355,7 +414,9 @@ class DetailsViewModel(
                         title = displayTitle,
                         posterUrl = d.posterUrl,
                         backdropUrl = d.backdropUrl,
-                        mediaType = d.mediaType
+                        mediaType = d.mediaType,
+                        year = d.year ?: d.releaseDate?.take(4),
+                        tmdbId = d.tmdbId
                     )
                     onLaunchPlayer(item, finalStream, server)
                 } else {
@@ -371,7 +432,9 @@ class DetailsViewModel(
                 title = displayTitle,
                 posterUrl = d.posterUrl,
                 backdropUrl = d.backdropUrl,
-                mediaType = d.mediaType
+                mediaType = d.mediaType,
+                year = d.year ?: d.releaseDate?.take(4),
+                tmdbId = d.tmdbId
             )
             onLaunchPlayer(item, targetStream, server)
         }
@@ -441,6 +504,67 @@ class DetailsViewModel(
         )
     }
 
+    fun copyDirectStreamLink(
+        context: Context,
+        stream: StreamSource,
+        mirror: StreamMirror? = null
+    ) {
+        val server = _uiState.value.qualityModalServer ?: _uiState.value.selectedServer
+        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
+            stream.copy(
+                url = mirror.url,
+                mirrorName = mirror.name,
+                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
+            )
+        } else {
+            stream.copy(
+                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
+            )
+        }
+
+        fun copyToClipboard(url: String, isDirect: Boolean) {
+            try {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val clip = ClipData.newPlainText("Direct Video Link", url)
+                clipboard.setPrimaryClip(clip)
+                val msg = if (isDirect) "Direct link copied to clipboard" else "Link copied to clipboard"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
+        if (!isLocker && targetStream.url.isNotBlank()) {
+            copyToClipboard(targetStream.url, isDirect = true)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
+            try {
+                val resolved = repository.resolveLockerUrl(targetStream.url)
+                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
+                    val finalStream = targetStream.copy(
+                        url = resolved.url,
+                        headers = resolved.headers,
+                        format = resolved.format,
+                        codec = resolved.codec,
+                        isLockerUrl = false
+                    )
+                    updateStreamInState(server, targetStream.url, finalStream)
+                    copyToClipboard(resolved.url, isDirect = true)
+                } else {
+                    copyToClipboard(targetStream.url, isDirect = false)
+                }
+            } catch (_: Exception) {
+                copyToClipboard(targetStream.url, isDirect = false)
+            } finally {
+                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
+            }
+        }
+    }
+
     fun downloadStream(context: Context, stream: StreamSource) {
         val d = _uiState.value.details ?: return
         viewModelScope.launch {
@@ -492,9 +616,16 @@ class DetailsViewModel(
     fun retryServer(server: StreamingServer) {
         val d = _uiState.value.details ?: return
         viewModelScope.launch {
-            val currentStates = _uiState.value.serverStates.toMutableMap()
-            currentStates[server] = ServerState(server = server, status = ServerAvailability.CHECKING)
-            _uiState.value = _uiState.value.copy(serverStates = currentStates)
+            _uiState.update { state ->
+                val currentStates = state.serverStates.toMutableMap()
+                currentStates[server] = ServerState(server = server, status = ServerAvailability.CHECKING)
+                state.copy(
+                    serverStates = currentStates,
+                    serverErrorTitle = null,
+                    serverErrorMessage = null,
+                    fallbackCandidates = emptyList()
+                )
+            }
 
             val isMovie = d.mediaType == MediaType.MOVIE
             val actualSeason = if (isMovie) 0 else _uiState.value.selectedSeason
@@ -502,24 +633,35 @@ class DetailsViewModel(
 
             val yr = d.year ?: d.releaseDate?.take(4)
             val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
-            val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
-            val updated = _uiState.value.serverStates.toMutableMap()
-            updated[server] = resolved
-            _uiState.value = _uiState.value.copy(serverStates = updated)
-
-            if (_uiState.value.selectedServer == server) {
-                _uiState.value = _uiState.value.copy(availableStreams = resolved.streams)
+            val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, true, absEp)
+            _uiState.update { state ->
+                val updated = state.serverStates.toMutableMap()
+                updated[server] = resolved
+                state.copy(
+                    serverStates = updated,
+                    availableStreams = if (state.selectedServer == server && resolved.status == ServerAvailability.AVAILABLE) {
+                        resolved.streams
+                    } else if (state.selectedServer == server) {
+                        emptyList()
+                    } else {
+                        state.availableStreams
+                    }
+                )
             }
         }
     }
 
     fun dismissServerError() {
-        _uiState.value = _uiState.value.copy(serverErrorMessage = null, fallbackCandidates = emptyList())
+        _uiState.value = _uiState.value.copy(
+            serverErrorTitle = null,
+            serverErrorMessage = null,
+            fallbackCandidates = emptyList()
+        )
     }
 
     fun switchToFallbackServer(server: StreamingServer) {
         dismissServerError()
-        selectServer(server)
+        selectServer(server, openModalIfSupported = false)
     }
 
     fun startDownload(context: Context) {
@@ -567,6 +709,7 @@ class DetailsViewModel(
     }
 
     private fun loadDetails() {
+        userManuallySelectedServer = false
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             val d = repository.getDetails(mediaId, mediaType)
@@ -668,20 +811,39 @@ class DetailsViewModel(
                 launch(Dispatchers.IO) {
                     val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
                     val resolved = repository.resolveServer(srv, title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
-                    val updated = _uiState.value.serverStates.toMutableMap()
-                    updated[srv] = resolved
-                    val isCurrent = (_uiState.value.selectedServer == srv)
-                    val newAvailable = if (isCurrent && resolved.status == ServerAvailability.AVAILABLE) {
-                        resolved.streams
-                    } else {
-                        _uiState.value.availableStreams
+                    _uiState.update { state ->
+                        val updated = state.serverStates.toMutableMap()
+                        updated[srv] = resolved
+
+                        var activeServer = state.selectedServer
+                        var newAvailable = if (activeServer == srv && resolved.status == ServerAvailability.AVAILABLE) {
+                            resolved.streams
+                        } else {
+                            state.availableStreams
+                        }
+
+                        if (!userManuallySelectedServer) {
+                            val activeStatus = updated[activeServer]?.status
+                            val isActiveFailed = activeStatus == ServerAvailability.OFFLINE ||
+                                activeStatus == ServerAvailability.NOT_FOUND ||
+                                activeStatus == ServerAvailability.CONTENT_UNAVAILABLE
+                            if (isActiveFailed) {
+                                val firstOnline = allServers.firstOrNull { updated[it]?.status == ServerAvailability.AVAILABLE }
+                                if (firstOnline != null) {
+                                    activeServer = firstOnline
+                                    newAvailable = updated[firstOnline]?.streams ?: emptyList()
+                                }
+                            }
+                        }
+
+                        val stillChecking = updated.values.any { it.status == ServerAvailability.CHECKING }
+                        state.copy(
+                            selectedServer = activeServer,
+                            serverStates = updated,
+                            availableStreams = newAvailable,
+                            isStreamsLoading = stillChecking
+                        )
                     }
-                    val stillChecking = updated.values.any { it.status == ServerAvailability.CHECKING }
-                    _uiState.value = _uiState.value.copy(
-                        serverStates = updated,
-                        availableStreams = newAvailable,
-                        isStreamsLoading = stillChecking
-                    )
                 }
             }
         }
@@ -715,7 +877,9 @@ class DetailsViewModel(
                 title = d.title,
                 posterUrl = d.posterUrl,
                 backdropUrl = d.backdropUrl,
-                mediaType = d.mediaType
+                mediaType = d.mediaType,
+                year = d.year ?: d.releaseDate?.take(4),
+                tmdbId = d.tmdbId
             )
             val isLocker = stream.isLockerUrl || repository.isLockerUrl(stream.url)
             if (isLocker) {
@@ -743,7 +907,8 @@ class DetailsViewModel(
             }.keys.toList()
 
             _uiState.value = _uiState.value.copy(
-                serverErrorMessage = "${currentServer.displayName} is currently unavailable for this title.",
+                serverErrorTitle = statusTitleFor(state?.status),
+                serverErrorMessage = buildUnavailableMessage(currentServer, state),
                 fallbackCandidates = availableAlternatives
             )
         }
@@ -778,7 +943,9 @@ class DetailsViewModel(
                     title = "${d.title} - S${episode.seasonNumber}E${episode.episodeNumber}",
                     posterUrl = episode.stillUrl ?: d.posterUrl,
                     backdropUrl = d.backdropUrl,
-                    mediaType = d.mediaType
+                    mediaType = d.mediaType,
+                    year = d.year ?: d.releaseDate?.take(4),
+                    tmdbId = d.tmdbId
                 )
                 val isLocker = stream.isLockerUrl || repository.isLockerUrl(stream.url)
                 if (isLocker) {
@@ -806,7 +973,12 @@ class DetailsViewModel(
                 }.keys.toList()
 
                 _uiState.value = _uiState.value.copy(
-                    serverErrorMessage = "${currentServer.displayName} is currently unavailable for S${episode.seasonNumber}E${episode.episodeNumber}.",
+                    serverErrorTitle = statusTitleFor(resolvedState.status),
+                    serverErrorMessage = buildUnavailableMessage(
+                        currentServer,
+                        resolvedState,
+                        "S${episode.seasonNumber}E${episode.episodeNumber}"
+                    ),
                     fallbackCandidates = availableAlternatives
                 )
             }

@@ -13,27 +13,35 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.LocalMovies
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -252,6 +261,8 @@ fun ContinueWatchingCard(
     onMarkWatchedClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onRestartClick: () -> Unit = {},
+    onDownloadClick: () -> Unit = {},
+    onMoreClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAppAccent.current.color
@@ -370,7 +381,14 @@ fun ContinueWatchingCard(
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.72f))
-                        .clickable { menuExpanded = true },
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), CircleShape)
+                        .clickable {
+                            if (onMoreClick != null) {
+                                onMoreClick()
+                            } else {
+                                menuExpanded = true
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -378,130 +396,6 @@ fun ContinueWatchingCard(
                         contentDescription = "Options",
                         tint = Color.White,
                         modifier = Modifier.size(17.dp)
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    modifier = Modifier
-                        .background(CardElevated)
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                        .clip(RoundedCornerShape(14.dp))
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Resume",
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onResumeClick()
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Play from Beginning",
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Replay,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onRestartClick()
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Details & Info",
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onInfoClick()
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Mark as Watched",
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color(0xFF10B981),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onMarkWatchedClick()
-                        }
-                    )
-
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "Remove from List",
-                                color = Color(0xFFEF4444),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = null,
-                                tint = Color(0xFFEF4444),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onDeleteClick()
-                        }
                     )
                 }
             }
@@ -561,6 +455,398 @@ fun ContinueWatchingCard(
                 )
             }
         }
+    }
+
+    if (menuExpanded && onMoreClick == null) {
+        ContinueWatchingOptionsSheet(
+            item = item,
+            onDismiss = { menuExpanded = false },
+            onResumeClick = {
+                menuExpanded = false
+                onResumeClick()
+            },
+            onRestartClick = {
+                menuExpanded = false
+                onRestartClick()
+            },
+            onDownloadClick = {
+                menuExpanded = false
+                onDownloadClick()
+            },
+            onInfoClick = {
+                menuExpanded = false
+                onInfoClick()
+            },
+            onMarkWatchedClick = {
+                menuExpanded = false
+                onMarkWatchedClick()
+            },
+            onDeleteClick = {
+                menuExpanded = false
+                onDeleteClick()
+            }
+        )
+    }
+}
+
+private fun formatPlaybackClock(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        String.format(java.util.Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(java.util.Locale.US, "%d:%02d", mins, secs)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContinueWatchingOptionsSheet(
+    item: WatchHistoryEntity,
+    onDismiss: () -> Unit,
+    onResumeClick: () -> Unit,
+    onRestartClick: () -> Unit,
+    onDownloadClick: () -> Unit,
+    onInfoClick: () -> Unit,
+    onMarkWatchedClick: () -> Unit,
+    onDeleteClick: () -> Unit
+) {
+    val accent = LocalAppAccent.current.color
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val isSeries = item.mediaType.equals("SERIES", ignoreCase = true) ||
+        item.mediaType.equals("ANIME", ignoreCase = true) ||
+        item.mediaType.equals("DRAMA", ignoreCase = true)
+
+    val cleanBaseTitle = item.title
+        .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
+        .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
+        .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
+        .trim()
+        .ifBlank { item.title }
+
+    val previewImage = if (isSeries) {
+        item.stillUrl?.takeIf { it.isNotBlank() }
+            ?: item.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: item.posterUrl
+    } else {
+        item.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: item.posterUrl
+    }
+
+    val progress = if (item.durationMs > 0L) {
+        (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val remainingMs = (item.durationMs - item.positionMs).coerceAtLeast(0L)
+    val remMin = (remainingMs / 1000L) / 60L
+    val remHours = remMin / 60L
+    val remainingLabel = if (item.durationMs > 0L) {
+        if (remHours > 0L) "${remHours}h ${remMin % 60L}m left" else "${remMin}m left"
+    } else {
+        "In progress"
+    }
+
+    val metaSubtitle = if (isSeries) {
+        "Season ${item.seasonNumber} • Episode ${item.episodeNumber}"
+    } else {
+        "Movie"
+    }
+
+    val progressSubtitle = if (item.durationMs > 0L) {
+        "$remainingLabel • ${(progress * 100).toInt()}% watched"
+    } else {
+        remainingLabel
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF141619),
+        contentColor = TextPrimary,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF525761))
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(110.dp)
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CardDark)
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(10.dp))
+                ) {
+                    if (!previewImage.isNullOrBlank()) {
+                        AsyncImage(
+                            model = buildSafeImageModel(previewImage),
+                            contentDescription = cleanBaseTitle,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    if (item.durationMs > 0L) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .align(Alignment.BottomCenter),
+                            color = accent,
+                            trackColor = Color.White.copy(alpha = 0.24f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = cleanBaseTitle,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = metaSubtitle,
+                        color = Color(0xFFB3B8C2),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = progressSubtitle,
+                        color = Color(0xFF8C919C),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF282B32))
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color(0xFFE2E5EB),
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Default.PlayArrow,
+                    title = "Resume",
+                    subtitle = if (item.positionMs > 0L) {
+                        "Continue from ${formatPlaybackClock(item.positionMs)}"
+                    } else {
+                        "Continue watching"
+                    },
+                    iconTint = Color.White,
+                    iconContainerColor = Color(0xFF14855F),
+                    rowBackgroundColor = Color(0xFF0E4131),
+                    rowBorderColor = Color(0xFF1A624B),
+                    subtitleColor = Color(0xFFC2D6CE),
+                    chevronTint = Color(0xFFD6E3DE),
+                    onClick = onResumeClick
+                )
+
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Default.Replay,
+                    title = "Play from Beginning",
+                    subtitle = "Restart playback from 0:00",
+                    iconTint = Color.White,
+                    iconContainerColor = Color(0xFF343740),
+                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBorderColor = Color.White.copy(alpha = 0.06f),
+                    onClick = onRestartClick
+                )
+
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Default.FileDownload,
+                    title = "Download",
+                    subtitle = if (isSeries) {
+                        "Save S${item.seasonNumber} E${item.episodeNumber} for offline viewing"
+                    } else {
+                        "Save for offline viewing"
+                    },
+                    iconTint = Color.White,
+                    iconContainerColor = Color(0xFF343740),
+                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBorderColor = Color.White.copy(alpha = 0.06f),
+                    onClick = onDownloadClick
+                )
+
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Outlined.Info,
+                    title = "Details & Info",
+                    subtitle = if (isSeries) {
+                        "Episodes, synopsis, cast & servers"
+                    } else {
+                        "Synopsis, cast & servers"
+                    },
+                    iconTint = Color.White,
+                    iconContainerColor = Color(0xFF343740),
+                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBorderColor = Color.White.copy(alpha = 0.06f),
+                    onClick = onInfoClick
+                )
+
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Default.Check,
+                    title = "Mark as Watched",
+                    subtitle = "Move to completed watch history",
+                    iconTint = Color(0xFF28D196),
+                    iconContainerColor = Color(0xFF10523E),
+                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBorderColor = Color.White.copy(alpha = 0.06f),
+                    onClick = onMarkWatchedClick
+                )
+            }
+
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.08f),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                ContinueWatchingSheetActionRow(
+                    icon = Icons.Default.DeleteOutline,
+                    title = "Remove from List",
+                    subtitle = "Clear from Continue Watching row",
+                    titleColor = Color(0xFFF05454),
+                    iconTint = Color(0xFFF05454),
+                    iconContainerColor = Color(0xFF3D1F22),
+                    rowBackgroundColor = Color.Transparent,
+                    rowBorderColor = null,
+                    onClick = onDeleteClick
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingSheetActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconTint: Color,
+    iconContainerColor: Color,
+    onClick: () -> Unit,
+    titleColor: Color = Color.White,
+    subtitleColor: Color = Color(0xFF9196A1),
+    rowBackgroundColor: Color = Color(0xFF1F2126),
+    rowBorderColor: Color? = Color.White.copy(alpha = 0.06f),
+    chevronTint: Color = Color(0xFFA0A5B0)
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(rowBackgroundColor)
+            .then(
+                if (rowBorderColor != null) {
+                    Modifier.border(BorderStroke(1.dp, rowBorderColor), RoundedCornerShape(14.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(iconContainerColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = titleColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = subtitle,
+                color = subtitleColor,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = null,
+            tint = chevronTint,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

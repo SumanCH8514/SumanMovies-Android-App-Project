@@ -2,6 +2,7 @@ package com.sumanonline.sumanmovies.ui.screens.about
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,18 +20,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,7 +35,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,15 +43,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.BuildConfig
+import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
@@ -83,7 +84,6 @@ fun AboutProjectScreen(
             .background(BgDark)
             .statusBarsPadding()
     ) {
-        // Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,7 +110,6 @@ fun AboutProjectScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // Hero Branding Card
             item {
                 Box(
                     modifier = Modifier
@@ -131,24 +130,10 @@ fun AboutProjectScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(accent, accent.copy(alpha = 0.7f))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "S",
-                                color = Color.White,
-                                fontSize = 38.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
+                        AppBrandLogo(
+                            accentColor = accent,
+                            size = 80.dp
+                        )
 
                         Spacer(modifier = Modifier.height(14.dp))
 
@@ -241,7 +226,6 @@ fun AboutProjectScreen(
 
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
-            // About Description
             item {
                 AboutSectionHeader(title = "OVERVIEW")
                 Box(
@@ -265,7 +249,6 @@ fun AboutProjectScreen(
 
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
-            // Specifications Card
             item {
                 AboutSectionHeader(title = "APPLICATION DETAILS")
                 Column(
@@ -293,7 +276,6 @@ fun AboutProjectScreen(
 
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
-            // Features & Architecture
             item {
                 AboutSectionHeader(title = "KEY ARCHITECTURE & HIGHLIGHTS")
                 Column(
@@ -326,7 +308,6 @@ fun AboutProjectScreen(
 
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
-            // Project Links & Community
             item {
                 AboutSectionHeader(title = "RESOURCES & COMMUNITY")
                 Column(
@@ -392,7 +373,6 @@ fun AboutProjectScreen(
 
             item { Spacer(modifier = Modifier.height(28.dp)) }
 
-            // Footer
             item {
                 Box(
                     modifier = Modifier
@@ -419,7 +399,6 @@ fun AboutProjectScreen(
         }
     }
 
-    // What's New Dialog
     if (showChangelogDialog) {
         AlertDialog(
             onDismissRequest = { showChangelogDialog = false },
@@ -445,42 +424,35 @@ fun AboutProjectScreen(
                     }
                     item {
                         Text(
-                            text = "• Live TV & IPTV Integration: Stream curated live television channels directly within the application.",
+                            text = "• Auto-Skip Intro, Recap & Outro: Smart segment skipping powered by TheIntroDB across both Main Player and ReAnime.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• New Anime Providers: AnimeXin & ReAnime dedicated catalogs with full multi-source resolution.",
+                            text = "• Auto-Play Next Episode: Seamless automatic episode and sequel transitions across Main Player and ReAnime.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• In-Player Stream Drawer: Modern drawer for instant server switching, quality selection, and stream downloads.",
+                            text = "• ReAnime Fast Startup & Fallback: Parallel mirror racing, pooled OkHttp caching, FFmpeg fallback, and automatic server recovery.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• HLS Downloader & Remuxer: Multi-threaded background segment fetching and MP4 container remuxing.",
+                            text = "• Live TV, AnimeXin & HLS Remuxer: Curated IPTV streams, AniList-enriched catalogs, and segmented MP4 downloads.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• MovieBox Full Stream Fix: Solved 15-minute preview limitation and improved multi-audio and dub selection.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Room Database v5: Seamless migration preserving all watch checkpoints and thumbnail caching.",
+                            text = "• MovieBox Full Stream & Room v5: Full-length stream resolution, multi-audio matching, and safe watch checkpoint storage.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
@@ -501,7 +473,6 @@ fun AboutProjectScreen(
         )
     }
 
-    // Licenses Dialog
     if (showLicensesDialog) {
         AlertDialog(
             onDismissRequest = { showLicensesDialog = false },
@@ -549,7 +520,6 @@ fun AboutProjectScreen(
         )
     }
 
-    // Disclaimer Dialog
     if (showDisclaimerDialog) {
         AlertDialog(
             onDismissRequest = { showDisclaimerDialog = false },
@@ -697,5 +667,60 @@ private fun LicenseItem(name: String, license: String) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Text(text = name, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
         Text(text = license, color = TextMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AppBrandLogo(
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 80.dp
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(
+                elevation = 12.dp,
+                shape = shape,
+                ambientColor = accentColor.copy(alpha = 0.35f),
+                spotColor = accentColor.copy(alpha = 0.45f)
+            )
+            .clip(shape)
+            .background(Color(0xFF0A1428))
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.24f),
+                        accentColor.copy(alpha = 0.45f)
+                    )
+                ),
+                shape = shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.38f
+                    scaleY = 1.38f
+                }
+        )
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+            contentDescription = "SumanMovies Logo",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.38f
+                    scaleY = 1.38f
+                }
+        )
     }
 }

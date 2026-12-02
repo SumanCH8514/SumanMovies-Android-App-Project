@@ -106,6 +106,10 @@ class ExoPlayerManager(private val context: Context) {
 
     private var activeStream: StreamSource? = null
     private var activeSubtitles: List<SubtitleTrack> = emptyList()
+    @Volatile
+    private var pendingStartPositionMs: Long = 0L
+
+    fun hasPendingInitialSeek(): Boolean = pendingStartPositionMs > 0L
 
     init {
         managerScope.launch {
@@ -238,6 +242,17 @@ class ExoPlayerManager(private val context: Context) {
                             val isReady = playbackState == Player.STATE_READY
                             if (isReady) {
                                 recoveryEngine.markSuccess()
+                                val targetStart = pendingStartPositionMs
+                                if (targetStart > 0L) {
+                                    pendingStartPositionMs = 0L
+                                    if (isCurrentMediaItemSeekable &&
+                                        isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) &&
+                                        kotlin.math.abs(currentPosition - targetStart) > 2500L
+                                    ) {
+                                        seekTo(targetStart)
+                                        return
+                                    }
+                                }
                             }
                             val seekable = isCurrentMediaItemSeekable && isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                             _playbackState.value = _playbackState.value.copy(
@@ -282,7 +297,12 @@ class ExoPlayerManager(private val context: Context) {
                             }
 
                             if (recoveryEngine.isRetryable(error) && activeStream != null) {
-                                val currentPos = currentPosition.coerceAtLeast(0L)
+                                val rawPos = currentPosition.coerceAtLeast(0L)
+                                val currentPos = if (pendingStartPositionMs > 0L && rawPos < 1000L) {
+                                    pendingStartPositionMs
+                                } else {
+                                    rawPos
+                                }
                                 val playWhenReadyState = playWhenReady
                                 diagnostics.recordRetryAttempt()
                                 recoveryEngine.scheduleRetry(
@@ -868,6 +888,8 @@ class ExoPlayerManager(private val context: Context) {
         activeStream = stream
         activeSubtitles = subtitles
         hasAttemptedAudioFallback = false
+        val safeStartPos = startPositionMs.coerceAtLeast(0L)
+        pendingStartPositionMs = safeStartPos
         val player = getPlayer()
         _audioTracks.value = emptyList()
 
@@ -877,7 +899,8 @@ class ExoPlayerManager(private val context: Context) {
             errorMessage = null,
             recoveryMessage = null,
             isBuffering = true,
-            currentPositionMs = startPositionMs.coerceAtLeast(0L),
+            isEnded = false,
+            currentPositionMs = safeStartPos,
             durationMs = 0L,
             bufferedPositionMs = 0L
         )
@@ -991,8 +1014,7 @@ class ExoPlayerManager(private val context: Context) {
         }
 
         val mediaSource = createMediaSource(stream, subtitles)
-        player.setMediaSource(mediaSource, true)
-        player.seekTo(startPositionMs.coerceAtLeast(0L))
+        player.setMediaSource(mediaSource, safeStartPos)
         player.prepare()
         player.playWhenReady = playWhenReady
     }
@@ -1047,8 +1069,14 @@ class ExoPlayerManager(private val context: Context) {
 
     fun updatePosition() {
         exoPlayer?.let { p ->
+            val rawPos = p.currentPosition.coerceAtLeast(0L)
+            val safePos = if (pendingStartPositionMs > 0L && p.playbackState != Player.STATE_READY && rawPos < 1000L) {
+                pendingStartPositionMs
+            } else {
+                rawPos
+            }
             _playbackState.value = _playbackState.value.copy(
-                currentPositionMs = p.currentPosition.coerceAtLeast(0L),
+                currentPositionMs = safePos,
                 durationMs = p.duration.coerceAtLeast(0L),
                 bufferedPositionMs = p.bufferedPosition.coerceAtLeast(0L)
             )
@@ -1057,7 +1085,15 @@ class ExoPlayerManager(private val context: Context) {
 
     fun togglePlayPause() {
         exoPlayer?.let { p ->
-            if (p.isPlaying) p.pause() else p.play()
+            if (p.isPlaying) {
+                p.pause()
+            } else {
+                if (p.playbackState == Player.STATE_ENDED) {
+                    p.seekTo(0L)
+                    _playbackState.value = _playbackState.value.copy(isEnded = false)
+                }
+                p.play()
+            }
         }
     }
 
@@ -1066,26 +1102,36 @@ class ExoPlayerManager(private val context: Context) {
     }
 
     fun play() {
-        exoPlayer?.play()
+        exoPlayer?.let { p ->
+            if (p.playbackState == Player.STATE_ENDED) {
+                p.seekTo(0L)
+                _playbackState.value = _playbackState.value.copy(isEnded = false)
+            }
+            p.play()
+        }
     }
 
-    fun seekTo(positionMs: Long) {
-        val player = exoPlayer ?: return
+    fun seekTo(positionMs: Long): Boolean {
+        val player = exoPlayer ?: return false
         if (!player.isCurrentMediaItemSeekable || !player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-            return
+            return false
         }
+        pendingStartPositionMs = 0L
         val duration = player.duration
         val target = if (duration > 0L) {
             positionMs.coerceIn(0L, duration)
         } else {
             positionMs.coerceAtLeast(0L)
         }
+        val endedAfterSeek = duration > 0L && target >= duration
         _playbackState.value = _playbackState.value.copy(
             isSeeking = true,
             isBuffering = true,
+            isEnded = endedAfterSeek,
             currentPositionMs = target
         )
         player.seekTo(target)
+        return true
     }
 
     fun skipForward(seconds: Int = 0) {
@@ -1093,6 +1139,7 @@ class ExoPlayerManager(private val context: Context) {
         if (!player.isCurrentMediaItemSeekable || !player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
             return
         }
+        pendingStartPositionMs = 0L
         val step = if (seconds > 0) seconds else try {
             (context.applicationContext as? SumanMoviesApp)?.preferencesManager?.doubleTapSeekDuration?.value ?: 10
         } catch (_: Exception) { 10 }
@@ -1103,6 +1150,7 @@ class ExoPlayerManager(private val context: Context) {
         _playbackState.value = _playbackState.value.copy(
             isSeeking = true,
             isBuffering = true,
+            isEnded = dur > 0L && finalPos >= dur,
             currentPositionMs = finalPos
         )
         player.seekTo(finalPos)
@@ -1113,6 +1161,7 @@ class ExoPlayerManager(private val context: Context) {
         if (!player.isCurrentMediaItemSeekable || !player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
             return
         }
+        pendingStartPositionMs = 0L
         val step = if (seconds > 0) seconds else try {
             (context.applicationContext as? SumanMoviesApp)?.preferencesManager?.doubleTapSeekDuration?.value ?: 10
         } catch (_: Exception) { 10 }
@@ -1121,6 +1170,7 @@ class ExoPlayerManager(private val context: Context) {
         _playbackState.value = _playbackState.value.copy(
             isSeeking = true,
             isBuffering = true,
+            isEnded = false,
             currentPositionMs = finalPos
         )
         player.seekTo(finalPos)
@@ -1151,6 +1201,7 @@ class ExoPlayerManager(private val context: Context) {
 
     fun resetPlayback() {
         activeStream = null
+        pendingStartPositionMs = 0L
         recoveryEngine.cancel()
         exoPlayer?.pause()
         exoPlayer?.seekTo(0L)
@@ -1161,6 +1212,7 @@ class ExoPlayerManager(private val context: Context) {
             bufferedPositionMs = 0L,
             isBuffering = true,
             isPlaying = false,
+            isEnded = false,
             errorMessage = null,
             recoveryMessage = null,
             isSeeking = false,

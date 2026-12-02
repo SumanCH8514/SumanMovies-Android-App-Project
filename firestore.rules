@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidMatches(userId) {
+      return request.resource.data.uid is string
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.uid == userId;
+    }
+
+    function uidImmutable() {
+      return !('uid' in resource.data) || request.resource.data.uid == resource.data.uid;
+    }
+
+    function validStr(field, minLen, maxLen) {
+      return request.resource.data[field] is string
+        && request.resource.data[field].size() >= minLen
+        && request.resource.data[field].size() <= maxLen;
+    }
+
+    function validOptStr(field, maxLen) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is string
+            && request.resource.data[field].size() <= maxLen);
+    }
+
+    function validNonNegNum(field) {
+      return request.resource.data[field] is number && request.resource.data[field] >= 0;
+    }
+
+    function validStats(stats) {
+      return stats is map
+        && stats.keys().hasOnly(['watchlistCount', 'historyCount', 'downloadsCount'])
+        && (!('watchlistCount' in stats) || (stats.watchlistCount is number && stats.watchlistCount >= 0))
+        && (!('historyCount' in stats) || (stats.historyCount is number && stats.historyCount >= 0))
+        && (!('downloadsCount' in stats) || (stats.downloadsCount is number && stats.downloadsCount >= 0));
+    }
+
+    function isValidUserProfile(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoUrl', 'authProvider',
+          'createdAt', 'lastLoginAt', 'updatedAt', 'stats'
+        ])
+        && request.resource.data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && validStr('displayName', 1, 80)
+        && validOptStr('email', 320)
+        && validOptStr('photoUrl', 1000)
+        && validOptStr('authProvider', 40)
+        && request.resource.data.updatedAt is timestamp
+        && (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp)
+        && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt is timestamp)
+        && (!('stats' in request.resource.data) || validStats(request.resource.data.stats));
+    }
+
+    function isValidPreferences(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'appearanceMode', 'selectedAccent', 'homeTabsStyle', 'playerUiStyle',
+          'applyPaletteToPlayer', 'selectedLanguage', 'autoPlayNextEpisode',
+          'autoSkipIntro', 'autoSkipCredits', 'preferredSubtitleLanguage',
+          'preferredAudioLanguage', 'subtitlesByDefault', 'defaultPlaybackSpeed',
+          'doubleTapSeekDuration', 'backgroundPlayback', 'hardwareAcceleration',
+          'downloadQuality', 'autoDeleteWatchedDownloads', 'wifiOnly', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll(['uid', 'updatedAt'])
+        && validNonNegNum('updatedAt')
+        && validOptStr('appearanceMode', 24)
+        && validOptStr('selectedAccent', 40)
+        && validOptStr('homeTabsStyle', 32)
+        && validOptStr('playerUiStyle', 32)
+        && validOptStr('selectedLanguage', 24)
+        && validOptStr('preferredSubtitleLanguage', 40)
+        && validOptStr('preferredAudioLanguage', 40)
+        && validOptStr('downloadQuality', 32)
+        && (!('applyPaletteToPlayer' in request.resource.data) || request.resource.data.applyPaletteToPlayer is bool)
+        && (!('autoPlayNextEpisode' in request.resource.data) || request.resource.data.autoPlayNextEpisode is bool)
+        && (!('autoSkipIntro' in request.resource.data) || request.resource.data.autoSkipIntro is bool)
+        && (!('autoSkipCredits' in request.resource.data) || request.resource.data.autoSkipCredits is bool)
+        && (!('subtitlesByDefault' in request.resource.data) || request.resource.data.subtitlesByDefault is bool)
+        && (!('backgroundPlayback' in request.resource.data) || request.resource.data.backgroundPlayback is bool)
+        && (!('hardwareAcceleration' in request.resource.data) || request.resource.data.hardwareAcceleration is bool)
+        && (!('autoDeleteWatchedDownloads' in request.resource.data) || request.resource.data.autoDeleteWatchedDownloads is bool)
+        && (!('wifiOnly' in request.resource.data) || request.resource.data.wifiOnly is bool)
+        && (!('defaultPlaybackSpeed' in request.resource.data) || (request.resource.data.defaultPlaybackSpeed is number && request.resource.data.defaultPlaybackSpeed > 0 && request.resource.data.defaultPlaybackSpeed <= 4))
+        && (!('doubleTapSeekDuration' in request.resource.data) || (request.resource.data.doubleTapSeekDuration is number && request.resource.data.doubleTapSeekDuration >= 1 && request.resource.data.doubleTapSeekDuration <= 120));
+    }
+
+    function isValidWatchlistItem(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'id', 'title', 'mediaType', 'posterUrl', 'year', 'rating',
+          'addedTimestamp', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'id', 'title', 'mediaType', 'addedTimestamp', 'updatedAt'
+        ])
+        && validStr('id', 1, 500)
+        && validStr('title', 1, 300)
+        && validStr('mediaType', 1, 40)
+        && validOptStr('posterUrl', 1000)
+        && validOptStr('year', 20)
+        && (!('rating' in request.resource.data) || request.resource.data.rating is number)
+        && validNonNegNum('addedTimestamp')
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidWatchHistoryItem(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'id', 'mediaId', 'title', 'mediaType', 'posterUrl', 'backdropUrl',
+          'stillUrl', 'seasonNumber', 'episodeNumber', 'positionMs', 'durationMs',
+          'isCompleted', 'lastWatchedTimestamp', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'id', 'mediaId', 'title', 'mediaType', 'seasonNumber',
+          'episodeNumber', 'positionMs', 'durationMs', 'isCompleted',
+          'lastWatchedTimestamp', 'updatedAt'
+        ])
+        && validStr('id', 1, 500)
+        && validStr('mediaId', 1, 500)
+        && validStr('title', 1, 300)
+        && validStr('mediaType', 1, 40)
+        && validOptStr('posterUrl', 1000)
+        && validOptStr('backdropUrl', 1000)
+        && validOptStr('stillUrl', 1000)
+        && validNonNegNum('seasonNumber')
+        && validNonNegNum('episodeNumber')
+        && validNonNegNum('positionMs')
+        && validNonNegNum('durationMs')
+        && request.resource.data.isCompleted is bool
+        && validNonNegNum('lastWatchedTimestamp')
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidSearchHistoryItem(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly(['uid', 'query', 'searchedAt', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'query', 'searchedAt', 'updatedAt'])
+        && validStr('query', 2, 200)
+        && validNonNegNum('searchedAt')
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    function isValidServerPreference(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly(['uid', 'mediaId', 'serverId', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['uid', 'mediaId', 'serverId', 'updatedAt'])
+        && validStr('mediaId', 1, 500)
+        && validStr('serverId', 1, 64)
+        && validNonNegNum('updatedAt');
+    }
+
+    function isValidActivityLog(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'actionType', 'mediaId', 'title', 'metadata',
+          'deviceModel', 'appVersion', 'timestamp'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'actionType', 'deviceModel', 'appVersion', 'timestamp'
+        ])
+        && request.resource.data.actionType in [
+          'SIGN_IN', 'WATCHLIST_ADD', 'WATCHLIST_REMOVE', 'WATCH_COMPLETED', 'DOWNLOAD_STARTED'
+        ]
+        && validOptStr('mediaId', 500)
+        && validOptStr('title', 200)
+        && validStr('deviceModel', 1, 80)
+        && validStr('appVersion', 1, 32)
+        && validNonNegNum('timestamp')
+        && (!('metadata' in request.resource.data) || (request.resource.data.metadata is map && request.resource.data.metadata.size() <= 10));
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(userId);
+      allow update: if isOwner(userId)
+        && uidImmutable()
+        && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+        && isValidUserProfile(userId);
+      allow delete: if isOwner(userId);
+
+      match /settings/{docId} {
+        allow read: if isOwner(userId) && docId == 'preferences';
+        allow create: if isOwner(userId) && docId == 'preferences' && isValidPreferences(userId);
+        allow update: if isOwner(userId) && docId == 'preferences' && uidImmutable() && isValidPreferences(userId);
+        allow delete: if isOwner(userId) && docId == 'preferences';
+      }
+
+      match /watchlist/{itemId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWatchlistItem(userId);
+        allow update: if isOwner(userId) && uidImmutable() && isValidWatchlistItem(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /watch_history/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidWatchHistoryItem(userId);
+        allow update: if isOwner(userId) && uidImmutable() && isValidWatchHistoryItem(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /search_history/{queryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidSearchHistoryItem(userId);
+        allow update: if isOwner(userId) && uidImmutable() && isValidSearchHistoryItem(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /server_preferences/{mediaHash} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidServerPreference(userId);
+        allow update: if isOwner(userId) && uidImmutable() && isValidServerPreference(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /activity_logs/{logId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidActivityLog(userId);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

@@ -54,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sumanonline.sumanmovies.data.local.entities.WatchHistoryEntity
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.ui.components.ContinueWatchingOptionsSheet
+import com.sumanonline.sumanmovies.ui.components.DownloadFullScreenModal
 import com.sumanonline.sumanmovies.ui.components.TopMinimalBar
 import com.sumanonline.sumanmovies.ui.screens.customization.HomeTabsStyle
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
@@ -71,6 +73,7 @@ fun HomeScreen(
     homeTabsStyle: HomeTabsStyle = HomeTabsStyle.TOP_GLASS,
     onSeeAllCategory: (String, String) -> Unit = { _, _ -> },
     onNavigateHistory: () -> Unit = {},
+    onNavigateToDownloads: () -> Unit = {},
     onPlayContinueWatching: (WatchHistoryEntity) -> Unit = { _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -78,6 +81,7 @@ fun HomeScreen(
     val accent = LocalAppAccent.current.color
     val context = LocalContext.current
     var showClearContinueWatchingDialog by remember { mutableStateOf(false) }
+    var selectedContinueOptionsItem by remember { mutableStateOf<WatchHistoryEntity?>(null) }
 
     LaunchedEffect(state.userToastMessage) {
         state.userToastMessage?.let { msg ->
@@ -264,6 +268,12 @@ fun HomeScreen(
                                     onRestartClick = {
                                         viewModel.restartProgress(item.id)
                                         onPlayContinueWatching(entityForCard)
+                                    },
+                                    onDownloadClick = {
+                                        viewModel.openDownloadModal(entityForCard)
+                                    },
+                                    onMoreClick = {
+                                        selectedContinueOptionsItem = entityForCard
                                     }
                                 )
                             }
@@ -354,6 +364,74 @@ fun HomeScreen(
                 },
                 containerColor = CardElevated,
                 shape = RoundedCornerShape(16.dp)
+            )
+        }
+
+        selectedContinueOptionsItem?.let { target ->
+            val media = MediaItem(
+                id = target.mediaId,
+                title = target.title,
+                posterUrl = target.posterUrl,
+                mediaType = try {
+                    MediaType.valueOf(target.mediaType)
+                } catch (_: Exception) {
+                    MediaType.MOVIE
+                }
+            )
+            ContinueWatchingOptionsSheet(
+                item = target,
+                onDismiss = { selectedContinueOptionsItem = null },
+                onResumeClick = {
+                    selectedContinueOptionsItem = null
+                    onPlayContinueWatching(target)
+                },
+                onRestartClick = {
+                    selectedContinueOptionsItem = null
+                    viewModel.restartProgress(target.id)
+                    onPlayContinueWatching(target)
+                },
+                onDownloadClick = {
+                    selectedContinueOptionsItem = null
+                    viewModel.openDownloadModal(target)
+                },
+                onInfoClick = {
+                    selectedContinueOptionsItem = null
+                    onMediaClick(media)
+                },
+                onMarkWatchedClick = {
+                    selectedContinueOptionsItem = null
+                    viewModel.markWatched(target.id, target.mediaId)
+                },
+                onDeleteClick = {
+                    selectedContinueOptionsItem = null
+                    viewModel.removeContinueWatching(target.id, target.mediaId)
+                }
+            )
+        }
+
+        if (state.showDownloadModal) {
+            val activeServer = state.downloadModalServer
+            val currentStreams = state.downloadServerStates[activeServer]?.streams ?: emptyList()
+
+            DownloadFullScreenModal(
+                server = activeServer,
+                pageTitle = state.downloadPageTitle,
+                streams = currentStreams,
+                isLoading = state.isDownloadModalLoading,
+                serverStates = state.downloadServerStates,
+                isAnime = state.downloadIsAnime,
+                resolvingStreamUrl = state.resolvingStreamUrl,
+                onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
+                onDismiss = { viewModel.closeDownloadModal() },
+                onRefresh = { viewModel.retryDownloadFetch() },
+                onDownloadStream = { stream, mirror ->
+                    viewModel.downloadStreamOption(context, stream, mirror) {
+                        onNavigateToDownloads()
+                    }
+                },
+                onCopyLinkStream = { stream, mirror ->
+                    viewModel.copyDirectStreamLink(context, stream, mirror)
+                }
             )
         }
     }

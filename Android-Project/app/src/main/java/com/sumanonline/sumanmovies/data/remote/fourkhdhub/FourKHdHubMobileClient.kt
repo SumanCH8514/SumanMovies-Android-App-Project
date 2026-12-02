@@ -26,6 +26,10 @@ import com.sumanonline.sumanmovies.data.models.MediaType
 
 
 
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
+
+
+
 import com.sumanonline.sumanmovies.data.models.StreamMirror
 
 
@@ -108,73 +112,48 @@ class FourKHdHubMobileClient {
 
 
 
-    suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
-
-
+    suspend fun search(
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
 
         try {
 
-
-
             val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
-
-
 
             val targetUrl = "$baseUrl/?s=$encodedQuery"
 
-
-
             val request = Request.Builder()
-
-
 
                 .url(targetUrl)
 
-
-
                 .header("User-Agent", mobileUserAgent)
-
-
 
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 
-
-
                 .header("Accept-Language", "en-US,en;q=0.5")
-
-
 
                 .header("Referer", "$baseUrl/")
 
-
-
                 .build()
 
+            client.newCall(request).execute().use { response ->
 
+                val html = response.body?.string()
 
-            val response = client.newCall(request).execute()
+                probeTracker?.recordSearchResponse(response.code, html, "4khdhub.one")
 
+                if (!response.isSuccessful || html == null) return@withContext emptyList()
 
+                parseSearchHtml(html)
 
-            if (!response.isSuccessful) return@withContext emptyList()
+            }
 
+        } catch (e: Exception) {
 
-
-            val html = response.body?.string() ?: return@withContext emptyList()
-
-
-
-            parseSearchHtml(html)
-
-
-
-        } catch (_: Exception) {
-
-
+            probeTracker?.recordSearchException(e)
 
             emptyList()
-
-
 
         }
 
@@ -338,187 +317,113 @@ class FourKHdHubMobileClient {
 
     suspend fun resolveStreams(
 
-
-
         pageUrlOrSlug: String,
-
-
 
         season: Int = 1,
 
+        episode: Int = 1,
 
-
-        episode: Int = 1
-
-
+        probeTracker: ProviderProbeTracker? = null
 
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = withContext(Dispatchers.IO) {
 
-
-
         val cleanTarget = pageUrlOrSlug.removePrefix("fourkhdhub:")
-
-
 
         val targetUrl = when {
 
-
-
             cleanTarget.startsWith("http") -> cleanTarget
-
-
 
             cleanTarget.startsWith("/") -> "$baseUrl$cleanTarget"
 
-
-
             else -> "$baseUrl/$cleanTarget"
 
-
-
         }
-
-
 
         try {
 
-
-
             val request = Request.Builder()
-
-
 
                 .url(targetUrl)
 
-
-
                 .header("User-Agent", mobileUserAgent)
-
-
 
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
 
-
-
                 .header("Referer", "$baseUrl/")
-
-
 
                 .build()
 
+            val html = client.newCall(request).execute().use { response ->
 
+                val body = response.body?.string()
 
-            val response = client.newCall(request).execute()
+                probeTracker?.recordStreamResponse(response.code, body, "4khdhub.one")
 
+                if (!response.isSuccessful || body == null) return@withContext Pair(emptyList(), emptyList())
 
-
-            if (!response.isSuccessful) return@withContext Pair(emptyList(), emptyList())
-
-
-
-            val html = response.body?.string() ?: return@withContext Pair(emptyList(), emptyList())
-
-
-
-            val options = parseDownloadOptions(html, targetUrl, season, episode)
-
-
-
-            if (options.isNotEmpty()) {
-
-
-
-                val firstOption = options.firstOrNull()
-
-
-
-                if (firstOption != null && firstOption.isLockerUrl && firstOption.url.isNotBlank()) {
-
-
-
-                    try {
-
-
-
-                        val resolvedDirect = resolveLockerUrl(firstOption.url, targetUrl)
-
-
-
-                        if (resolvedDirect != null && resolvedDirect.url.isNotBlank()) {
-
-
-
-                            val directStream = firstOption.copy(
-
-
-
-                                url = resolvedDirect.url,
-
-
-
-                                headers = resolvedDirect.headers,
-
-
-
-                                format = if (firstOption.format == "MKV" || resolvedDirect.format == "MKV") "MKV" else resolvedDirect.format,
-
-
-
-                                codec = resolvedDirect.codec,
-
-
-
-                                isLockerUrl = false
-
-
-
-                            )
-
-
-
-                            return@withContext Pair(listOf(directStream) + options.drop(1), emptyList())
-
-
-
-                        }
-
-
-
-                    } catch (_: Exception) {}
-
-
-
-                }
-
-
-
-                return@withContext Pair(options, emptyList())
-
-
+                body
 
             }
 
+            val options = parseDownloadOptions(html, targetUrl, season, episode)
 
+            if (options.isNotEmpty()) {
+
+                probeTracker?.recordRawStreamsFound(options.size)
+
+                val firstOption = options.firstOrNull()
+
+                if (firstOption != null && firstOption.isLockerUrl && firstOption.url.isNotBlank()) {
+
+                    try {
+
+                        val resolvedDirect = resolveLockerUrl(firstOption.url, targetUrl)
+
+                        if (resolvedDirect != null && resolvedDirect.url.isNotBlank()) {
+
+                            val directStream = firstOption.copy(
+
+                                url = resolvedDirect.url,
+
+                                headers = resolvedDirect.headers,
+
+                                format = if (firstOption.format == "MKV" || resolvedDirect.format == "MKV") "MKV" else resolvedDirect.format,
+
+                                codec = resolvedDirect.codec,
+
+                                isLockerUrl = false
+
+                            )
+
+                            return@withContext Pair(listOf(directStream) + options.drop(1), emptyList())
+
+                        }
+
+                    } catch (_: Exception) {}
+
+                }
+
+                return@withContext Pair(options, emptyList())
+
+            }
 
             val fallbackStreams = extractStreamsFromDetailHtml(html, targetUrl)
 
+            if (fallbackStreams.isNotEmpty()) {
 
+                probeTracker?.recordRawStreamsFound(fallbackStreams.size)
+
+            }
 
             Pair(fallbackStreams, emptyList())
 
+        } catch (e: Exception) {
 
-
-        } catch (_: Exception) {
-
-
+            probeTracker?.recordStreamException(e)
 
             Pair(emptyList(), emptyList())
 
-
-
         }
-
-
 
     }
 

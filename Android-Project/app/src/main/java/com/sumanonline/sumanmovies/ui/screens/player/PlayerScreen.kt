@@ -11,7 +11,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import com.sumanonline.sumanmovies.data.models.MediaSegment
 import com.sumanonline.sumanmovies.data.models.MediaSegmentType
 import androidx.compose.foundation.BorderStroke
@@ -85,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.data.models.getAvailableSourceFileName
 import com.sumanonline.sumanmovies.data.models.getDisplayCategory
 import com.sumanonline.sumanmovies.data.models.getDisplayQuality
 import com.sumanonline.sumanmovies.data.models.getDisplayTitle
@@ -499,6 +502,24 @@ fun PlayerScreenClassic(
             }
         }
 
+        AnimatedVisibility(
+            visible = uiState.autoSkipNotice != null,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 20.dp)
+        ) {
+            val notice = uiState.autoSkipNotice
+            if (notice != null) {
+                PlayerClassicAutoSkipNoticePill(
+                    message = notice,
+                    accent = accent,
+                    onDismiss = { viewModel.dismissAutoSkipNotice() }
+                )
+            }
+        }
+
         if (uiState.isStreamsDrawerOpen) {
             Box(
                 modifier = Modifier
@@ -821,7 +842,14 @@ fun PlayerScreenClassic(
                                                     Spacer(modifier = Modifier.height(6.dp))
 
                                                     Text(
-                                                        text = s.getDisplayTitle(uiState.selectedServer),
+                                                        text = s.getAvailableSourceFileName(
+                                                            mediaTitle = uiState.mediaTitle,
+                                                            mediaType = uiState.mediaType,
+                                                            seasonNumber = uiState.seasonNumber,
+                                                            episodeNumber = uiState.episodeNumber,
+                                                            releaseYear = uiState.releaseYear,
+                                                            server = uiState.selectedServer
+                                                        ),
                                                         color = if (isSelected) Color.White else TextPrimary,
                                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                                         fontSize = 12.5.sp,
@@ -1501,6 +1529,45 @@ private fun PlayerClassicSkipButton(
                     modifier = Modifier.size(12.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerClassicAutoSkipNoticePill(
+    message: String,
+    accent: Color,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xE6141824))
+            .border(
+                BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                RoundedCornerShape(20.dp)
+            )
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.FastForward,
+                contentDescription = message,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = message,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp
+            )
         }
     }
 }

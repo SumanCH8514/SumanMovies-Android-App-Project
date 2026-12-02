@@ -10,7 +10,7 @@ An enterprise-grade, modern Android application engineered with **Jetpack Compos
 
 [![Platform](https://img.shields.io/badge/Platform-Android_8.0+_(API_26+)-3DDC84?style=flat&logo=android&logoColor=white)](https://developer.android.com)
 [![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-blue?style=flat&logo=android&logoColor=white)](https://developer.android.com/about/versions/15)
-[![Release](https://img.shields.io/badge/Release-v1.1.0_(Build_2)-E50914?style=flat&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
+[![Release](https://img.shields.io/badge/Release-v1.2.0_(Build_3)-E50914?style=flat&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/Compose_BOM-2024.11.00-4285F4?style=flat&logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Media3 ExoPlayer](https://img.shields.io/badge/Media3_ExoPlayer-1.5.0-FF4081?style=flat&logo=youtube&logoColor=white)](https://developer.android.com/guide/topics/media/media3)
@@ -26,10 +26,10 @@ An enterprise-grade, modern Android application engineered with **Jetpack Compos
 
 Ready-to-install Android APK artifacts built with complete hardware acceleration, multi-provider resolvers, offline HLS downloading, and adaptive streaming:
 
-| Package Variant | Application Version | Architecture | Minimum OS | File Path |
+| Package Variant | Application Version | Architecture | Minimum OS | Direct Download |
 | :--- | :--- | :--- | :--- | :--- |
-| **Release Build** | `v1.1.0` (Build `2`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [**`apk/SumanMovies-v1.1.0-release-unsigned.apk`**](apk/SumanMovies-v1.1.0-release-unsigned.apk) |
-| **Debug Build** | `v1.1.0` (Build `2`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [**`apk/SumanMovies-v1.1.0-debug.apk`**](apk/SumanMovies-v1.1.0-debug.apk) |
+| **Release Build** | `v1.2.0` (Build `3`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [**Download `SumanMovies-v1.2.0-release-unsigned.apk`**](https://raw.githubusercontent.com/SumanCH8514/SumanMovies-Android-App-Project/main/apk/SumanMovies-v1.2.0-release-unsigned.apk) |
+| **Debug Build** | `v1.2.0` (Build `3`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [**Download `SumanMovies-v1.2.0-debug.apk`**](https://raw.githubusercontent.com/SumanCH8514/SumanMovies-Android-App-Project/main/apk/SumanMovies-v1.2.0-debug.apk) |
 
 Automated Gradle copy tasks (`copyReleaseApk`, `copyDebugApk`, `copyAllApks`) are configured directly within `app/build.gradle.kts` to output verified builds to the root `apk/` directory.
 
@@ -239,8 +239,8 @@ To assemble the release APK and automatically copy all artifacts into the root `
 ```
 
 Generated APKs will be available at:
-- `apk/SumanMovies-v1.1.0-release-unsigned.apk`
-- `apk/SumanMovies-v1.1.0-debug.apk`
+- `apk/SumanMovies-v1.2.0-release-unsigned.apk`
+- `apk/SumanMovies-v1.2.0-debug.apk`
 - `Android-Project/app/build/outputs/apk/debug/app-debug.apk`
 - `Android-Project/app/build/outputs/apk/release/app-release-unsigned.apk`
 
@@ -256,7 +256,7 @@ Verify database migrations, parsing engines, and player cache managers:
 ## 🚀 Application Usage Guide
 
 ### Sideloading the APK
-1. Download `SumanMovies-v1.1.0-release-unsigned.apk` or `SumanMovies-v1.1.0-debug.apk` from the [`apk/`](apk/) folder or the [GitHub Releases](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) page.
+1. Download [`SumanMovies-v1.2.0-release-unsigned.apk`](https://raw.githubusercontent.com/SumanCH8514/SumanMovies-Android-App-Project/main/apk/SumanMovies-v1.2.0-release-unsigned.apk) or [`SumanMovies-v1.2.0-debug.apk`](https://raw.githubusercontent.com/SumanCH8514/SumanMovies-Android-App-Project/main/apk/SumanMovies-v1.2.0-debug.apk) directly, or browse the [`apk/`](apk/) folder and [GitHub Releases](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) page.
 2. Transfer the APK to your Android device or download it directly via your mobile browser.
 3. If prompted, grant **Install Unknown Apps** permission for your browser or file manager.
 4. Tap the APK file and select **Install**.
@@ -284,16 +284,15 @@ Verify database migrations, parsing engines, and player cache managers:
 
 ## 📋 Releases & Changelog
 
-- **Latest Release**: [**v1.1.0 (Build 2)**](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
+- **Latest Release**: [**v1.2.0 (Build 3)**](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 - **Detailed History**: Refer to [**`CHANGELOG.md`**](CHANGELOG.md) for full release notes and version-by-version migrations.
 
-### Recent Release Highlights (v1.1.0)
-- Added full Live TV & IPTV channel streaming with resilient M3U8 playback.
-- Integrated dedicated anime providers (**AnimeXin** and **ReAnime**) with AniList metadata enrichment.
-- Added in-player stream and quality selection drawer with animated retry states.
-- Implemented segmented HLS multi-threaded downloader with native MP4 remuxer.
-- Upgraded Room database schema to **v5** with safe automatic migrations.
-- Added dynamic versioning via `BuildConfig` and in-app **About Project** screen.
+### Recent Release Highlights (v1.2.0)
+- Added **Auto-Skip Intro, Recap & Outro** powered by **TheIntroDB** across both the Main Player and ReAnime Inline Player.
+- Implemented **Auto-Play Next Episode** with seamless episode and sequel season transitions.
+- Overhauled **ReAnime Inline Player** startup performance with staggered mirror racing, parallel backup server probing, pooled OkHttp networking, segment disk caching, FFmpeg decoder fallback, and automatic server/WebEmbed error recovery.
+- Enhanced **ReAnime Next/Previous Episode** header controls and episode navigation.
+- Added custom brand logo artwork to the **About Project** screen.
 
 ---
 

@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -177,41 +176,13 @@ fun CategoryMediaScreen(
                         .background(Color.White.copy(alpha = 0.08f))
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = "Sort",
-                        tint = if (state.sortOption != CategorySortOption.POPULAR) accent else Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                if (state.sortOption != CategorySortOption.POPULAR) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(accent)
-                            .align(Alignment.TopEnd)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box {
-                IconButton(
-                    onClick = { viewModel.openFilterSheet() },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                ) {
-                    Icon(
                         imageVector = Icons.Default.Tune,
-                        contentDescription = "Filter",
-                        tint = if (state.typeFilter != CategoryTypeFilter.ALL || state.selectedYear != null) accent else Color.White,
+                        contentDescription = "Filter & Sort",
+                        tint = if (state.hasActiveFilters) accent else Color.White,
                         modifier = Modifier.size(19.dp)
                     )
                 }
-                if (state.typeFilter != CategoryTypeFilter.ALL || state.selectedYear != null) {
+                if (state.hasActiveFilters) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)

@@ -12,7 +12,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -120,9 +122,12 @@ import com.sumanonline.sumanmovies.data.models.Season
 import com.sumanonline.sumanmovies.data.models.StreamMirror
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
+import com.sumanonline.sumanmovies.data.models.deduplicateStreams
+import com.sumanonline.sumanmovies.data.models.getAvailableSourceFileName
 import com.sumanonline.sumanmovies.data.models.getDisplayCategory
 import com.sumanonline.sumanmovies.data.models.getDisplayQuality
 import com.sumanonline.sumanmovies.data.models.getDisplayTitle
+import com.sumanonline.sumanmovies.data.models.isSameSourceAs
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.SeekPreviewView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -247,6 +252,44 @@ private fun formatPlayerLanguagesSummary(tracks: List<PlayerAudioTrack>, streamA
     }
 
     return ""
+}
+
+private fun formatAudioBadgeCode(
+    selectedTrack: PlayerAudioTrack?,
+    availableTracks: List<PlayerAudioTrack>,
+    streamAudioLangs: String?
+): String {
+    val activeTrack = selectedTrack ?: availableTracks.firstOrNull { it.isSelected }
+    if (activeTrack != null) {
+        val cleanName = cleanAudioLanguageName(activeTrack)
+        if (!cleanName.isNullOrBlank()) {
+            return cleanName.take(3).uppercase()
+        }
+        val langCode = activeTrack.language?.trim()?.takeIf {
+            it.isNotBlank() && !it.equals("und", ignoreCase = true)
+        }
+        if (langCode != null) {
+            return (COMMON_LANGUAGE_MAP[langCode.lowercase()] ?: langCode).take(3).uppercase()
+        }
+        val displayFallback = activeTrack.displayName.trim().takeIf { it.isNotBlank() }
+        if (displayFallback != null) {
+            return displayFallback.take(3).uppercase()
+        }
+    }
+
+    if (!streamAudioLangs.isNullOrBlank()) {
+        val firstToken = streamAudioLangs
+            .split(Regex("""[,+/•|&]+"""))
+            .firstOrNull { it.isNotBlank() }
+            ?.replace(Regex("""\([^)]*\)"""), "")
+            ?.replace(Regex("""\[[^\]]*\]"""), "")
+            ?.trim()
+        if (!firstToken.isNullOrBlank()) {
+            return (COMMON_LANGUAGE_MAP[firstToken.lowercase()] ?: firstToken).take(3).uppercase()
+        }
+    }
+
+    return "ENG"
 }
 
 private fun cleanSeriesBaseTitle(rawTitle: String): String {
@@ -900,10 +943,11 @@ fun MoviePlayerScreen(
                                 )
                             }
 
-                            val audioLangCode = uiState.currentStream?.audioLangs?.take(3)?.uppercase()
-                                ?: uiState.selectedAudioTrack?.language?.uppercase()?.take(3)
-                                ?: uiState.selectedAudioTrack?.displayName?.take(3)?.uppercase()
-                                ?: "HIN"
+                            val audioLangCode = formatAudioBadgeCode(
+                                selectedTrack = uiState.selectedAudioTrack,
+                                availableTracks = uiState.availableAudioTracks,
+                                streamAudioLangs = uiState.currentStream?.audioLangs
+                            )
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -999,6 +1043,49 @@ fun MoviePlayerScreen(
                         }
                     }
                 }
+            }
+        }
+
+        val currentSeg = uiState.currentSkipSegment
+        AnimatedVisibility(
+            visible = currentSeg != null &&
+                !uiState.isStreamsDrawerOpen &&
+                !uiState.isAudioTracksModalOpen &&
+                !uiState.isSubtitlesModalOpen &&
+                !isSpeedDialogOpen,
+            enter = fadeIn(tween(200)) + slideInHorizontally(tween(200)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = 24.dp,
+                    bottom = if (uiState.showControls) 88.dp else 28.dp
+                )
+        ) {
+            if (currentSeg != null) {
+                PlayerSkipButton(
+                    segment = currentSeg,
+                    hasNextEpisode = uiState.hasNextEpisode,
+                    onSkip = { viewModel.skipCurrentSegment() },
+                    onDismiss = { viewModel.dismissCurrentSkipSegment() }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.autoSkipNotice != null,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp).coerceAtLeast(20.dp))
+        ) {
+            val notice = uiState.autoSkipNotice
+            if (notice != null) {
+                PlayerAutoSkipNoticePill(
+                    message = notice,
+                    onDismiss = { viewModel.dismissAutoSkipNotice() }
+                )
             }
         }
 
@@ -1642,10 +1729,11 @@ fun SeriesPlayerScreen(
                                 )
                             }
 
-                            val audioLangCode = uiState.currentStream?.audioLangs?.take(3)?.uppercase()
-                                ?: uiState.selectedAudioTrack?.language?.uppercase()?.take(3)
-                                ?: uiState.selectedAudioTrack?.displayName?.take(3)?.uppercase()
-                                ?: "ENG"
+                            val audioLangCode = formatAudioBadgeCode(
+                                selectedTrack = uiState.selectedAudioTrack,
+                                availableTracks = uiState.availableAudioTracks,
+                                streamAudioLangs = uiState.currentStream?.audioLangs
+                            )
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1767,6 +1855,23 @@ fun SeriesPlayerScreen(
                     hasNextEpisode = uiState.hasNextEpisode,
                     onSkip = { viewModel.skipCurrentSegment() },
                     onDismiss = { viewModel.dismissCurrentSkipSegment() }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.autoSkipNotice != null,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 14.dp).coerceAtLeast(20.dp))
+        ) {
+            val notice = uiState.autoSkipNotice
+            if (notice != null) {
+                PlayerAutoSkipNoticePill(
+                    message = notice,
+                    onDismiss = { viewModel.dismissAutoSkipNotice() }
                 )
             }
         }
@@ -2441,7 +2546,9 @@ private fun DrawersAndDialogs(
     ) {
         val currentServer = uiState.drawerSelectedServer
         val allStreamsForCurrentServer = uiState.serverStreamsMap[currentServer] ?: (if (uiState.selectedServer == currentServer) uiState.availableStreams else emptyList())
-        val streamsForCurrentServer = remember(allStreamsForCurrentServer) { allStreamsForCurrentServer.filter { it.canStream() } }
+        val streamsForCurrentServer = remember(allStreamsForCurrentServer) {
+            allStreamsForCurrentServer.filter { it.canStream() }.deduplicateStreams()
+        }
         val isCurrentServerLoading = uiState.loadingServers.contains(currentServer)
         val availableQualities = remember(streamsForCurrentServer) { getAvailableQualitiesForServer(streamsForCurrentServer) }
         val activeQuality = uiState.drawerSelectedQuality?.takeIf { availableQualities.contains(it) } ?: availableQualities.firstOrNull() ?: "1080p"
@@ -2878,11 +2985,7 @@ private fun DrawersAndDialogs(
                                 ) {
                                     items(streamsForQuality) { stream ->
                                         val isPlayingThis = (uiState.selectedServer == currentServer) && uiState.currentStream?.let { cur ->
-                                            val sameUrl = cur.url == stream.url
-                                            val sameLang = (cur.audioLangs.isNullOrBlank() && stream.audioLangs.isNullOrBlank()) || (cur.audioLangs == stream.audioLangs)
-                                            val sameQuality = normalizeQualityBucket(cur) == normalizeQualityBucket(stream)
-                                            val sameLabel = cur.label.isNotBlank() && stream.label.isNotBlank() && cur.label == stream.label
-                                            (sameUrl && sameLang && sameQuality) || sameLabel
+                                            cur.isSameSourceAs(stream) || stream.mirrors.any { it.url == cur.url }
                                         } == true
 
                                         val formatBadge = stream.format.uppercase().trim().ifBlank { "MP4" }
@@ -2891,11 +2994,14 @@ private fun DrawersAndDialogs(
                                         val isDub = audioText?.contains("dub", ignoreCase = true) == true
                                         val isSub = audioText?.contains("sub", ignoreCase = true) == true
 
-                                        val displayTitle = when {
-                                            !stream.title.isNullOrBlank() -> stream.title!!
-                                            !stream.label.isBlank() -> stream.label
-                                            else -> stream.getDisplayTitle(currentServer)
-                                        }.removePrefix("$formatBadge ").trim()
+                                        val displayTitle = stream.getAvailableSourceFileName(
+                                            mediaTitle = uiState.mediaTitle,
+                                            mediaType = uiState.mediaType,
+                                            seasonNumber = uiState.seasonNumber,
+                                            episodeNumber = uiState.episodeNumber,
+                                            releaseYear = uiState.releaseYear,
+                                            server = currentServer
+                                        )
 
                                         val isStreamOnline = stream.isOnline
                                         val activeGreen = Color(0xFF22C55E)
@@ -3020,8 +3126,9 @@ private fun DrawersAndDialogs(
                                                         text = displayTitle,
                                                         color = if (isPlayingThis) Color.White else Color(0xFFE2E8F0),
                                                         fontSize = 12.sp,
+                                                        lineHeight = 16.sp,
                                                         fontWeight = if (isPlayingThis) FontWeight.SemiBold else FontWeight.Medium,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
 
@@ -3722,6 +3829,44 @@ private fun PlayerSkipButton(
                     modifier = Modifier.size(12.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlayerAutoSkipNoticePill(
+    message: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xE6141824))
+            .border(
+                BorderStroke(1.dp, Color(0xFFE5A00D).copy(alpha = 0.65f)),
+                RoundedCornerShape(20.dp)
+            )
+            .clickable(onClick = onDismiss)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.FastForward,
+                contentDescription = message,
+                tint = Color(0xFFFFC043),
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = message,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp
+            )
         }
     }
 }

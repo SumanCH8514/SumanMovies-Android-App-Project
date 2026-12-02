@@ -108,14 +108,15 @@ class TheIntroDbClient(
         type: MediaSegmentType
     ): List<MediaSegment> {
         if (!jsonObj.has(key) || jsonObj.get(key).isJsonNull) return emptyList()
-        val array = try {
-            jsonObj.getAsJsonArray(key)
-        } catch (_: Exception) {
-            return emptyList()
-        } ?: return emptyList()
+        val rawElement = jsonObj.get(key)
+        val elements = when {
+            rawElement.isJsonArray -> rawElement.asJsonArray.toList()
+            rawElement.isJsonObject -> listOf(rawElement)
+            else -> return emptyList()
+        }
 
         val list = mutableListOf<MediaSegment>()
-        for (element in array) {
+        for (element in elements) {
             if (!element.isJsonObject) continue
             val obj = element.asJsonObject
             val startElem = obj.get("start_ms")
@@ -123,7 +124,7 @@ class TheIntroDbClient(
 
             val startMs = if (startElem != null && !startElem.isJsonNull) {
                 try {
-                    startElem.asLong
+                    startElem.asLong.coerceAtLeast(0L)
                 } catch (_: Exception) {
                     0L
                 }
@@ -140,6 +141,8 @@ class TheIntroDbClient(
             } else {
                 null
             }
+
+            if (endMs != null && endMs <= startMs) continue
 
             list.add(MediaSegment(type = type, startMs = startMs, endMs = endMs))
         }

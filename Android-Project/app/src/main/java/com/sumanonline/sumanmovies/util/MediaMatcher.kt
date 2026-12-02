@@ -83,13 +83,44 @@ object MediaMatcher {
         return list
     }
 
+    private fun isReleaseTitleProvider(candidate: MediaItem): Boolean {
+        val idLow = candidate.id.lowercase()
+        val provLow = candidate.provider.lowercase()
+        return idLow.startsWith("hdhub4u:") ||
+            idLow.startsWith("fourkhdhub:") ||
+            idLow.startsWith("4khdhub:") ||
+            idLow.startsWith("kmdl:") ||
+            idLow.startsWith("moviesleech:") ||
+            idLow.startsWith("moviesmod:") ||
+            provLow.contains("hdhub") ||
+            provLow == "kmdl" ||
+            provLow == "moviesleech" ||
+            provLow == "moviesmod"
+    }
+
+    private fun isAnimeCatalogProvider(candidate: MediaItem): Boolean {
+        val idLow = candidate.id.lowercase()
+        val provLow = candidate.provider.lowercase()
+        return idLow.startsWith("reanime:") ||
+            idLow.startsWith("animexin:") ||
+            provLow == "reanime" ||
+            provLow == "animexin"
+    }
+
     fun scoreCandidate(
         candidate: MediaItem,
         targetTitle: String,
         targetYear: String? = null,
         season: Int = 0,
-        isSeries: Boolean = false
+        isSeries: Boolean = false,
+        targetTmdbId: Int? = null
     ): Int {
+        if (targetTmdbId != null && targetTmdbId > 0 && candidate.tmdbId != null && candidate.tmdbId > 0) {
+            if (candidate.tmdbId != targetTmdbId) {
+                return 0
+            }
+        }
+
         val normTarget = normalizeForMatching(targetTitle)
         val normCandidate = normalizeForMatching(candidate.title)
         if (normTarget.isBlank() || normCandidate.isBlank()) return 0
@@ -101,19 +132,27 @@ object MediaMatcher {
             .filter { it.isNotBlank() && it !in stopWords && it !in releaseTags && !it.all { ch -> ch.isDigit() } }
             .toSet()
 
-        val isHdHub = candidate.id.startsWith("hdhub4u:", ignoreCase = true) ||
-                candidate.id.startsWith("fourkhdhub:", ignoreCase = true) ||
-                candidate.id.startsWith("4khdhub:", ignoreCase = true) ||
-                candidate.provider.contains("hdhub", ignoreCase = true)
+        val isReleaseProvider = isReleaseTitleProvider(candidate)
+        val isAnimeProvider = isAnimeCatalogProvider(candidate)
+        val isGeneralCatalog = !isReleaseProvider && !isAnimeProvider
+
+        val commonTokens = targetTokens.intersect(candidateTokens)
+        val missingFromCandidate = targetTokens - candidateTokens
+        val extraInCandidate = candidateTokens - targetTokens
 
         if (targetTokens.isNotEmpty()) {
-            val commonTokens = targetTokens.intersect(candidateTokens)
             if (commonTokens.isEmpty() && !normCandidate.contains(normTarget) && !normTarget.contains(normCandidate)) {
                 return 0
             }
-            val overlapRatio = commonTokens.size.toDouble() / targetTokens.size.toDouble()
-            if (overlapRatio < 0.5 && !normCandidate.contains(normTarget)) {
+            val targetCoverage = commonTokens.size.toDouble() / targetTokens.size.toDouble()
+            if (targetCoverage < 0.5 && !normCandidate.contains(normTarget)) {
                 return 0
+            }
+            if (isGeneralCatalog && candidateTokens.isNotEmpty() && extraInCandidate.isNotEmpty()) {
+                val candidateCoverage = commonTokens.size.toDouble() / candidateTokens.size.toDouble()
+                if (candidateCoverage < 0.5) {
+                    return 0
+                }
             }
         } else {
             if (normTarget != normCandidate && !normCandidate.contains(normTarget) && !normTarget.contains(normCandidate)) {
@@ -123,38 +162,42 @@ object MediaMatcher {
 
         var score = 0
 
+        if (targetTmdbId != null && targetTmdbId > 0 && candidate.tmdbId == targetTmdbId) {
+            score += 2000
+        }
+
         if (normTarget == normCandidate) {
             score += 2500
         } else {
-            val commonTokens = targetTokens.intersect(candidateTokens)
-            val missingFromCandidate = targetTokens - candidateTokens
-            val extraInCandidate = candidateTokens - targetTokens
-
             if (missingFromCandidate.isNotEmpty()) {
                 score -= missingFromCandidate.size * 250
             } else {
                 score += 400
-                if (isHdHub) {
+                if (isReleaseProvider) {
                     score += 400
                 }
             }
 
             if (missingFromCandidate.isEmpty()) {
-                if (!isHdHub) {
-                    score -= minOf(extraInCandidate.size * 30, 150)
+                if (isGeneralCatalog) {
+                    score -= minOf(extraInCandidate.size * 220, 900)
+                } else if (isAnimeProvider) {
+                    score -= minOf(extraInCandidate.size * 60, 240)
                 }
             } else {
-                if (isHdHub) {
+                if (isReleaseProvider) {
                     score -= minOf(extraInCandidate.size * 25, 100)
                 } else {
-                    score -= extraInCandidate.size * 150
+                    score -= extraInCandidate.size * 200
                 }
             }
 
             score += commonTokens.size * 100
 
             if (normCandidate.contains(normTarget)) {
-                score += 250
+                if (isReleaseProvider || extraInCandidate.isEmpty()) {
+                    score += 250
+                }
             } else if (normTarget.contains(normCandidate)) {
                 score += 50
             }
@@ -165,6 +208,20 @@ object MediaMatcher {
             candidate.title.contains("S0", ignoreCase = true) ||
             Regex("""(?i)\bs\d{1,2}\b""").containsMatchIn(candidate.title)
 
+        val exactSeasonMatch = if (season > 0) {
+            val exactSeasonRegex = Regex("""\b(?:Season\s*0?|S0?)$season\b""", RegexOption.IGNORE_CASE)
+            val rangeRegex = Regex("""\b(?:Season\s*0?|S0?)(\d{1,2})\s*[-–]\s*(?:Season\s*0?|S0?)?(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+            val rangeMatch = rangeRegex.find(candidate.title)
+            val inRange = rangeMatch?.let {
+                val sStart = it.groupValues[1].toIntOrNull() ?: 0
+                val sEnd = it.groupValues[2].toIntOrNull() ?: 0
+                season in sStart..sEnd
+            } ?: false
+            inRange || exactSeasonRegex.containsMatchIn(candidate.title)
+        } else {
+            false
+        }
+
         val parsedTargetYear = targetYear?.toIntOrNull()
         val parsedCandidateYear = candidate.year?.toIntOrNull()
             ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(candidate.title)?.value?.toIntOrNull()
@@ -173,22 +230,41 @@ object MediaMatcher {
             val isTvContext = isSeries || season > 0 || candidateIsSeries
             if (isTvContext) {
                 val diff = parsedCandidateYear - parsedTargetYear
+                val absDiff = abs(diff)
                 when {
                     diff == 0 -> score += 500
-                    diff > 0 -> score += 350
-                    diff == -1 -> score += 150
-                    else -> score -= 300
+                    absDiff == 1 -> score += 200
+                    diff in 2..12 -> {
+                        if (isReleaseProvider || exactSeasonMatch || (season > 1 && normTarget == normCandidate)) {
+                            score += 200
+                        } else if (isGeneralCatalog && extraInCandidate.isNotEmpty()) {
+                            return 0
+                        } else {
+                            score -= 200
+                        }
+                    }
+                    diff > 12 -> {
+                        if (season > 1 && normTarget == normCandidate) {
+                            score += 50
+                        } else {
+                            score -= 900
+                        }
+                    }
+                    else -> {
+                        score -= 900
+                    }
                 }
             } else {
                 val diff = abs(parsedTargetYear - parsedCandidateYear)
-                when (diff) {
-                    0 -> score += 500
-                    1 -> score += 150
+                when {
+                    diff == 0 -> score += 500
+                    diff == 1 -> score += 150
+                    diff == 2 -> score -= 250
                     else -> {
-                        if (isHdHub && normCandidate.contains(normTarget)) {
-                            score -= 200
+                        if (isReleaseProvider && normTarget == normCandidate) {
+                            score -= 350
                         } else {
-                            score -= 600
+                            score -= 900
                         }
                     }
                 }
@@ -202,16 +278,7 @@ object MediaMatcher {
                 score -= 400
             }
             if (season > 0) {
-                val exactSeasonRegex = Regex("""\b(?:Season\s*0?|S0?)$season\b""", RegexOption.IGNORE_CASE)
-                val rangeRegex = Regex("""\b(?:Season\s*0?|S0?)(\d{1,2})\s*[-–]\s*(?:Season\s*0?|S0?)?(\d{1,2})\b""", RegexOption.IGNORE_CASE)
-                val rangeMatch = rangeRegex.find(candidate.title)
-                if (rangeMatch != null) {
-                    val sStart = rangeMatch.groupValues[1].toIntOrNull() ?: 0
-                    val sEnd = rangeMatch.groupValues[2].toIntOrNull() ?: 0
-                    if (season in sStart..sEnd) {
-                        score += 400
-                    }
-                } else if (exactSeasonRegex.containsMatchIn(candidate.title)) {
+                if (exactSeasonMatch) {
                     score += 400
                 } else if (candidate.provider.contains("moviebox", ignoreCase = true) || candidate.id.startsWith("moviebox:", ignoreCase = true)) {
                     score += 250
@@ -235,17 +302,18 @@ object MediaMatcher {
         targetTitle: String,
         targetYear: String? = null,
         season: Int = 0,
-        isSeries: Boolean = false
+        isSeries: Boolean = false,
+        targetTmdbId: Int? = null
     ): MediaItem? {
         if (candidates.isEmpty()) return null
         if (candidates.size == 1) {
             val single = candidates.first()
-            val sc = scoreCandidate(single, targetTitle, targetYear, season, isSeries)
+            val sc = scoreCandidate(single, targetTitle, targetYear, season, isSeries, targetTmdbId)
             return if (sc >= MIN_MATCH_SCORE) single else null
         }
 
         val scored = candidates.map { candidate ->
-            candidate to scoreCandidate(candidate, targetTitle, targetYear, season, isSeries)
+            candidate to scoreCandidate(candidate, targetTitle, targetYear, season, isSeries, targetTmdbId)
         }
 
         val sorted = scored.sortedByDescending { it.second }

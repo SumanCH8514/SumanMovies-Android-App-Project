@@ -145,6 +145,9 @@ fun AppNavigation(
             if (!item.year.isNullOrBlank()) {
                 putExtra("EXTRA_RELEASE_YEAR", item.year)
             }
+            if (item.tmdbId != null && item.tmdbId > 0) {
+                putExtra("EXTRA_TMDB_ID", item.tmdbId)
+            }
             putExtra("EXTRA_SEASON", resolvedSeason)
             putExtra("EXTRA_EPISODE", resolvedEpisode)
             if (server != null) {
@@ -277,10 +280,13 @@ fun AppNavigation(
                                     entity.mediaType.equals("ANIME", ignoreCase = true) ||
                                     entity.mediaType.equals("DRAMA", ignoreCase = true)
                             val formattedTitle = if (isSeries) "$cleanBase - S${entity.seasonNumber}E${entity.episodeNumber}" else entity.title
+                            val cachedItem = repository.getCachedItem(entity.mediaId)
                             val media = MediaItem(
                                 id = entity.mediaId,
                                 title = formattedTitle,
                                 posterUrl = entity.posterUrl,
+                                year = cachedItem?.year,
+                                tmdbId = cachedItem?.tmdbId ?: entity.mediaId.toIntOrNull(),
                                 mediaType = try {
                                     MediaType.valueOf(entity.mediaType)
                                 } catch (_: Exception) {
@@ -300,6 +306,16 @@ fun AppNavigation(
                         },
                         onNavigateHistory = {
                             navController.navigate(Screen.Activity.route)
+                        },
+                        onNavigateToDownloads = {
+                            libraryViewModel.selectTab(LibraryTab.DOWNLOADS)
+                            navController.navigate(Screen.Library.route) {
+                                popUpTo(Screen.Home.route) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     )
                 }

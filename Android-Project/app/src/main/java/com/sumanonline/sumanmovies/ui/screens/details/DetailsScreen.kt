@@ -1,7 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,8 +25,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,10 +44,12 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
@@ -67,7 +71,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.sumanonline.sumanmovies.data.models.getDisplayFileSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -102,6 +108,7 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.data.models.TrailerItem
+import com.sumanonline.sumanmovies.data.models.sortedByAvailability
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
@@ -457,28 +464,82 @@ fun DetailsScreen(
                             state.details?.id?.startsWith("reanime:") == true ||
                             com.sumanonline.sumanmovies.data.models.isAnimeCandidate(state.details?.title.orEmpty(), state.details?.mediaType, state.details?.genres, state.details?.id)
                         val availableServers = StreamingServer.getAvailableServers(isAnime)
+                        val orderedServers = remember(availableServers, state.serverStates) {
+                            availableServers.sortedByAvailability(state.serverStates)
+                        }
+                        val serversListState = rememberLazyListState()
+                        val topServerId = orderedServers.firstOrNull()?.id
+                        val topServerStatus = orderedServers.firstOrNull()?.let { state.serverStates[it]?.status }
+
+                        LaunchedEffect(topServerId, topServerStatus) {
+                            if (!serversListState.isScrollInProgress &&
+                                (topServerStatus == ServerAvailability.AVAILABLE || serversListState.firstVisibleItemIndex <= 1)
+                            ) {
+                                serversListState.animateScrollToItem(0)
+                            }
+                        }
 
                         LazyRow(
+                            state = serversListState,
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(availableServers) { server ->
+                            items(
+                                items = orderedServers,
+                                key = { it.id }
+                            ) { server ->
                                 val serverState = state.serverStates[server]
                                 val isSelected = (state.selectedServer == server)
                                 ServerCard(
                                     server = server,
                                     serverState = serverState,
                                     isSelected = isSelected,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        placementSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                    ),
                                     onSelect = {
-                                        if ((server == StreamingServer.PLAY4U || server == StreamingServer.DRAMACHI) && isSelected) {
+                                        if ((server == StreamingServer.PLAY4U || server == StreamingServer.DRAMACHI) &&
+                                            isSelected &&
+                                            serverState?.status == ServerAvailability.AVAILABLE
+                                        ) {
                                             viewModel.playDirect(context, server) { item, stream, srv, allStreams, subs ->
                                                 onPlay(item, stream, srv, allStreams, subs)
                                             }
                                         } else {
                                             viewModel.selectServer(server)
                                         }
-                                    },
-                                    onRetry = { viewModel.retryServer(server) }
+                                    }
+                                )
+                            }
+                        }
+
+                        val selectedServerState = state.serverStates[state.selectedServer]
+                        val showServerStatusBanner = selectedServerState != null &&
+                            (selectedServerState.status == ServerAvailability.OFFLINE ||
+                                selectedServerState.status == ServerAvailability.NOT_FOUND ||
+                                selectedServerState.status == ServerAvailability.CONTENT_UNAVAILABLE)
+
+                        AnimatedVisibility(
+                            visible = showServerStatusBanner,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            if (selectedServerState != null) {
+                                val fallbackServer = orderedServers.firstOrNull {
+                                    it != state.selectedServer && state.serverStates[it]?.status == ServerAvailability.AVAILABLE
+                                }
+                                ServerStatusNoticeBanner(
+                                    server = state.selectedServer,
+                                    serverState = selectedServerState,
+                                    fallbackServer = fallbackServer,
+                                    onRetry = { viewModel.retryServer(state.selectedServer) },
+                                    onSwitchServer = { srv -> viewModel.switchToFallbackServer(srv) },
+                                    modifier = Modifier.padding(top = 10.dp)
                                 )
                             }
                         }
@@ -961,7 +1022,7 @@ fun DetailsScreen(
                 onDismissRequest = { viewModel.dismissServerError() },
                 title = {
                     Text(
-                        text = "Server Unavailable",
+                        text = state.serverErrorTitle ?: "Server Unavailable",
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
@@ -977,7 +1038,7 @@ fun DetailsScreen(
                         if (state.fallbackCandidates.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Would you like to switch to ${state.fallbackCandidates.first().displayName} instead?",
+                                text = "Switch to ${state.fallbackCandidates.first().displayName} to play now?",
                                 color = TextPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.5.sp
@@ -1024,21 +1085,29 @@ fun DetailsScreen(
         if (state.showQualityModal && modalServer != null && details != null) {
             val serverState = state.serverStates[modalServer]
             val liveStreams = serverState?.streams ?: emptyList()
+            val fallbackServers = state.serverStates
+                .filter { it.key != modalServer && it.value.status == ServerAvailability.AVAILABLE }
+                .keys
+                .toList()
 
             if (state.qualityModalMode == QualityModalMode.DOWNLOAD) {
                 DownloadFullScreenModal(
                     server = modalServer,
                     details = details,
                     streams = liveStreams,
+                    serverStates = state.serverStates,
                     isLoading = state.isQualityModalLoading,
                     resolvingStreamUrl = state.resolvingStreamUrl,
                     onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
                     onDismiss = { viewModel.closeQualityModal() },
-                    onRefresh = { viewModel.fetchRealtimeQualities(modalServer) },
+                    onRefresh = { viewModel.fetchRealtimeQualities(modalServer, forceRefresh = true) },
                     onDownloadStream = { stream, mirror ->
                         viewModel.downloadStreamOption(context, stream, mirror)
                         viewModel.closeQualityModal()
                         onNavigateToDownloads()
+                    },
+                    onCopyLinkStream = { stream, mirror ->
+                        viewModel.copyDirectStreamLink(context, stream, mirror)
                     }
                 )
             } else {
@@ -1046,11 +1115,17 @@ fun DetailsScreen(
                     server = modalServer,
                     details = details,
                     streams = liveStreams.filter { it.canStream() },
+                    serverState = serverState,
+                    fallbackServers = fallbackServers,
                     mode = state.qualityModalMode,
                     isLoading = state.isQualityModalLoading,
                     resolvingStreamUrl = state.resolvingStreamUrl,
                     onDismiss = { viewModel.closeQualityModal() },
-                    onRefresh = { viewModel.fetchRealtimeQualities(modalServer) },
+                    onRefresh = { viewModel.fetchRealtimeQualities(modalServer, forceRefresh = true) },
+                    onSwitchServer = { srv ->
+                        viewModel.selectServer(srv, openModalIfSupported = false)
+                        viewModel.openStreamModal(srv)
+                    },
                     onPlayStream = { stream, mirror ->
                         viewModel.playStreamOption(context, stream, mirror) { item, s, srv ->
                             val all = state.serverStates[srv]?.streams ?: state.availableStreams
@@ -1199,7 +1274,6 @@ private fun ServerCard(
     serverState: ServerState?,
     isSelected: Boolean,
     onSelect: () -> Unit,
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAppAccent.current.color
@@ -1217,12 +1291,7 @@ private fun ServerCard(
                 shape = RoundedCornerShape(14.dp)
             )
             .background(bgColor)
-            .clickable {
-                if (status == ServerAvailability.ERROR || status == ServerAvailability.UNAVAILABLE) {
-                    onRetry()
-                }
-                onSelect()
-            }
+            .clickable { onSelect() }
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Column(
@@ -1296,7 +1365,37 @@ private fun ServerCard(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    ServerAvailability.UNAVAILABLE, ServerAvailability.ERROR -> {
+                    ServerAvailability.NOT_FOUND -> {
+                        Box(
+                            modifier = Modifier
+                                .size(7.5.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF59E0B))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Not Found",
+                            color = Color(0xFFF59E0B),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    ServerAvailability.CONTENT_UNAVAILABLE -> {
+                        Box(
+                            modifier = Modifier
+                                .size(7.5.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFB923C))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Unavailable",
+                            color = Color(0xFFFB923C),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    ServerAvailability.OFFLINE -> {
                         Box(
                             modifier = Modifier
                                 .size(7.5.dp)
@@ -1317,17 +1416,157 @@ private fun ServerCard(
     }
 }
 
+@Composable
+private fun ServerStatusNoticeBanner(
+    server: StreamingServer,
+    serverState: ServerState,
+    fallbackServer: StreamingServer?,
+    onRetry: () -> Unit,
+    onSwitchServer: (StreamingServer) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAppAccent.current.color
+    val (statusColor, statusIcon, statusHeading) = when (serverState.status) {
+        ServerAvailability.NOT_FOUND -> Triple(
+            Color(0xFFF59E0B),
+            Icons.Default.SearchOff,
+            "Not Found on ${server.displayName}"
+        )
+        ServerAvailability.CONTENT_UNAVAILABLE -> Triple(
+            Color(0xFFFB923C),
+            Icons.Default.Info,
+            "Content Unavailable on ${server.displayName}"
+        )
+        else -> Triple(
+            Color(0xFFE53935),
+            Icons.Default.CloudOff,
+            "${server.displayName} Offline"
+        )
+    }
+
+    val detailText = serverState.errorMessage?.takeIf { it.isNotBlank() } ?: when (serverState.status) {
+        ServerAvailability.NOT_FOUND -> "This title could not be matched on ${server.displayName}."
+        ServerAvailability.CONTENT_UNAVAILABLE -> "Matched on ${server.displayName}, but no playable streams are listed."
+        else -> "${server.displayName} cannot be reached right now."
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(CardDark)
+            .border(1.dp, statusColor.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(statusColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = statusIcon,
+                    contentDescription = null,
+                    tint = statusColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = statusHeading,
+                    color = statusColor,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = detailText,
+                    color = TextSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CardElevated)
+                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                    .clickable { onRetry() }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = TextSecondary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Retry",
+                    color = TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            if (fallbackServer != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accent)
+                        .clickable { onSwitchServer(fallbackServer) }
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Use ${fallbackServer.displayName}",
+                        color = Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QualitySelectionBottomSheet(
     server: StreamingServer,
     details: MediaDetails,
     streams: List<StreamSource>,
+    serverState: ServerState?,
+    fallbackServers: List<StreamingServer>,
     mode: QualityModalMode,
     isLoading: Boolean,
     resolvingStreamUrl: String? = null,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
+    onSwitchServer: (StreamingServer) -> Unit,
     onPlayStream: (StreamSource, StreamMirror?) -> Unit,
     onDownloadStream: (StreamSource, StreamMirror?) -> Unit
 ) {
@@ -1520,38 +1759,92 @@ private fun QualitySelectionBottomSheet(
                     )
                 }
             } else if (streams.isEmpty()) {
+                val (emptyIcon, emptyTint, emptyTitle, emptyMsg) = when (serverState?.status) {
+                    ServerAvailability.NOT_FOUND -> listOf(
+                        Icons.Default.SearchOff,
+                        Color(0xFFF59E0B),
+                        "Not Found on ${server.displayName}",
+                        serverState.errorMessage ?: "\"${details.title}\" was not found on ${server.displayName}."
+                    )
+                    ServerAvailability.CONTENT_UNAVAILABLE -> listOf(
+                        Icons.Default.Info,
+                        Color(0xFFFB923C),
+                        "Content Unavailable",
+                        serverState.errorMessage ?: "No playable options available on ${server.displayName}."
+                    )
+                    ServerAvailability.OFFLINE -> listOf(
+                        Icons.Default.CloudOff,
+                        Color(0xFFE53935),
+                        "${server.displayName} Offline",
+                        serverState.errorMessage ?: "${server.displayName} cannot be reached right now."
+                    )
+                    else -> listOf(
+                        Icons.Default.CloudOff,
+                        TextMuted,
+                        "No Options Available",
+                        if (isStreamMode) "No real-time streaming options found on ${server.displayName}." else "No real-time download options found on ${server.displayName}."
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 30.dp),
+                        .padding(vertical = 26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CloudOff,
+                        imageVector = emptyIcon as androidx.compose.ui.graphics.vector.ImageVector,
                         contentDescription = null,
-                        tint = TextMuted,
+                        tint = emptyTint as Color,
                         modifier = Modifier.size(40.dp)
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = if (isStreamMode) "No real-time streaming options found on ${server.displayName}." else "No real-time download options found on ${server.displayName}.",
-                        color = TextSecondary,
-                        fontSize = 13.5.sp
+                        text = emptyTitle as String,
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(
-                        onClick = onRefresh,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent.copy(alpha = 0.2f))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = emptyMsg as String,
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = "Retry Live Fetch", color = accent, fontSize = 13.sp)
+                        Button(
+                            onClick = onRefresh,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent.copy(alpha = 0.2f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = "Retry Live Fetch", color = accent, fontSize = 13.sp)
+                        }
+                        if (fallbackServers.isNotEmpty()) {
+                            val fallback = fallbackServers.first()
+                            Button(
+                                onClick = { onSwitchServer(fallback) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = accent)
+                            ) {
+                                Text(
+                                    text = "Use ${fallback.displayName}",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             } else {
@@ -2013,12 +2306,14 @@ private fun DownloadFullScreenModal(
     server: StreamingServer,
     details: MediaDetails,
     streams: List<StreamSource>,
+    serverStates: Map<StreamingServer, ServerState> = emptyMap(),
     isLoading: Boolean,
     resolvingStreamUrl: String? = null,
     onSelectServer: (StreamingServer) -> Unit,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
-    onDownloadStream: (StreamSource, StreamMirror?) -> Unit
+    onDownloadStream: (StreamSource, StreamMirror?) -> Unit,
+    onCopyLinkStream: (StreamSource, StreamMirror?) -> Unit
 ) {
     val standardCategories = remember {
         listOf(
@@ -2171,6 +2466,22 @@ private fun DownloadFullScreenModal(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 
+                val activeState = serverStates[server]
+                val (statusDotColor, statusLabel) = when {
+                    isLoading || activeState?.status == ServerAvailability.CHECKING ->
+                        Color(0xFFF59E0B) to "Checking $activeProviderLabel..."
+                    streams.isNotEmpty() || activeState?.status == ServerAvailability.AVAILABLE ->
+                        Color(0xFF22C55E) to "$activeProviderLabel Online"
+                    activeState?.status == ServerAvailability.NOT_FOUND ->
+                        Color(0xFFF59E0B) to "$activeProviderLabel Not Found"
+                    activeState?.status == ServerAvailability.CONTENT_UNAVAILABLE ->
+                        Color(0xFFFB923C) to "$activeProviderLabel Unavailable"
+                    activeState?.status == ServerAvailability.OFFLINE ->
+                        Color(0xFFEF4444) to "$activeProviderLabel Offline"
+                    else ->
+                        Color(0xFF64748B) to "$activeProviderLabel Ready"
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2191,12 +2502,12 @@ private fun DownloadFullScreenModal(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF22C55E))
+                                .background(statusDotColor)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "$activeProviderLabel Active",
-                            color = Color(0xFF22C55E),
+                            text = statusLabel,
+                            color = statusDotColor,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -2206,13 +2517,41 @@ private fun DownloadFullScreenModal(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 
+                val orderedDownloadProviders = remember(downloadProviders, serverStates) {
+                    if (serverStates.isEmpty()) downloadProviders else downloadProviders.sortedByAvailability(serverStates)
+                }
+                val providersListState = rememberLazyListState()
+                val topProviderId = orderedDownloadProviders.firstOrNull()?.id
+                val topProviderStatus = orderedDownloadProviders.firstOrNull()?.let { serverStates[it]?.status }
+
+                LaunchedEffect(topProviderId, topProviderStatus) {
+                    if (!providersListState.isScrollInProgress &&
+                        (topProviderStatus == ServerAvailability.AVAILABLE || providersListState.firstVisibleItemIndex <= 1)
+                    ) {
+                        providersListState.animateScrollToItem(0)
+                    }
+                }
+
                 LazyRow(
+                    state = providersListState,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(downloadProviders) { srv ->
+                    items(
+                        items = orderedDownloadProviders,
+                        key = { it.id }
+                    ) { srv ->
                         val isSelected = server == srv
+                        val srvStatus = serverStates[srv]?.status
+                        val chipDotColor = when (srvStatus) {
+                            ServerAvailability.AVAILABLE -> Color(0xFF22C55E)
+                            ServerAvailability.NOT_FOUND -> Color(0xFFF59E0B)
+                            ServerAvailability.CONTENT_UNAVAILABLE -> Color(0xFFFB923C)
+                            ServerAvailability.OFFLINE -> Color(0xFFEF4444)
+                            ServerAvailability.CHECKING -> Color(0xFF94A3B8)
+                            null -> null
+                        }
                         val label = when (srv) {
                             StreamingServer.MOVIEBOX -> "MovieBox"
                             StreamingServer.PLAY4U -> "Play4U"
@@ -2226,13 +2565,31 @@ private fun DownloadFullScreenModal(
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                         }
 
-                        Box(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .animateItem(
+                                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    ),
+                                    fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                )
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(if (isSelected) Color(0xFFE50914) else Color(0xFF16161D))
                                 .clickable { onSelectServer(srv) }
-                                .padding(horizontal = 20.dp, vertical = 9.dp)
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
+                            if (chipDotColor != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.5.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected && srvStatus == ServerAvailability.AVAILABLE) Color.White else chipDotColor)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
                             Text(
                                 text = label,
                                 color = if (isSelected) Color.White else Color(0xFFCBD5E1),
@@ -2308,40 +2665,102 @@ private fun DownloadFullScreenModal(
                         )
                     }
                 } else if (streams.isEmpty()) {
+                    val (emptyIcon, emptyTint, emptyTitle, emptyMsg) = when (activeState?.status) {
+                        ServerAvailability.NOT_FOUND -> listOf(
+                            Icons.Default.SearchOff,
+                            Color(0xFFF59E0B),
+                            "Not Found on $activeProviderLabel",
+                            activeState.errorMessage ?: "This title was not found on $activeProviderLabel."
+                        )
+                        ServerAvailability.CONTENT_UNAVAILABLE -> listOf(
+                            Icons.Default.Info,
+                            Color(0xFFFB923C),
+                            "No Download Links Available",
+                            activeState.errorMessage ?: "No downloadable files are available on $activeProviderLabel."
+                        )
+                        ServerAvailability.OFFLINE -> listOf(
+                            Icons.Default.CloudOff,
+                            Color(0xFFEF4444),
+                            "$activeProviderLabel Offline",
+                            activeState.errorMessage ?: "$activeProviderLabel cannot be reached right now."
+                        )
+                        else -> listOf(
+                            Icons.Default.CloudOff,
+                            Color(0xFF64748B),
+                            "No Download Options",
+                            "No download options found on $activeProviderLabel."
+                        )
+                    }
+                    val fallbackDownloadProvider = orderedDownloadProviders.firstOrNull {
+                        it != server && serverStates[it]?.status == ServerAvailability.AVAILABLE
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .padding(vertical = 40.dp),
+                            .padding(horizontal = 24.dp, vertical = 40.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CloudOff,
+                            imageVector = emptyIcon as androidx.compose.ui.graphics.vector.ImageVector,
                             contentDescription = null,
-                            tint = Color(0xFF64748B),
+                            tint = emptyTint as Color,
                             modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "No download options found on $activeProviderLabel.",
+                            text = emptyTitle as String,
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = emptyMsg as String,
                             color = Color(0xFF94A3B8),
-                            fontSize = 14.sp
+                            fontSize = 13.5.sp,
+                            textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = onRefresh,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = "Retry Live Fetch", color = Color.White, fontSize = 13.sp)
+                            Button(
+                                onClick = onRefresh,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = "Retry Live Fetch", color = Color.White, fontSize = 13.sp)
+                            }
+                            if (fallbackDownloadProvider != null) {
+                                val fallbackLabel = if (fallbackDownloadProvider == StreamingServer.FOURKHDHUB) {
+                                    "4KHub4U"
+                                } else {
+                                    fallbackDownloadProvider.displayName
+                                }
+                                Button(
+                                    onClick = { onSelectServer(fallbackDownloadProvider) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E))
+                                ) {
+                                    Text(
+                                        text = "Use $fallbackLabel",
+                                        color = Color.Black,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 } else {
@@ -2495,7 +2914,8 @@ private fun DownloadFullScreenModal(
                                                 DownloadOptionCardV2(
                                                     stream = stream,
                                                     resolvingStreamUrl = resolvingStreamUrl,
-                                                    onDownload = { mirror -> onDownloadStream(stream, mirror) }
+                                                    onDownload = { mirror -> onDownloadStream(stream, mirror) },
+                                                    onCopyLink = { mirror -> onCopyLinkStream(stream, mirror) }
                                                 )
                                             }
                                         }
@@ -2514,10 +2934,9 @@ private fun DownloadFullScreenModal(
 private fun DownloadOptionCardV2(
     stream: StreamSource,
     resolvingStreamUrl: String?,
-    onDownload: (StreamMirror?) -> Unit
+    onDownload: (StreamMirror?) -> Unit,
+    onCopyLink: (StreamMirror?) -> Unit
 ) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
     val displayTitle = stream.getDisplayTitle()
     val isResolvingThisStream = resolvingStreamUrl != null &&
             (resolvingStreamUrl == stream.url || stream.mirrors.any { it.url == resolvingStreamUrl })
@@ -2561,23 +2980,34 @@ private fun DownloadOptionCardV2(
                     )
                 }
 
-                if (!stream.sizeFormatted.isNullOrBlank()) {
+                val formatCodec = "${stream.format}${stream.codec?.let { " • $it" } ?: ""}".trim()
+                if (formatCodec.isNotBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = stream.sizeFormatted ?: "",
-                        color = Color(0xFF94A3B8),
-                        fontWeight = FontWeight.Medium,
+                        text = "•  $formatCodec",
+                        color = Color(0xFF64748B),
                         fontSize = 11.sp
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
-                val formatCodec = "${stream.format}${stream.codec?.let { " • $it" } ?: ""}"
-                Text(
-                    text = "•  $formatCodec",
-                    color = Color(0xFF64748B),
-                    fontSize = 11.sp
-                )
+                val sizeText = stream.getDisplayFileSize()
+                if (sizeText.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF1E293B))
+                            .border(BorderStroke(0.6.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = sizeText,
+                            color = Color(0xFF38BDF8),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp
+                        )
+                    }
+                }
             }
 
             if (isResolvingThisStream) {
@@ -2671,23 +3101,31 @@ private fun DownloadOptionCardV2(
 
                                 Spacer(modifier = Modifier.width(6.dp))
 
+                                val isMirrorResolvingThis = resolvingStreamUrl == mirror.url
                                 Box(
                                     modifier = Modifier
                                         .size(28.dp)
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
-                                        .clickable {
-                                            clipboardManager.setText(AnnotatedString(mirror.url))
-                                            Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                                        .clickable(enabled = !isMirrorResolvingThis) {
+                                            onCopyLink(mirror)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = "Share Link",
-                                        tint = Color(0xFFCBD5E1),
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                    if (isMirrorResolvingThis) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 1.5.dp,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Share Link",
+                                            tint = Color(0xFFCBD5E1),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2741,23 +3179,31 @@ private fun DownloadOptionCardV2(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
+                        val isDirectResolving = resolvingStreamUrl == stream.url
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color.White.copy(alpha = 0.08f))
-                                .clickable {
-                                    clipboardManager.setText(AnnotatedString(stream.url))
-                                    Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
+                                .clickable(enabled = !isDirectResolving) {
+                                    onCopyLink(null)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share Link",
-                                tint = Color(0xFFCBD5E1),
-                                modifier = Modifier.size(14.dp)
-                            )
+                            if (isDirectResolving) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 1.5.dp,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share Link",
+                                    tint = Color(0xFFCBD5E1),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }

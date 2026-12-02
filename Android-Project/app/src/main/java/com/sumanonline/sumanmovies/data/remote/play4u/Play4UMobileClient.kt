@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import kotlinx.coroutines.Dispatchers
@@ -30,16 +31,20 @@ class Play4UMobileClient {
     private val searchApiBase = "https://play4u.org/api/search.php"
     private val defaultSealKey = "pa4u-stream-seal-v1"
 
-    suspend fun search(query: String, page: Int = 1): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return@withContext emptyList()
 
-        val apiItems = searchViaApi(trimmed, page)
+        val apiItems = searchViaApi(trimmed, page, probeTracker)
         if (apiItems.isNotEmpty()) {
             return@withContext apiItems
         }
 
-        searchViaWebScrape(trimmed)
+        searchViaWebScrape(trimmed, probeTracker)
     }
 
     private fun parseMediaItemFromJson(obj: JsonObject): MediaItem? {
@@ -91,7 +96,11 @@ class Play4UMobileClient {
         )
     }
 
-    private fun searchViaApi(query: String, page: Int = 1): List<MediaItem> {
+    private fun searchViaApi(
+        query: String,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val targetUrl = "$searchApiBase?q=$encodedQuery&per_page=24&page=$page"
@@ -103,21 +112,24 @@ class Play4UMobileClient {
                 .header("Referer", "$primaryBaseUrl/")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return emptyList()
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string()
+                probeTracker?.recordSearchResponse(response.code, text, "play4u.org")
+                if (!response.isSuccessful || text == null) return emptyList()
 
-            val text = response.body?.string() ?: return emptyList()
-            val json = gson.fromJson(text, JsonObject::class.java)
-            val itemsArr = json.getAsJsonArray("items") ?: return emptyList()
+                val json = gson.fromJson(text, JsonObject::class.java)
+                val itemsArr = json.getAsJsonArray("items") ?: return emptyList()
 
-            val items = mutableListOf<MediaItem>()
-            for (element in itemsArr) {
-                if (element.isJsonObject) {
-                    parseMediaItemFromJson(element.asJsonObject)?.let { items.add(it) }
+                val items = mutableListOf<MediaItem>()
+                for (element in itemsArr) {
+                    if (element.isJsonObject) {
+                        parseMediaItemFromJson(element.asJsonObject)?.let { items.add(it) }
+                    }
                 }
+                items
             }
-            items
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -225,7 +237,10 @@ class Play4UMobileClient {
         }
     }
 
-    private fun searchViaWebScrape(query: String): List<MediaItem> {
+    private fun searchViaWebScrape(
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
         return try {
             val encodedQuery = URLEncoder.encode(query, "UTF-8")
             val targetUrl = "$primaryBaseUrl/?s=$encodedQuery"
@@ -237,12 +252,15 @@ class Play4UMobileClient {
                 .header("Referer", "$primaryBaseUrl/")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return emptyList()
+            client.newCall(request).execute().use { response ->
+                val html = response.body?.string()
+                probeTracker?.recordSearchResponse(response.code, html, "play4u.org")
+                if (!response.isSuccessful || html == null) return emptyList()
 
-            val html = response.body?.string() ?: return emptyList()
-            parseCatalogHtml(html)
-        } catch (_: Exception) {
+                parseCatalogHtml(html)
+            }
+        } catch (e: Exception) {
+            probeTracker?.recordSearchException(e)
             emptyList()
         }
     }
@@ -301,7 +319,9 @@ class Play4UMobileClient {
         season: Int = 0,
         episode: Int = 0,
         title: String? = null,
-        year: String? = null
+        year: String? = null,
+        probeTracker: ProviderProbeTracker? = null,
+        targetTmdbId: Int? = null
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = withContext(Dispatchers.IO) {
         val sPad = if (season > 0) String.format(java.util.Locale.US, "%02d", season) else "01"
         val ePad = if (episode > 0) String.format(java.util.Locale.US, "%02d", episode) else "01"
@@ -332,8 +352,9 @@ class Play4UMobileClient {
         }
 
         for (targetUrl in targetUrlList) {
-            val res = fetchAndParsePlayback(targetUrl)
+            val res = fetchAndParsePlayback(targetUrl, probeTracker)
             if (res.first.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(res.first.size)
                 return@withContext res
             }
         }
@@ -342,7 +363,7 @@ class Play4UMobileClient {
             val queries = com.sumanonline.sumanmovies.util.MediaMatcher.buildSearchQueries(title)
             val searchResults = mutableListOf<MediaItem>()
             for (q in queries) {
-                val results = search(q)
+                val results = search(q, probeTracker = probeTracker)
                 if (results.isNotEmpty()) {
                     searchResults.addAll(results)
                     break
@@ -354,16 +375,19 @@ class Play4UMobileClient {
                 targetTitle = title,
                 targetYear = year,
                 season = season,
-                isSeries = isSeries
+                isSeries = isSeries,
+                targetTmdbId = targetTmdbId
             )
 
             if (matched != null) {
+                probeTracker?.markContentMatched()
                 if (isSeries) {
                     val matchedSeriesId = extractSeriesId(matched.id)
                     if (matchedSeriesId.isNotBlank()) {
                         val fallbackUrl = "$primaryBaseUrl/series/$matchedSeriesId/s-$sPad/ep-$ePad"
-                        val res = fetchAndParsePlayback(fallbackUrl)
+                        val res = fetchAndParsePlayback(fallbackUrl, probeTracker)
                         if (res.first.isNotEmpty()) {
+                            probeTracker?.recordRawStreamsFound(res.first.size)
                             return@withContext res
                         }
                     }
@@ -371,8 +395,9 @@ class Play4UMobileClient {
                     val matchedMovieId = matched.id.removePrefix("play4u:").trim()
                     if (matchedMovieId.isNotBlank()) {
                         val fallbackUrl = "$primaryBaseUrl/watch/$matchedMovieId"
-                        val res = fetchAndParsePlayback(fallbackUrl)
+                        val res = fetchAndParsePlayback(fallbackUrl, probeTracker)
                         if (res.first.isNotEmpty()) {
+                            probeTracker?.recordRawStreamsFound(res.first.size)
                             return@withContext res
                         }
                     }
@@ -403,7 +428,10 @@ class Play4UMobileClient {
         }
     }
 
-    private fun fetchAndParsePlayback(targetUrl: String): Pair<List<StreamSource>, List<SubtitleTrack>> {
+    private fun fetchAndParsePlayback(
+        targetUrl: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         return try {
             val request = Request.Builder()
                 .url(targetUrl)
@@ -412,12 +440,15 @@ class Play4UMobileClient {
                 .header("Referer", "$primaryBaseUrl/")
                 .build()
 
-            val response = client.newCall(request).execute()
-            if (!response.isSuccessful) return Pair(emptyList(), emptyList())
+            client.newCall(request).execute().use { response ->
+                val html = response.body?.string()
+                probeTracker?.recordStreamResponse(response.code, html, "play4u.org")
+                if (!response.isSuccessful || html == null) return Pair(emptyList(), emptyList())
 
-            val html = response.body?.string() ?: return Pair(emptyList(), emptyList())
-            parsePlaybackPayload(html, targetUrl)
-        } catch (_: Exception) {
+                parsePlaybackPayload(html, targetUrl)
+            }
+        } catch (e: Exception) {
+            probeTracker?.recordStreamException(e)
             Pair(emptyList(), emptyList())
         }
     }
@@ -471,8 +502,10 @@ class Play4UMobileClient {
                                 quality = "1080p",
                                 format = "HLS",
                                 url = finalUrl,
+                                codec = "H264",
                                 label = "Play4U - 1080p ($langLabel) HLS H264",
                                 provider = "play4u",
+                                audioLangs = langLabel,
                                 directFile = false,
                                 headers = headers
                             )
@@ -500,8 +533,10 @@ class Play4UMobileClient {
                                     quality = "1080p",
                                     format = "HLS",
                                     url = finalUrl,
+                                    codec = "H264",
                                     label = "Play4U - 1080p (Multi-Audio) HLS H264",
                                     provider = "play4u",
+                                    audioLangs = "Multi-Audio",
                                     directFile = false,
                                     headers = headers
                                 )
@@ -531,8 +566,10 @@ class Play4UMobileClient {
                         quality = "1080p",
                         format = "HLS",
                         url = directM3u8Match.groupValues[1],
+                        codec = "H264",
                         label = "Play4U - 1080p (Hindi, Tamil, Telugu) HLS H264",
                         provider = "play4u",
+                        audioLangs = "Hindi, Tamil, Telugu",
                         directFile = false,
                         headers = headers
                     )
@@ -555,8 +592,10 @@ class Play4UMobileClient {
                             quality = "1080p",
                             format = "HLS",
                             url = finalUrl,
+                            codec = "H264",
                             label = "Play4U - 1080p (Hindi, Tamil, Telugu) HLS H264",
                             provider = "play4u",
+                            audioLangs = "Hindi, Tamil, Telugu",
                             directFile = false,
                             headers = headers
                         )
@@ -576,8 +615,10 @@ class Play4UMobileClient {
                             quality = "1080p",
                             format = "HLS",
                             url = hlsUrl,
+                            codec = "H264",
                             label = "Play4U - 1080p (Hindi, Tamil, Telugu) HLS H264",
                             provider = "play4u",
+                            audioLangs = "Hindi, Tamil, Telugu",
                             directFile = false,
                             headers = headers
                         )

@@ -12,6 +12,8 @@ import com.sumanonline.sumanmovies.data.models.MediaItem
 
 import com.sumanonline.sumanmovies.data.models.MediaType
 
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
+
 import com.sumanonline.sumanmovies.data.models.StreamMirror
 
 import com.sumanonline.sumanmovies.data.models.StreamSource
@@ -65,7 +67,10 @@ class HDHub4uMobileClient {
 
 
 
-    suspend fun search(query: String): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
 
         val trimmed = query.trim()
 
@@ -73,7 +78,7 @@ class HDHub4uMobileClient {
 
 
 
-        val apiItems = searchViaPingoraApi(trimmed)
+        val apiItems = searchViaPingoraApi(trimmed, probeTracker)
 
         if (apiItems.isNotEmpty()) {
 
@@ -83,13 +88,16 @@ class HDHub4uMobileClient {
 
 
 
-        searchViaWebScrape(trimmed)
+        searchViaWebScrape(trimmed, probeTracker)
 
     }
 
 
 
-    private fun searchViaPingoraApi(query: String): List<MediaItem> {
+    private fun searchViaPingoraApi(
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
 
         try {
 
@@ -115,13 +123,17 @@ class HDHub4uMobileClient {
 
 
 
-            val response = client.newCall(request).execute()
+            val text = client.newCall(request).execute().use { response ->
 
-            if (!response.isSuccessful) return emptyList()
+                val body = response.body?.string()
 
+                probeTracker?.recordSearchResponse(response.code, body, "search.pingora.fyi")
 
+                if (!response.isSuccessful || body == null) return emptyList()
 
-            val text = response.body?.string() ?: return emptyList()
+                body
+
+            }
 
             val json = gson.fromJson(text, JsonObject::class.java)
 
@@ -211,7 +223,9 @@ class HDHub4uMobileClient {
 
             return items
 
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+
+            probeTracker?.recordSearchException(e)
 
             return emptyList()
 
@@ -221,7 +235,10 @@ class HDHub4uMobileClient {
 
 
 
-    private fun searchViaWebScrape(query: String): List<MediaItem> {
+    private fun searchViaWebScrape(
+        query: String,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> {
 
         try {
 
@@ -245,13 +262,17 @@ class HDHub4uMobileClient {
 
 
 
-            val response = client.newCall(request).execute()
+            val html = client.newCall(request).execute().use { response ->
 
-            if (!response.isSuccessful) return emptyList()
+                val body = response.body?.string()
 
+                probeTracker?.recordSearchResponse(response.code, body, "hdhub4u")
 
+                if (!response.isSuccessful || body == null) return emptyList()
 
-            val html = response.body?.string() ?: return emptyList()
+                body
+
+            }
 
             val items = mutableListOf<MediaItem>()
 
@@ -351,7 +372,9 @@ class HDHub4uMobileClient {
 
             return items
 
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+
+            probeTracker?.recordSearchException(e)
 
             return emptyList()
 
@@ -367,7 +390,9 @@ class HDHub4uMobileClient {
 
         season: Int = 1,
 
-        episode: Int = 1
+        episode: Int = 1,
+
+        probeTracker: ProviderProbeTracker? = null
 
     ): Pair<List<StreamSource>, List<SubtitleTrack>> = withContext(Dispatchers.IO) {
 
@@ -407,19 +432,29 @@ class HDHub4uMobileClient {
 
 
 
-            val response = client.newCall(request).execute()
+            client.newCall(request).execute().use { response ->
 
-            if (!response.isSuccessful) return@withContext Pair(emptyList(), emptyList())
+                val html = response.body?.string()
 
+                probeTracker?.recordStreamResponse(response.code, html, "hdhub4u")
 
+                if (!response.isSuccessful || html == null) return@withContext Pair(emptyList(), emptyList())
 
-            val html = response.body?.string() ?: return@withContext Pair(emptyList(), emptyList())
+                val streams = extractStreamsFromDetail(html, detailUrl, season, episode)
 
-            val streams = extractStreamsFromDetail(html, detailUrl, season, episode)
+                if (streams.isNotEmpty()) {
 
-            Pair(streams, emptyList())
+                    probeTracker?.recordRawStreamsFound(streams.size)
 
-        } catch (_: Exception) {
+                }
+
+                Pair(streams, emptyList())
+
+            }
+
+        } catch (e: Exception) {
+
+            probeTracker?.recordStreamException(e)
 
             Pair(emptyList(), emptyList())
 

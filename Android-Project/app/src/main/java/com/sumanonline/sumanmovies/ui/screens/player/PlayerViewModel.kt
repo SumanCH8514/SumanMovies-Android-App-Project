@@ -18,6 +18,11 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.StreamMirror
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.models.deduplicateStreams
+import com.sumanonline.sumanmovies.data.models.extractMediaFileNameFromUrl
+import com.sumanonline.sumanmovies.data.models.isSameSourceAs
+import com.sumanonline.sumanmovies.data.models.mergeWith
+import com.sumanonline.sumanmovies.data.models.normalizeStreamUrlForMatch
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.ThumbnailFrame
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.ThumbnailPreviewManager
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.ThumbnailRepository
@@ -109,6 +114,8 @@ data class PlayerUiState(
     val loadingStageText: String? = null,
     val skipSegments: List<MediaSegment> = emptyList(),
     val currentSkipSegment: MediaSegment? = null,
+    val autoSkipNotice: String? = null,
+    val autoPlayNextEpisode: Boolean = true,
     val autoSkipIntro: Boolean = false,
     val autoSkipCredits: Boolean = false
 )
@@ -130,7 +137,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _seasonEpisodesCache = ConcurrentHashMap<Int, List<Episode>>()
     private var prefetchJob: Job? = null
     private var skipSegmentsJob: Job? = null
+    private var autoSkipNoticeJob: Job? = null
     private val autoSkippedSegmentTypes = mutableSetOf<MediaSegmentType>()
+    private val dismissedSegmentTypes = mutableSetOf<MediaSegmentType>()
+    private var hasAutoAdvancedCurrentEpisode = false
+    private var lastSkipSegmentsTmdbId: Int? = null
 
     private fun calculateAbsoluteEpisode(seasonNum: Int, epNum: Int): Int? {
         if (seasonNum <= 1) return epNum.takeIf { it > 0 }
@@ -222,6 +233,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     init {
         startPositionLoop()
         observePlaybackErrors()
+        observePlaybackCompletion()
         observeAudioTracks()
         observeSubtitleTracks()
         observeSkipPreferences()
@@ -230,6 +242,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun observeSkipPreferences() {
         viewModelScope.launch {
+            app.preferencesManager.autoPlayNextEpisode.collectLatest { autoPlay ->
+                _uiState.value = _uiState.value.copy(autoPlayNextEpisode = autoPlay)
+            }
+        }
+        viewModelScope.launch {
             app.preferencesManager.autoSkipIntro.collectLatest { autoIntro ->
                 _uiState.value = _uiState.value.copy(autoSkipIntro = autoIntro)
             }
@@ -237,6 +254,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             app.preferencesManager.autoSkipCredits.collectLatest { autoCredits ->
                 _uiState.value = _uiState.value.copy(autoSkipCredits = autoCredits)
+            }
+        }
+    }
+
+    private fun observePlaybackCompletion() {
+        viewModelScope.launch {
+            playerManager.playbackState.collectLatest { pState ->
+                val s = _uiState.value
+                if (
+                    pState.isEnded &&
+                    !hasAutoAdvancedCurrentEpisode &&
+                    s.autoPlayNextEpisode &&
+                    s.hasNextEpisode &&
+                    !s.isLoadingStreams &&
+                    s.resolvingStreamUrl == null &&
+                    s.playbackErrorMessage == null &&
+                    s.currentStream != null &&
+                    !playerManager.hasPendingInitialSeek() &&
+                    (pState.durationMs > 0L || pState.currentPositionMs > 0L)
+                ) {
+                    hasAutoAdvancedCurrentEpisode = true
+                    if (s.mediaId.isNotBlank() && pState.durationMs > 0L) {
+                        val curEp = s.currentSeasonEpisodes.firstOrNull {
+                            it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
+                        }
+                        val still = curEp?.stillUrl ?: s.episodeStillUrl
+                        repository.saveWatchProgress(
+                            mediaId = s.mediaId,
+                            title = s.mediaTitle,
+                            mediaType = s.mediaType,
+                            posterUrl = s.posterUrl,
+                            season = s.seasonNumber,
+                            episode = s.episodeNumber,
+                            positionMs = pState.durationMs,
+                            durationMs = pState.durationMs,
+                            backdropUrl = s.backdropUrl,
+                            stillUrl = still
+                        )
+                    }
+                    playNextEpisode()
+                }
             }
         }
     }
@@ -515,19 +573,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             var bufferingStallTicks = 0
             while (isActive) {
                 val s = _uiState.value
-                if (!s.isLoadingStreams && s.resolvingStreamUrl == null && s.pendingFallbackStream == null) {
+                if (s.resolvingStreamUrl == null && s.pendingFallbackStream == null) {
                     playerManager.updatePosition()
                     val current = playerManager.playbackState.value
-                    if (current.isBuffering && current.currentPositionMs <= 500L && s.currentStream != null && s.playbackErrorMessage == null && !current.isSeeking) {
+                    if (!s.isLoadingStreams && current.isBuffering && current.currentPositionMs <= 500L && s.currentStream != null && s.playbackErrorMessage == null && !current.isSeeking) {
                         bufferingStallTicks++
                         if (bufferingStallTicks >= 16) {
                             bufferingStallTicks = 0
                             triggerAutoFallback(s.currentStream, "Stream buffering timed out (stalled)")
                         }
-                    } else if (!current.isBuffering || current.currentPositionMs > 500L || current.isSeeking) {
+                    } else if (!current.isBuffering || current.currentPositionMs > 500L || current.isSeeking || s.isLoadingStreams) {
                         bufferingStallTicks = 0
                     }
-                    if (current.durationMs > 0 && current.currentPositionMs > 0) {
+                    if (current.durationMs > 0 && current.currentPositionMs > 0 && !playerManager.hasPendingInitialSeek()) {
                         if (s.mediaId.isNotBlank()) {
                             val curEp = s.currentSeasonEpisodes.firstOrNull {
                                 it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
@@ -558,33 +616,66 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 posterUrl = s.backdropUrl ?: s.posterUrl
                             )
                         }
+                    }
 
+                    if (current.durationMs > 0 && !playerManager.hasPendingInitialSeek() && (!current.isBuffering || current.currentPositionMs > 0L)) {
                         val pos = current.currentPositionMs
+                        val dur = current.durationMs
                         val segments = s.skipSegments
-                        val activeSegment = if (pos > 0L && segments.isNotEmpty()) {
-                            segments.firstOrNull { it.contains(pos) }
+                        val isSeries = s.mediaType == MediaType.SERIES || s.mediaType == MediaType.ANIME || s.mediaType == MediaType.DRAMA
+
+                        segments.forEach { seg ->
+                            val endBound = seg.endMs ?: Long.MAX_VALUE
+                            if (pos < seg.startMs - 2000L || pos > endBound + 2000L) {
+                                autoSkippedSegmentTypes.remove(seg.type)
+                                dismissedSegmentTypes.remove(seg.type)
+                            }
+                        }
+
+                        val hasApiIntro = segments.any { it.type == MediaSegmentType.INTRO }
+                        val hasApiCredits = segments.any { it.type == MediaSegmentType.CREDITS }
+                        if (!hasApiIntro && isSeries && dur > 180_000L && pos > 87_000L) {
+                            dismissedSegmentTypes.remove(MediaSegmentType.INTRO)
+                        }
+                        val estimatedCreditsWindowMs = if (isSeries) 90_000L else 120_000L
+                        val minDurForEstimatedCredits = if (isSeries) 180_000L else 1_800_000L
+                        if (!hasApiCredits && dur > minDurForEstimatedCredits && pos < (dur - estimatedCreditsWindowMs - 2000L)) {
+                            dismissedSegmentTypes.remove(MediaSegmentType.CREDITS)
+                        }
+
+                        var activeSegment = if (segments.isNotEmpty()) {
+                            segments.firstOrNull { it.contains(pos) && !dismissedSegmentTypes.contains(it.type) }
                         } else null
+
+                        if (activeSegment == null && dur > 180_000L) {
+                            if (isSeries && !hasApiIntro && pos in 0L..85_000L && !dismissedSegmentTypes.contains(MediaSegmentType.INTRO)) {
+                                activeSegment = MediaSegment(MediaSegmentType.INTRO, 0L, 85_000L, isEstimated = true)
+                            } else if (!hasApiCredits && dur > minDurForEstimatedCredits && pos >= (dur - estimatedCreditsWindowMs) && !dismissedSegmentTypes.contains(MediaSegmentType.CREDITS)) {
+                                activeSegment = MediaSegment(MediaSegmentType.CREDITS, dur - estimatedCreditsWindowMs, dur, isEstimated = true)
+                            }
+                        }
 
                         if (activeSegment != s.currentSkipSegment) {
                             _uiState.value = _uiState.value.copy(currentSkipSegment = activeSegment)
                         }
 
-                        if (activeSegment != null) {
+                        val isPlayerReadyForSeek = current.isSeekable &&
+                            (!current.isBuffering || pos > 500L)
+
+                        if (activeSegment != null && isPlayerReadyForSeek && !activeSegment.isEstimated) {
                             val autoIntro = s.autoSkipIntro
                             val autoCredits = s.autoSkipCredits
                             val shouldAutoSkip = when (activeSegment.type) {
-                                MediaSegmentType.INTRO, MediaSegmentType.RECAP -> autoIntro && !autoSkippedSegmentTypes.contains(activeSegment.type)
-                                MediaSegmentType.CREDITS -> autoCredits && !autoSkippedSegmentTypes.contains(activeSegment.type)
+                                MediaSegmentType.INTRO, MediaSegmentType.RECAP ->
+                                    autoIntro && !autoSkippedSegmentTypes.contains(activeSegment.type)
+                                MediaSegmentType.CREDITS ->
+                                    autoCredits && !autoSkippedSegmentTypes.contains(activeSegment.type)
                                 MediaSegmentType.PREVIEW -> false
                             }
                             if (shouldAutoSkip) {
-                                autoSkippedSegmentTypes.add(activeSegment.type)
-                                skipCurrentSegment()
-                            }
-                        } else {
-                            segments.forEach { seg ->
-                                if (pos < seg.startMs - 2000L) {
-                                    autoSkippedSegmentTypes.remove(seg.type)
+                                val executed = performSkipSegment(activeSegment, isAuto = true)
+                                if (executed) {
+                                    autoSkippedSegmentTypes.add(activeSegment.type)
                                 }
                             }
                         }
@@ -615,7 +706,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         initialSubtitles: List<SubtitleTrack> = emptyList(),
         seasonNumber: Int = 1,
         episodeNumber: Int = 1,
-        initialEpisodeTitle: String? = null
+        initialEpisodeTitle: String? = null,
+        initialTmdbId: Int? = null
     ) {
         hasUserSelectedAudio = false
         hasAttemptedInitialAudio = false
@@ -645,11 +737,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val hasNextInit = isSeries
 
         autoSkippedSegmentTypes.clear()
+        dismissedSegmentTypes.clear()
+        hasAutoAdvancedCurrentEpisode = false
+        lastSkipSegmentsTmdbId = null
+        autoSkipNoticeJob?.cancel()
         _seasonEpisodesCache.clear()
-        val initialTmdbId = mediaId.toIntOrNull() ?: repository.getCachedItem(mediaId)?.tmdbId
+        val resolvedInitialTmdbId = initialTmdbId ?: mediaId.toIntOrNull() ?: repository.getCachedItem(mediaId)?.tmdbId
         _uiState.value = _uiState.value.copy(
             mediaId = mediaId,
-            tmdbId = initialTmdbId,
+            tmdbId = resolvedInitialTmdbId,
             mediaTitle = resolvedMediaTitle,
             mediaType = mediaType,
             releaseYear = releaseYear,
@@ -664,9 +760,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             hasNextEpisode = hasNextInit,
             hasPreviousEpisode = hasPrevInit,
             skipSegments = emptyList(),
-            currentSkipSegment = null
+            currentSkipSegment = null,
+            autoSkipNotice = null
         )
-        loadSkipSegments(mediaId, title, mediaType, releaseYear, seasonNumber, episodeNumber)
+        loadSkipSegments(mediaId, title, mediaType, releaseYear, seasonNumber, episodeNumber, resolvedInitialTmdbId)
 
         if (isSeries) {
             loadSeriesMetadata(mediaId, title, mediaType, seasonNumber, episodeNumber, initialEpisodeTitle)
@@ -677,39 +774,65 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     val yr = details?.year ?: details?.releaseDate?.take(4)
                     val bd = details?.backdropUrl
                     val resolvedTmdb = details?.tmdbId
+                    val effectiveYear = if (releaseYear.isNullOrBlank() && !yr.isNullOrBlank()) yr else _uiState.value.releaseYear
                     _uiState.value = _uiState.value.copy(
-                        releaseYear = if (releaseYear.isNullOrBlank() && !yr.isNullOrBlank()) yr else _uiState.value.releaseYear,
+                        releaseYear = effectiveYear,
                         backdropUrl = if (_uiState.value.backdropUrl.isNullOrBlank() && !bd.isNullOrBlank()) bd else _uiState.value.backdropUrl,
                         tmdbId = resolvedTmdb ?: _uiState.value.tmdbId
                     )
+                    if (resolvedTmdb != null && resolvedTmdb != lastSkipSegmentsTmdbId && _uiState.value.mediaId == mediaId) {
+                        loadSkipSegments(mediaId, title, mediaType, effectiveYear, seasonNumber, episodeNumber, resolvedTmdb)
+                    }
                 } catch (_: Exception) {}
             }
         }
 
         viewModelScope.launch {
+            val inferredProvider = initialProvider ?: serverEnum.id
             val initialStream = if (!initialStreamUrl.isNullOrBlank()) {
-                initialStreams.firstOrNull { it.url == initialStreamUrl }
-                    ?: StreamSource(
+                val matched = initialStreams.firstOrNull {
+                    it.url == initialStreamUrl || normalizeStreamUrlForMatch(it.url) == normalizeStreamUrlForMatch(initialStreamUrl)
+                }
+                if (matched != null) {
+                    if (matched.title.isNullOrBlank() && (inferredProvider.equals("dramachi", ignoreCase = true) || serverEnum == StreamingServer.DRAMACHI)) {
+                        matched.copy(title = extractMediaFileNameFromUrl(matched.url))
+                    } else {
+                        matched
+                    }
+                } else {
+                    val inferredTitle = if (inferredProvider.equals("dramachi", ignoreCase = true) || serverEnum == StreamingServer.DRAMACHI) {
+                        extractMediaFileNameFromUrl(initialStreamUrl)
+                    } else {
+                        null
+                    }
+                    StreamSource(
                         quality = initialQuality ?: "HD",
                         format = initialFormat ?: "MP4",
                         url = initialStreamUrl,
                         label = "$resolvedServerDisplay - ${initialQuality ?: "HD"}",
-                        provider = initialProvider ?: serverEnum.id,
+                        provider = inferredProvider,
                         directFile = initialDirect,
                         headers = initialHeaders,
+                        title = inferredTitle,
                         isLockerUrl = initialIsLocker || repository.isLockerUrl(initialStreamUrl)
                     )
+                }
             } else null
 
+            val normalizedInitialList = initialStreams.map { s ->
+                if (s.title.isNullOrBlank() && (s.provider.equals("dramachi", ignoreCase = true) || serverEnum == StreamingServer.DRAMACHI)) {
+                    s.copy(title = extractMediaFileNameFromUrl(s.url))
+                } else s
+            }
             val mergedInitial = (if (initialStream != null) {
-                listOf(initialStream) + initialStreams.filter { it.url != initialStream.url }
+                listOf(initialStream) + normalizedInitialList.filter { !it.isSameSourceAs(initialStream) }
             } else {
-                initialStreams
+                normalizedInitialList
             }).map { s ->
                 if (!s.isLockerUrl && repository.isLockerUrl(s.url)) {
                     s.copy(isLockerUrl = true)
                 } else s
-            }
+            }.deduplicateStreams()
 
             val supports4k = com.sumanonline.sumanmovies.util.DeviceCapabilities.supports4KHevc()
             val streamableInitial = mergedInitial.filter { it.canStream() }
@@ -761,9 +884,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 serverStreamsMap = initialMap
             )
 
-            val episodeHistoryId = if (isSeries) "$mediaId:s${seasonNumber}e${episodeNumber}" else "$mediaId:s1e1"
-            val savedProgress = repository.getWatchProgress(episodeHistoryId) ?: repository.getWatchProgress(mediaId)
-            val resumePositionMs = if (savedProgress != null && !savedProgress.isCompleted && savedProgress.positionMs > 0) {
+            val episodeHistoryId = "$mediaId:s${seasonNumber}e${episodeNumber}"
+            val savedProgress = if (isSeries) {
+                repository.getWatchProgress(episodeHistoryId)
+            } else {
+                repository.getWatchProgress(episodeHistoryId)
+                    ?: repository.getWatchProgress("$mediaId:s0e0")
+                    ?: repository.getWatchProgress("$mediaId:s1e1")
+                    ?: repository.getWatchProgress(mediaId)
+                    ?: repository.getLatestProgressForMedia(mediaId)
+            }
+            val resumePositionMs = if (
+                savedProgress != null &&
+                !savedProgress.isCompleted &&
+                savedProgress.positionMs > 0L &&
+                (savedProgress.durationMs <= 0L || savedProgress.positionMs < (savedProgress.durationMs * 0.95))
+            ) {
                 savedProgress.positionMs
             } else {
                 0L
@@ -820,23 +956,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
             val currentList = _uiState.value.availableStreams.toMutableList()
             for (newS in resolvedState.streams) {
-                val existingIndex = currentList.indexOfFirst {
-                    it.url == newS.url || (it.title != null && it.title == newS.title)
+                val existingIndex = currentList.indexOfFirst { existing ->
+                    existing.isSameSourceAs(newS)
                 }
                 if (existingIndex >= 0) {
                     val existing = currentList[existingIndex]
-                    if (!existing.isLockerUrl && newS.isLockerUrl) {
-                        currentList[existingIndex] = existing.copy(
-                            mirrors = if (existing.mirrors.isEmpty()) newS.mirrors else existing.mirrors,
-                            sizeFormatted = existing.sizeFormatted ?: newS.sizeFormatted,
-                            audioLangs = existing.audioLangs ?: newS.audioLangs,
-                            codec = existing.codec ?: newS.codec
-                        )
-                    }
+                    currentList[existingIndex] = existing.mergeWith(newS)
                 } else {
                     currentList.add(newS)
                 }
             }
+            val dedupedList = currentList.deduplicateStreams()
             if (resolvedState.subtitles.isNotEmpty()) {
                 _serverSubtitles.value = resolvedState.subtitles
                 _serverSubtitlesCache[serverEnum] = resolvedState.subtitles
@@ -848,21 +978,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     playerManager.prepareStream(cur, resolvedState.subtitles, pos)
                 }
             }
-            _serverStreamsCache[serverEnum] = currentList
-            validateStreamsHealthAsync(serverEnum, currentList)
+            _serverStreamsCache[serverEnum] = dedupedList
+            validateStreamsHealthAsync(serverEnum, dedupedList)
             val curMap = _uiState.value.serverStreamsMap.toMutableMap()
-            curMap[serverEnum] = currentList
-            val updatedQualities = getAvailableQualitiesForServer(currentList)
+            curMap[serverEnum] = dedupedList
+            val updatedQualities = getAvailableQualitiesForServer(dedupedList)
             val autoQ = _uiState.value.drawerSelectedQuality ?: (updatedQualities.firstOrNull { it == "1080p" } ?: updatedQualities.firstOrNull())
 
             _uiState.value = _uiState.value.copy(
-                availableStreams = currentList,
+                availableStreams = dedupedList,
                 serverStreamsMap = curMap,
                 drawerSelectedServer = serverEnum,
                 drawerSelectedQuality = autoQ,
                 isLoadingStreams = false
             )
-            val streamableCurrent = currentList.filter { it.canStream() }
+            val streamableCurrent = dedupedList.filter { it.canStream() }
             if (_uiState.value.currentStream == null && streamableCurrent.isNotEmpty()) {
                 val first = streamableCurrent.first()
                 switchStream(first, resumePositionMs)
@@ -899,6 +1029,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 if (resolvedTmdbId != null) {
                     _uiState.value = _uiState.value.copy(tmdbId = resolvedTmdbId)
+                    val curState = _uiState.value
+                    if (resolvedTmdbId != lastSkipSegmentsTmdbId && curState.mediaId == mediaId) {
+                        loadSkipSegments(
+                            mediaId = mediaId,
+                            title = title,
+                            type = mediaType,
+                            year = yr ?: curState.releaseYear,
+                            seasonNumber = curState.seasonNumber,
+                            episodeNumber = curState.episodeNumber,
+                            tmdbIdOverride = resolvedTmdbId
+                        )
+                    }
                 }
                 val loadedSeasons = details?.seasons?.filter { it.seasonNumber > 0 }?.ifEmpty { null }
                     ?: listOf(
@@ -1049,6 +1191,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val epTitle = matchedEp?.title
         val epStill = matchedEp?.stillUrl
         autoSkippedSegmentTypes.clear()
+        dismissedSegmentTypes.clear()
+        hasAutoAdvancedCurrentEpisode = false
         _uiState.value = _uiState.value.copy(
             mediaTitle = updatedTitle,
             seasonNumber = seasonNum,
@@ -1071,7 +1215,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             type = _uiState.value.mediaType,
             year = _uiState.value.releaseYear,
             seasonNumber = seasonNum,
-            episodeNumber = epNum
+            episodeNumber = epNum,
+            tmdbIdOverride = _uiState.value.tmdbId
         )
         viewModelScope.launch {
             _serverStreamsCache.clear()
@@ -1389,20 +1534,97 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun skipCurrentSegment() {
         val seg = _uiState.value.currentSkipSegment ?: return
+        performSkipSegment(seg, isAuto = false)
+    }
+
+    fun dismissAutoSkipNotice() {
+        autoSkipNoticeJob?.cancel()
+        _uiState.value = _uiState.value.copy(autoSkipNotice = null)
+    }
+
+    private fun showAutoSkipNotice(message: String) {
+        autoSkipNoticeJob?.cancel()
+        _uiState.value = _uiState.value.copy(autoSkipNotice = message)
+        autoSkipNoticeJob = viewModelScope.launch {
+            delay(2800L)
+            _uiState.value = _uiState.value.copy(autoSkipNotice = null)
+        }
+    }
+
+    private fun performSkipSegment(seg: MediaSegment, isAuto: Boolean): Boolean {
+        val s = _uiState.value
         val currentPlayback = playerManager.playbackState.value
         val duration = currentPlayback.durationMs
-        if (seg.type == MediaSegmentType.CREDITS && _uiState.value.hasNextEpisode && seg.endMs == null) {
-            playNextEpisode()
-        } else {
-            val targetMs = seg.targetPosition(duration)
-            playerManager.seekTo(targetMs)
-            _uiState.value = _uiState.value.copy(currentSkipSegment = null)
+
+        if (seg.type == MediaSegmentType.CREDITS && s.hasNextEpisode && seg.endMs == null) {
+            if (!isAuto || s.autoPlayNextEpisode) {
+                if (hasAutoAdvancedCurrentEpisode) return false
+                hasAutoAdvancedCurrentEpisode = true
+                if (s.mediaId.isNotBlank() && duration > 0L) {
+                    val curEp = s.currentSeasonEpisodes.firstOrNull {
+                        it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
+                    }
+                    val still = curEp?.stillUrl ?: s.episodeStillUrl
+                    viewModelScope.launch {
+                        repository.saveWatchProgress(
+                            mediaId = s.mediaId,
+                            title = s.mediaTitle,
+                            mediaType = s.mediaType,
+                            posterUrl = s.posterUrl,
+                            season = s.seasonNumber,
+                            episode = s.episodeNumber,
+                            positionMs = duration,
+                            durationMs = duration,
+                            backdropUrl = s.backdropUrl,
+                            stillUrl = still
+                        )
+                    }
+                }
+                _uiState.value = s.copy(currentSkipSegment = null)
+                if (isAuto) {
+                    showAutoSkipNotice("Playing Next Episode")
+                }
+                playNextEpisode()
+                return true
+            } else {
+                if (duration <= 0L) return false
+                val endTarget = (duration - 1000L).coerceAtLeast(currentPlayback.currentPositionMs)
+                val didSeek = playerManager.seekTo(endTarget)
+                if (didSeek) {
+                    dismissedSegmentTypes.add(seg.type)
+                    _uiState.value = s.copy(currentSkipSegment = null)
+                    showAutoSkipNotice("Auto-skipped Credits")
+                }
+                return didSeek
+            }
         }
+
+        val targetMs = seg.targetPosition(duration)
+        if (targetMs <= currentPlayback.currentPositionMs) {
+            dismissedSegmentTypes.add(seg.type)
+            _uiState.value = s.copy(currentSkipSegment = null)
+            return true
+        }
+        val didSeek = playerManager.seekTo(targetMs)
+        if (didSeek) {
+            _uiState.value = s.copy(currentSkipSegment = null)
+            if (isAuto) {
+                val msg = when (seg.type) {
+                    MediaSegmentType.INTRO -> "Auto-skipped Intro"
+                    MediaSegmentType.RECAP -> "Auto-skipped Recap"
+                    MediaSegmentType.CREDITS -> "Auto-skipped Credits"
+                    MediaSegmentType.PREVIEW -> "Auto-skipped Preview"
+                }
+                showAutoSkipNotice(msg)
+            }
+        }
+        return didSeek
     }
 
     fun dismissCurrentSkipSegment() {
         val seg = _uiState.value.currentSkipSegment ?: return
         autoSkippedSegmentTypes.add(seg.type)
+        dismissedSegmentTypes.add(seg.type)
         _uiState.value = _uiState.value.copy(currentSkipSegment = null)
     }
 
@@ -1412,8 +1634,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         type: MediaType,
         year: String?,
         seasonNumber: Int,
-        episodeNumber: Int
+        episodeNumber: Int,
+        tmdbIdOverride: Int? = null
     ) {
+        lastSkipSegmentsTmdbId = tmdbIdOverride
         skipSegmentsJob?.cancel()
         skipSegmentsJob = viewModelScope.launch(Dispatchers.IO) {
             val segments = try {
@@ -1423,15 +1647,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     type = type,
                     year = year,
                     seasonNumber = seasonNumber,
-                    episodeNumber = episodeNumber
+                    episodeNumber = episodeNumber,
+                    tmdbIdOverride = tmdbIdOverride
                 )
             } catch (_: Exception) {
                 emptyList()
             }
-            _uiState.value = _uiState.value.copy(
-                skipSegments = segments,
-                currentSkipSegment = null
-            )
+            val current = _uiState.value
+            if (current.mediaId == mediaId && current.seasonNumber == seasonNumber && current.episodeNumber == episodeNumber) {
+                _uiState.value = current.copy(
+                    skipSegments = segments,
+                    currentSkipSegment = null
+                )
+            }
         }
     }
 
@@ -1457,6 +1685,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun switchStream(stream: StreamSource, overridePositionMs: Long? = null) {
+        thumbnailPreviewManager.cancelAll()
         thumbnailRepository.releaseSession()
         val currentPos = overridePositionMs ?: playerManager.playbackState.value.currentPositionMs
         val isLocker = stream.isLockerUrl || repository.isLockerUrl(stream.url)
@@ -1771,7 +2000,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
-        thumbnailPreviewManager.clearPreview(true)
+        thumbnailPreviewManager.cancelAll()
         thumbnailRepository.releaseSession()
         connectivityObserver.stopObserving()
         playerManager.release()

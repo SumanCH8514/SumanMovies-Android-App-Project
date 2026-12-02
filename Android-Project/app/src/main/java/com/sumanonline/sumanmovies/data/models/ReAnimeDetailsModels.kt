@@ -41,6 +41,7 @@ data class ReAnimePlaybackInfo(
 data class ReAnimeAnimeDetails(
     val id: String,
     val anilistId: Int? = null,
+    val tmdbId: Int? = null,
     val slug: String = "",
     val titleEnglish: String = "",
     val titleRomaji: String = "",

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -32,14 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -53,11 +59,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
 import com.sumanonline.sumanmovies.ui.theme.BgDark
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
@@ -65,6 +73,7 @@ import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MovieBoxScreen(
     viewModel: MovieBoxViewModel,
@@ -76,18 +85,33 @@ fun MovieBoxScreen(
     val accent = LocalAppAccent.current.color
     val gridState = rememberLazyGridState()
 
-    val shouldLoadMore by remember {
+    val lastVisibleIndex by remember {
         derivedStateOf {
-            val totalItems = gridState.layoutInfo.totalItemsCount
-            val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisibleIndex >= totalItems - 6
+            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         }
     }
 
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && state.hasMore && !state.isLoading && state.query.isBlank()) {
+    LaunchedEffect(
+        lastVisibleIndex,
+        state.items.size,
+        state.isLoading,
+        state.isSearching,
+        state.hasMore,
+        state.query
+    ) {
+        val totalItems = gridState.layoutInfo.totalItemsCount
+        if (totalItems > 0 &&
+            lastVisibleIndex >= totalItems - 6 &&
+            state.hasMore &&
+            !state.isLoading &&
+            !state.isSearching
+        ) {
             viewModel.loadNextPage()
         }
+    }
+
+    LaunchedEffect(state.selectedTab, state.selectedGenre) {
+        gridState.scrollToItem(0)
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -172,7 +196,7 @@ fun MovieBoxScreen(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search",
-                        tint = TextMuted,
+                        tint = if (state.query.isNotBlank()) accent else TextMuted,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -200,7 +224,7 @@ fun MovieBoxScreen(
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             innerTextField()
@@ -209,7 +233,7 @@ fun MovieBoxScreen(
                     if (state.query.isNotEmpty()) {
                         IconButton(
                             onClick = { viewModel.clearSearch() },
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(24.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
@@ -222,31 +246,86 @@ fun MovieBoxScreen(
                 }
             }
 
-            if (state.query.isBlank()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(MovieBoxFilterTab.values()) { tab ->
-                        val isSelected = state.selectedTab == tab
-                        val pillBg = if (isSelected) accent else CardDark
-                        val pillTextColor = if (isSelected) Color.White else TextSecondary
-                        val pillBorder = if (isSelected) accent else CardElevated
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(MovieBoxFilterTab.entries) { tab ->
+                    val isSelected = state.selectedTab == tab &&
+                        state.selectedGenre == null &&
+                        state.query.isBlank()
+                    val pillBg = if (isSelected) accent else CardDark
+                    val pillTextColor = if (isSelected) Color.White else TextSecondary
+                    val pillBorder = if (isSelected) accent else CardElevated
 
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(pillBg)
-                                .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
-                                .clickable { viewModel.selectTab(tab) }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
+                            .clickable { viewModel.selectTab(tab) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = pillTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+
+                item {
+                    val selectedGenre = state.selectedGenre
+                    val hasGenre = selectedGenre != null
+                    val genreColor = if (selectedGenre?.isAdult == true) Color(0xFFE5534B) else accent
+                    val pillBg = if (hasGenre) genreColor else CardDark
+                    val pillTextColor = if (hasGenre) Color.White else TextSecondary
+                    val pillBorder = if (hasGenre) genreColor else CardElevated
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
+                            .clickable { viewModel.openGenreSheet() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = tab.label,
+                                text = selectedGenre?.name ?: "Genre",
                                 color = pillTextColor,
                                 fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (hasGenre) FontWeight.Bold else FontWeight.Medium
                             )
+                            if (hasGenre) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .clickable { viewModel.clearGenre() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear Genre",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Genre",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -259,15 +338,20 @@ fun MovieBoxScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val headerTitle = when {
+                    state.query.isNotBlank() -> "Search Results"
+                    state.selectedGenre != null -> "${state.selectedGenre!!.name} Catalog"
+                    else -> "${state.selectedTab.label} Catalog"
+                }
                 Text(
-                    text = if (state.query.isNotBlank()) "Search Results" else "${state.selectedTab.label} Catalog",
+                    text = headerTitle,
                     color = TextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (state.totalCount > 0) {
+                if (state.items.isNotEmpty()) {
                     Text(
-                        text = "${state.totalCount} titles",
+                        text = "${state.items.size} titles",
                         color = TextMuted,
                         fontSize = 12.sp
                     )
@@ -360,6 +444,149 @@ fun MovieBoxScreen(
                             ) {
                                 CircularProgressIndicator(color = accent, modifier = Modifier.size(24.dp))
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isGenreSheetOpen) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.closeGenreSheet() },
+                sheetState = sheetState,
+                containerColor = CardElevated,
+                contentColor = TextPrimary,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(BorderDark)
+                    )
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Browse by Genre",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Select a genre from MovieBox",
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.closeGenreSheet() },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.availableGenres, key = { it.key }) { genre ->
+                            val isCurrent = state.selectedGenre?.key == genre.key
+                            val itemAccent = if (genre.isAdult) Color(0xFFE5534B) else accent
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        when {
+                                            isCurrent -> itemAccent.copy(alpha = 0.16f)
+                                            genre.isAdult -> Color(0xFFE5534B).copy(alpha = 0.08f)
+                                            else -> CardDark
+                                        }
+                                    )
+                                    .border(
+                                        BorderStroke(
+                                            1.dp,
+                                            when {
+                                                isCurrent -> itemAccent
+                                                genre.isAdult -> Color(0xFFE5534B).copy(alpha = 0.35f)
+                                                else -> CardElevated
+                                            }
+                                        ),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { viewModel.selectGenre(genre) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = genre.name,
+                                        color = when {
+                                            isCurrent -> itemAccent
+                                            genre.isAdult -> Color(0xFFEF7A73)
+                                            else -> TextPrimary
+                                        },
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCurrent || genre.isAdult) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    if (isCurrent) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = itemAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.selectedGenre != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                viewModel.clearGenre()
+                                viewModel.closeGenreSheet()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Clear Genre Filter",
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
                         }
                     }
                 }

@@ -18,7 +18,7 @@ class AppPreferencesManager(private val context: Context) {
         context.getSharedPreferences("sumanmovies_app_prefs", Context.MODE_PRIVATE)
 
     private val _userName = MutableStateFlow(
-        prefs.getString(KEY_USER_NAME, "Suman User") ?: "Suman User"
+        sanitizeStoredUserName(prefs.getString(KEY_USER_NAME, "") ?: "")
     )
     val userName: StateFlow<String> = _userName.asStateFlow()
 
@@ -141,6 +141,15 @@ class AppPreferencesManager(private val context: Context) {
     )
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
 
+    private val _lastCloudSyncAt = MutableStateFlow(
+        prefs.getLong(KEY_LAST_CLOUD_SYNC_AT, 0L)
+    )
+    val lastCloudSyncAt: StateFlow<Long> = _lastCloudSyncAt.asStateFlow()
+
+    var onPreferencesChanged: (() -> Unit)? = null
+
+    private var suppressSyncCallback = false
+
     init {
         if (!prefs.getBoolean(KEY_DEFAULT_PREFS_INITIALIZED, false)) {
             prefs.edit()
@@ -158,104 +167,306 @@ class AppPreferencesManager(private val context: Context) {
     }
 
     fun setUserName(name: String) {
-        val clean = name.trim().ifBlank { "Suman User" }
+        val clean = sanitizeStoredUserName(name)
+        if (clean.isBlank()) return
         prefs.edit().putString(KEY_USER_NAME, clean).apply()
         _userName.value = clean
+        notifyPreferencesChanged()
+    }
+
+    fun clearUserName() {
+        suppressSyncCallback = true
+        try {
+            prefs.edit().remove(KEY_USER_NAME).apply()
+            _userName.value = ""
+        } finally {
+            suppressSyncCallback = false
+        }
     }
 
     fun setAppearanceMode(mode: AppearanceMode) {
         prefs.edit().putString(KEY_APPEARANCE_MODE, mode.name).apply()
         _appearanceMode.value = mode
+        notifyPreferencesChanged()
     }
 
     fun setSelectedAccent(accent: AppAccent) {
         prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()
         _selectedAccent.value = accent
+        notifyPreferencesChanged()
     }
 
     fun setHomeTabsStyle(style: HomeTabsStyle) {
         prefs.edit().putString(KEY_HOME_TABS_STYLE, style.name).apply()
         _homeTabsStyle.value = style
+        notifyPreferencesChanged()
     }
 
     fun setPlayerUiStyle(style: PlayerUiStyle) {
         prefs.edit().putString(KEY_PLAYER_UI_STYLE, style.name).apply()
         _playerUiStyle.value = style
+        notifyPreferencesChanged()
     }
 
     fun setApplyPaletteToPlayer(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_APPLY_PALETTE_TO_PLAYER, enabled).apply()
         _applyPaletteToPlayer.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setSelectedLanguage(lang: String) {
         prefs.edit().putString(KEY_SELECTED_LANGUAGE, lang).apply()
         _selectedLanguage.value = lang
+        notifyPreferencesChanged()
     }
 
     fun setAutoPlayNextEpisode(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, enabled).apply()
         _autoPlayNextEpisode.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setAutoSkipIntro(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_SKIP_INTRO, enabled).apply()
         _autoSkipIntro.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setAutoSkipCredits(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_SKIP_CREDITS, enabled).apply()
         _autoSkipCredits.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setPreferredSubtitleLanguage(lang: String) {
         prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, lang).apply()
         _preferredSubtitleLanguage.value = lang
+        notifyPreferencesChanged()
     }
 
     fun setPreferredAudioLanguage(lang: String) {
         prefs.edit().putString(KEY_PREFERRED_AUDIO_LANG, lang).apply()
         _preferredAudioLanguage.value = lang
+        notifyPreferencesChanged()
     }
 
     fun setSubtitlesByDefault(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SUBTITLES_BY_DEFAULT, enabled).apply()
         _subtitlesByDefault.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setDefaultPlaybackSpeed(speed: Float) {
         prefs.edit().putFloat(KEY_DEFAULT_PLAYBACK_SPEED, speed).apply()
         _defaultPlaybackSpeed.value = speed
+        notifyPreferencesChanged()
     }
 
     fun setDoubleTapSeekDuration(duration: Int) {
         prefs.edit().putInt(KEY_DOUBLE_TAP_SEEK_DURATION, duration).apply()
         _doubleTapSeekDuration.value = duration
+        notifyPreferencesChanged()
     }
 
     fun setBackgroundPlayback(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BACKGROUND_PLAYBACK, enabled).apply()
         _backgroundPlayback.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setHardwareAcceleration(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HARDWARE_ACCELERATION, enabled).apply()
         _hardwareAcceleration.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setDownloadQuality(quality: String) {
         prefs.edit().putString(KEY_DOWNLOAD_QUALITY, quality).apply()
         _downloadQuality.value = quality
+        notifyPreferencesChanged()
     }
 
     fun setAutoDeleteWatchedDownloads(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_DELETE_WATCHED, enabled).apply()
         _autoDeleteWatchedDownloads.value = enabled
+        notifyPreferencesChanged()
     }
 
     fun setWifiOnly(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
         _wifiOnly.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun getLastSignedInUid(): String? = prefs.getString(KEY_LAST_SIGNED_IN_UID, null)
+
+    fun setLastSignedInUid(uid: String?) {
+        if (uid == null) {
+            prefs.edit().remove(KEY_LAST_SIGNED_IN_UID).apply()
+        } else {
+            prefs.edit().putString(KEY_LAST_SIGNED_IN_UID, uid).apply()
+        }
+    }
+
+    fun setLastCloudSyncAt(timestamp: Long) {
+        prefs.edit().putLong(KEY_LAST_CLOUD_SYNC_AT, timestamp).apply()
+        _lastCloudSyncAt.value = timestamp
+    }
+
+    fun getPreferencesUpdatedAt(): Long = prefs.getLong(KEY_PREFERENCES_UPDATED_AT, 0L)
+
+    fun exportSyncablePreferences(): Map<String, Any> {
+        val updatedAt = getPreferencesUpdatedAt().let { if (it > 0L) it else System.currentTimeMillis() }
+        return mapOf(
+            "appearanceMode" to _appearanceMode.value.name,
+            "selectedAccent" to _selectedAccent.value.name,
+            "homeTabsStyle" to _homeTabsStyle.value.name,
+            "playerUiStyle" to _playerUiStyle.value.name,
+            "applyPaletteToPlayer" to _applyPaletteToPlayer.value,
+            "selectedLanguage" to _selectedLanguage.value,
+            "autoPlayNextEpisode" to _autoPlayNextEpisode.value,
+            "autoSkipIntro" to _autoSkipIntro.value,
+            "autoSkipCredits" to _autoSkipCredits.value,
+            "preferredSubtitleLanguage" to _preferredSubtitleLanguage.value,
+            "preferredAudioLanguage" to _preferredAudioLanguage.value,
+            "subtitlesByDefault" to _subtitlesByDefault.value,
+            "defaultPlaybackSpeed" to _defaultPlaybackSpeed.value.toDouble(),
+            "doubleTapSeekDuration" to _doubleTapSeekDuration.value,
+            "backgroundPlayback" to _backgroundPlayback.value,
+            "hardwareAcceleration" to _hardwareAcceleration.value,
+            "downloadQuality" to _downloadQuality.value,
+            "autoDeleteWatchedDownloads" to _autoDeleteWatchedDownloads.value,
+            "wifiOnly" to _wifiOnly.value,
+            "updatedAt" to updatedAt
+        )
+    }
+
+    fun applyRemotePreferences(data: Map<String, Any?>) {
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        if (remoteUpdatedAt > 0L && remoteUpdatedAt <= getPreferencesUpdatedAt()) {
+            return
+        }
+        suppressSyncCallback = true
+        try {
+            (data["appearanceMode"] as? String)?.let {
+                runCatching { AppearanceMode.valueOf(it) }.getOrNull()?.let { mode ->
+                    prefs.edit().putString(KEY_APPEARANCE_MODE, mode.name).apply()
+                    _appearanceMode.value = mode
+                }
+            }
+            (data["selectedAccent"] as? String)?.let {
+                runCatching { AppAccent.valueOf(it) }.getOrNull()?.let { accent ->
+                    prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()
+                    _selectedAccent.value = accent
+                }
+            }
+            (data["homeTabsStyle"] as? String)?.let {
+                runCatching { HomeTabsStyle.valueOf(it) }.getOrNull()?.let { style ->
+                    prefs.edit().putString(KEY_HOME_TABS_STYLE, style.name).apply()
+                    _homeTabsStyle.value = style
+                }
+            }
+            (data["playerUiStyle"] as? String)?.let {
+                runCatching { PlayerUiStyle.valueOf(it) }.getOrNull()?.let { style ->
+                    prefs.edit().putString(KEY_PLAYER_UI_STYLE, style.name).apply()
+                    _playerUiStyle.value = style
+                }
+            }
+            (data["applyPaletteToPlayer"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_APPLY_PALETTE_TO_PLAYER, it).apply()
+                _applyPaletteToPlayer.value = it
+            }
+            (data["selectedLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_SELECTED_LANGUAGE, it).apply()
+                _selectedLanguage.value = it
+            }
+            (data["autoPlayNextEpisode"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, it).apply()
+                _autoPlayNextEpisode.value = it
+            }
+            (data["autoSkipIntro"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_SKIP_INTRO, it).apply()
+                _autoSkipIntro.value = it
+            }
+            (data["autoSkipCredits"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_SKIP_CREDITS, it).apply()
+                _autoSkipCredits.value = it
+            }
+            (data["preferredSubtitleLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, it).apply()
+                _preferredSubtitleLanguage.value = it
+            }
+            (data["preferredAudioLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_PREFERRED_AUDIO_LANG, it).apply()
+                _preferredAudioLanguage.value = it
+            }
+            (data["subtitlesByDefault"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_SUBTITLES_BY_DEFAULT, it).apply()
+                _subtitlesByDefault.value = it
+            }
+            (data["defaultPlaybackSpeed"] as? Number)?.toFloat()?.let {
+                prefs.edit().putFloat(KEY_DEFAULT_PLAYBACK_SPEED, it).apply()
+                _defaultPlaybackSpeed.value = it
+            }
+            (data["doubleTapSeekDuration"] as? Number)?.toInt()?.let {
+                prefs.edit().putInt(KEY_DOUBLE_TAP_SEEK_DURATION, it).apply()
+                _doubleTapSeekDuration.value = it
+            }
+            (data["backgroundPlayback"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_BACKGROUND_PLAYBACK, it).apply()
+                _backgroundPlayback.value = it
+            }
+            (data["hardwareAcceleration"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_HARDWARE_ACCELERATION, it).apply()
+                _hardwareAcceleration.value = it
+            }
+            (data["downloadQuality"] as? String)?.let {
+                prefs.edit().putString(KEY_DOWNLOAD_QUALITY, it).apply()
+                _downloadQuality.value = it
+            }
+            (data["autoDeleteWatchedDownloads"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_DELETE_WATCHED, it).apply()
+                _autoDeleteWatchedDownloads.value = it
+            }
+            (data["wifiOnly"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_WIFI_ONLY, it).apply()
+                _wifiOnly.value = it
+            }
+            if (remoteUpdatedAt > 0L) {
+                prefs.edit().putLong(KEY_PREFERENCES_UPDATED_AT, remoteUpdatedAt).apply()
+            }
+        } finally {
+            suppressSyncCallback = false
+        }
+    }
+
+    fun applyRemoteUserName(name: String) {
+        val clean = sanitizeStoredUserName(name)
+        if (clean.isBlank()) return
+        suppressSyncCallback = true
+        try {
+            prefs.edit().putString(KEY_USER_NAME, clean).apply()
+            _userName.value = clean
+        } finally {
+            suppressSyncCallback = false
+        }
+    }
+
+    private fun sanitizeStoredUserName(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.equals("Suman User", ignoreCase = true) ||
+            trimmed.equals("SumanMovies User", ignoreCase = true)
+        ) {
+            ""
+        } else {
+            trimmed
+        }
+    }
+
+    private fun notifyPreferencesChanged() {
+        if (suppressSyncCallback) return
+        prefs.edit().putLong(KEY_PREFERENCES_UPDATED_AT, System.currentTimeMillis()).apply()
+        onPreferencesChanged?.invoke()
     }
 
     fun calculateCacheSizeBytes(): Long {
@@ -357,5 +568,8 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_AUTO_DELETE_WATCHED = "key_auto_delete_watched"
         private const val KEY_WIFI_ONLY = "key_wifi_only"
         private const val KEY_DEFAULT_PREFS_INITIALIZED = "key_default_prefs_initialized_v2"
+        private const val KEY_LAST_SIGNED_IN_UID = "key_last_signed_in_uid"
+        private const val KEY_LAST_CLOUD_SYNC_AT = "key_last_cloud_sync_at"
+        private const val KEY_PREFERENCES_UPDATED_AT = "key_preferences_updated_at"
     }
 }
