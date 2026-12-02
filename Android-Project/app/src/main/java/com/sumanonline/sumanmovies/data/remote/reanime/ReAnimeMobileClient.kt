@@ -1,6 +1,8 @@
 package com.sumanonline.sumanmovies.data.remote.reanime
 
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.sumanonline.sumanmovies.data.models.Episode
@@ -10,6 +12,7 @@ import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.ReAnimeAnimeDetails
 import com.sumanonline.sumanmovies.data.models.ReAnimeEpisode
+import com.sumanonline.sumanmovies.data.models.ReAnimeGenre
 import com.sumanonline.sumanmovies.data.models.ReAnimePlaybackInfo
 import com.sumanonline.sumanmovies.data.models.ReAnimeSeasonRelation
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
@@ -63,6 +66,50 @@ class ReAnimeMobileClient {
     private val gson = Gson()
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     private val mirrors = listOf("https://reanime.wtf", "https://reindex.to", "https://reanime.cz")
+    private val catalogMirrors = listOf("https://reanime.wtf", "https://reanime.cz")
+    private val catalogPageSize = 36
+
+    fun getGenres(): List<ReAnimeGenre> = listOf(
+        ReAnimeGenre("Shounen", "tag:Shounen"),
+        ReAnimeGenre("Isekai", "tag:Isekai"),
+        ReAnimeGenre("Seinen", "tag:Seinen"),
+        ReAnimeGenre("Shoujo", "tag:Shoujo"),
+        ReAnimeGenre("Slice of Life", "Slice of Life"),
+        ReAnimeGenre("Mecha", "Mecha"),
+        ReAnimeGenre("Magic", "tag:Magic"),
+        ReAnimeGenre("Martial Arts", "tag:Martial Arts"),
+        ReAnimeGenre("Super Power", "tag:Super Power"),
+        ReAnimeGenre("Reincarnation", "tag:Reincarnation"),
+        ReAnimeGenre("Demons", "tag:Demons"),
+        ReAnimeGenre("School", "tag:School"),
+        ReAnimeGenre("Mahou Shoujo", "Mahou Shoujo"),
+        ReAnimeGenre("Ecchi", "Ecchi"),
+        ReAnimeGenre("Harem", "tag:Female Harem"),
+        ReAnimeGenre("Reverse Harem", "tag:Male Harem"),
+        ReAnimeGenre("Iyashikei", "tag:Iyashikei"),
+        ReAnimeGenre("Cultivation", "tag:Cultivation"),
+        ReAnimeGenre("Samurai", "tag:Samurai"),
+        ReAnimeGenre("Vampire", "tag:Vampire"),
+        ReAnimeGenre("Cyberpunk", "tag:Cyberpunk"),
+        ReAnimeGenre("Josei", "tag:Josei"),
+        ReAnimeGenre("Idol", "tag:Idol"),
+        ReAnimeGenre("Parody", "tag:Parody"),
+        ReAnimeGenre("Military", "tag:Military"),
+        ReAnimeGenre("Historical", "tag:Historical"),
+        ReAnimeGenre("Space", "tag:Space"),
+        ReAnimeGenre("Action", "Action"),
+        ReAnimeGenre("Adventure", "Adventure"),
+        ReAnimeGenre("Fantasy", "Fantasy"),
+        ReAnimeGenre("Supernatural", "Supernatural"),
+        ReAnimeGenre("Psychological", "Psychological"),
+        ReAnimeGenre("Romance", "Romance"),
+        ReAnimeGenre("Comedy", "Comedy"),
+        ReAnimeGenre("Mystery", "Mystery"),
+        ReAnimeGenre("Horror", "Horror"),
+        ReAnimeGenre("Sci-Fi", "Sci-Fi"),
+        ReAnimeGenre("Sports", "Sports"),
+        ReAnimeGenre("Drama", "Drama")
+    )
 
     private suspend fun executeCancellable(
         httpClient: OkHttpClient,
@@ -88,17 +135,18 @@ class ReAnimeMobileClient {
     }
 
     private suspend fun <T> raceMirrors(
+        targetMirrors: List<String> = mirrors,
         block: suspend (mirror: String) -> T?
     ): T? = coroutineScope {
-        if (mirrors.isEmpty()) return@coroutineScope null
+        if (targetMirrors.isEmpty()) return@coroutineScope null
         val result = CompletableDeferred<T?>()
         val primaryFailed = CompletableDeferred<Unit>()
-        val remaining = AtomicInteger(mirrors.size)
+        val remaining = AtomicInteger(targetMirrors.size)
 
         val raceJob = launch(Dispatchers.IO) {
             launch {
                 val value = try {
-                    block(mirrors[0])
+                    block(targetMirrors[0])
                 } catch (_: Exception) {
                     null
                 }
@@ -111,15 +159,15 @@ class ReAnimeMobileClient {
                     }
                 }
             }
-            if (mirrors.size > 1) {
+            if (targetMirrors.size > 1) {
                 withTimeoutOrNull(900.milliseconds) {
                     primaryFailed.await()
                 }
                 if (!result.isCompleted) {
-                    for (i in 1 until mirrors.size) {
+                    for (i in 1 until targetMirrors.size) {
                         launch {
                             val value = try {
-                                block(mirrors[i])
+                                block(targetMirrors[i])
                             } catch (_: Exception) {
                                 null
                             }
@@ -141,23 +189,88 @@ class ReAnimeMobileClient {
         }
     }
 
-    suspend fun getCatalog(category: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {
+    private fun buildSearchQueryParams(
+        query: String? = null,
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1
+    ): String {
+        val params = mutableListOf<String>()
+        if (!query.isNullOrBlank()) {
+            params.add("q=${URLEncoder.encode(query.trim(), "UTF-8")}")
+        }
+        when (category?.lowercase()) {
+            "movies", "movie" -> params.add("format=MOVIE")
+            "series", "tv" -> params.add("format=TV")
+        }
+        if (!genre.isNullOrBlank()) {
+            val trimmedGenre = genre.trim()
+            if (trimmedGenre.startsWith("tag:", ignoreCase = true)) {
+                val tagValue = trimmedGenre.substring(4).trim()
+                if (tagValue.isNotBlank()) {
+                    params.add("tag=${URLEncoder.encode(tagValue, "UTF-8")}")
+                }
+            } else {
+                params.add("genre=${URLEncoder.encode(trimmedGenre, "UTF-8")}")
+            }
+        }
+        if (!audio.isNullOrBlank()) {
+            params.add("audio=${URLEncoder.encode(audio.trim(), "UTF-8")}")
+        }
+        val offset = ((page - 1).coerceAtLeast(0)) * catalogPageSize
+        params.add("limit=$catalogPageSize")
+        params.add("offset=$offset")
+        return params.joinToString("&")
+    }
+
+    suspend fun getCatalog(
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {
         try {
-            val targetUrl = when (category?.lowercase()) {
-                "movies", "movie" -> "https://reanime.wtf/search?format=MOVIE"
-                "series", "tv" -> "https://reanime.wtf/search?format=TV"
-                else -> "https://reanime.wtf/"
+            val queryString = buildSearchQueryParams(
+                category = category,
+                genre = genre,
+                audio = audio,
+                page = page
+            )
+            val jsonResult = raceMirrors(catalogMirrors) { mirror ->
+                val request = Request.Builder()
+                    .url("$mirror/search/__data.json?$queryString")
+                    .header("User-Agent", mobileUserAgent)
+                    .header("Accept", "application/json")
+                    .build()
+                executeCancellable(client, request).use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body?.string() ?: return@use null
+                    parseSearchDataJson(body)
+                }
             }
-            val request = Request.Builder()
-                .url(targetUrl)
-                .header("User-Agent", mobileUserAgent)
-                .build()
-            client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Pair(emptyList(), 0)
-                val html = resp.body?.string() ?: return@withContext Pair(emptyList(), 0)
-                val items = parseAnimeHtml(html)
-                Pair(items, items.size)
+            if (jsonResult != null) {
+                return@withContext jsonResult
             }
+
+            if (page == 1) {
+                val htmlResult = raceMirrors(catalogMirrors) { mirror ->
+                    val request = Request.Builder()
+                        .url("$mirror/search?$queryString")
+                        .header("User-Agent", mobileUserAgent)
+                        .build()
+                    executeCancellable(client, request).use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val html = resp.body?.string() ?: return@use null
+                        val items = parseAnimeHtml(html)
+                        if (items.isNotEmpty()) Pair(items, items.size) else null
+                    }
+                }
+                if (htmlResult != null) {
+                    return@withContext htmlResult
+                }
+            }
+            Pair(emptyList(), 0)
         } catch (_: Exception) {
             Pair(emptyList(), 0)
         }
@@ -883,50 +996,230 @@ class ReAnimeMobileClient {
         return results.distinctBy { it.id }
     }
 
-    private fun searchReAnimeWebsite(
-        query: String,
-        probeTracker: ProviderProbeTracker? = null
-    ): List<MediaItem> {
+    private fun parseSearchDataJson(body: String): Pair<List<MediaItem>, Int>? {
+        val trimmed = body.trim()
+        if (!trimmed.startsWith("{")) return null
         return try {
-            val encoded = URLEncoder.encode(query, "UTF-8")
-            val url = "https://reanime.wtf/search?q=$encoded"
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", mobileUserAgent)
-                .build()
-            client.newCall(request).execute().use { resp ->
-                val html = resp.body?.string()
-                probeTracker?.recordSearchResponse(resp.code, html, "reanime.wtf")
-                if (!resp.isSuccessful || html == null) return emptyList()
-                parseAnimeHtml(html)
+            val root = JsonParser.parseString(trimmed).takeIf { it.isJsonObject }?.asJsonObject ?: return null
+            val nodes = root.getAsJsonArray("nodes") ?: return null
+            var targetData: JsonArray? = null
+            var summaryObj: JsonObject? = null
+            for (nodeElem in nodes) {
+                if (!nodeElem.isJsonObject) continue
+                val dataArr = nodeElem.asJsonObject.getAsJsonArray("data") ?: continue
+                for (entry in dataArr) {
+                    if (entry.isJsonObject) {
+                        val obj = entry.asJsonObject
+                        if (obj.has("results") && obj.has("total")) {
+                            targetData = dataArr
+                            summaryObj = obj
+                            break
+                        }
+                    }
+                }
+                if (summaryObj != null) break
             }
-        } catch (e: Exception) {
-            probeTracker?.recordSearchException(e)
-            emptyList()
+            val dataArr = targetData ?: return null
+            val summary = summaryObj ?: return null
+
+            fun resolveElement(ref: JsonElement?): JsonElement? {
+                if (ref == null || !ref.isJsonPrimitive) return null
+                val prim = ref.asJsonPrimitive
+                if (!prim.isNumber) return null
+                val idx = prim.asInt
+                if (idx < 0 || idx >= dataArr.size()) return null
+                return dataArr.get(idx)
+            }
+
+            fun resolveString(ref: JsonElement?): String? {
+                val elem = resolveElement(ref) ?: return null
+                return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isString) elem.asString else null
+            }
+
+            fun resolveInt(ref: JsonElement?): Int? {
+                val elem = resolveElement(ref) ?: return null
+                return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isNumber) elem.asInt else null
+            }
+
+            fun resolveObject(ref: JsonElement?): JsonObject? {
+                val elem = resolveElement(ref) ?: return null
+                return if (elem.isJsonObject) elem.asJsonObject else null
+            }
+
+            fun resolveArray(ref: JsonElement?): JsonArray? {
+                val elem = resolveElement(ref) ?: return null
+                return if (elem.isJsonArray) elem.asJsonArray else null
+            }
+
+            val total = resolveInt(summary.get("total")) ?: 0
+            val resultsArr = resolveArray(summary.get("results")) ?: return Pair(emptyList(), total)
+            val items = mutableListOf<MediaItem>()
+
+            for (itemRef in resultsArr) {
+                val itemObj = resolveObject(itemRef) ?: continue
+                val slug = resolveString(itemObj.get("anime_id"))?.takeIf { it.isNotBlank() } ?: continue
+                val anilistId = resolveInt(itemObj.get("anilist_id"))
+
+                val titleObj = resolveObject(itemObj.get("title"))
+                val engTitle = resolveString(titleObj?.get("english"))
+                val romajiTitle = resolveString(titleObj?.get("romaji"))
+                val nativeTitle = resolveString(titleObj?.get("native"))
+                val title = engTitle?.takeIf { it.isNotBlank() }
+                    ?: romajiTitle?.takeIf { it.isNotBlank() }
+                    ?: nativeTitle?.takeIf { it.isNotBlank() }
+                    ?: slug.replace("-", " ")
+
+                val coverObj = resolveObject(itemObj.get("cover_image"))
+                val poster = resolveString(coverObj?.get("extra_large"))?.takeIf { it.isNotBlank() }
+                    ?: resolveString(coverObj?.get("large"))?.takeIf { it.isNotBlank() }
+                    ?: resolveString(coverObj?.get("medium"))?.takeIf { it.isNotBlank() }
+
+                val fmt = resolveString(itemObj.get("format"))?.takeIf { it.isNotBlank() } ?: "TV"
+                val isMovie = fmt.equals("MOVIE", ignoreCase = true)
+                val mediaType = if (isMovie) MediaType.MOVIE else MediaType.SERIES
+
+                val year = resolveInt(itemObj.get("season_year"))?.takeIf { it > 0 }?.toString()
+                val rating = resolveInt(itemObj.get("average_score"))?.takeIf { it > 0 }?.let { it / 10f }
+                val subbed = resolveInt(itemObj.get("subbed")) ?: 0
+                val dubbed = resolveInt(itemObj.get("dubbed")) ?: 0
+
+                val genresArr = resolveArray(itemObj.get("genres"))
+                val genres = genresArr?.mapNotNull { resolveString(it)?.takeIf { g -> g.isNotBlank() } }
+                    ?.ifEmpty { null }
+                    ?: listOf(if (isMovie) "Anime Movie" else "Anime Series")
+
+                val overview = buildList {
+                    add("ReAnime")
+                    add(if (isMovie) "Movie" else fmt)
+                    if (dubbed > 0) add("Dub")
+                    if (subbed > 0) add("Sub")
+                }.joinToString(" • ")
+
+                val effectiveId = "reanime:${anilistId?.toString() ?: ""}:$slug"
+                items.add(
+                    MediaItem(
+                        id = effectiveId,
+                        title = title,
+                        mediaType = mediaType,
+                        year = year,
+                        rating = rating,
+                        posterUrl = poster,
+                        backdropUrl = null,
+                        overview = overview,
+                        genres = genres,
+                        provider = "reanime"
+                    )
+                )
+            }
+
+            Pair(items.distinctBy { it.id }, total)
+        } catch (_: Exception) {
+            null
         }
+    }
+
+    private suspend fun searchReAnimeWebsite(
+        query: String,
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): Pair<List<MediaItem>, Int>? {
+        val queryString = buildSearchQueryParams(
+            query = query,
+            category = category,
+            genre = genre,
+            audio = audio,
+            page = page
+        )
+        val jsonResult = raceMirrors(catalogMirrors) { mirror ->
+            try {
+                val request = Request.Builder()
+                    .url("$mirror/search/__data.json?$queryString")
+                    .header("User-Agent", mobileUserAgent)
+                    .header("Accept", "application/json")
+                    .build()
+                executeCancellable(client, request).use { resp ->
+                    val body = resp.body?.string()
+                    probeTracker?.recordSearchResponse(resp.code, body, mirror)
+                    if (!resp.isSuccessful || body == null) return@use null
+                    parseSearchDataJson(body)
+                }
+            } catch (e: Exception) {
+                probeTracker?.recordSearchException(e)
+                null
+            }
+        }
+        if (jsonResult != null) return jsonResult
+
+        if (page == 1) {
+            return raceMirrors(catalogMirrors) { mirror ->
+                try {
+                    val request = Request.Builder()
+                        .url("$mirror/search?$queryString")
+                        .header("User-Agent", mobileUserAgent)
+                        .build()
+                    executeCancellable(client, request).use { resp ->
+                        val html = resp.body?.string()
+                        probeTracker?.recordSearchResponse(resp.code, html, mirror)
+                        if (!resp.isSuccessful || html == null) return@use null
+                        val parsed = parseAnimeHtml(html)
+                        Pair(parsed, parsed.size)
+                    }
+                } catch (e: Exception) {
+                    probeTracker?.recordSearchException(e)
+                    null
+                }
+            }
+        }
+        return null
+    }
+
+    suspend fun searchPaged(
+        query: String,
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {
+        val decomposed = java.text.Normalizer.normalize(query, java.text.Normalizer.Form.NFD)
+        val stripped = Regex("\\p{InCombiningDiacriticalMarks}+").replace(decomposed, "")
+        val trimmed = stripped.trim()
+        if (trimmed.isBlank()) return@withContext Pair(emptyList(), 0)
+
+        val webResult = searchReAnimeWebsite(
+            query = trimmed,
+            category = category,
+            genre = genre,
+            audio = audio,
+            page = page,
+            probeTracker = probeTracker
+        )
+        if (webResult != null) {
+            if (webResult.first.isNotEmpty() || !category.isNullOrBlank() || !genre.isNullOrBlank() || !audio.isNullOrBlank() || page > 1) {
+                return@withContext webResult
+            }
+        }
+
+        if (page == 1 && category.isNullOrBlank() && genre.isNullOrBlank() && audio.isNullOrBlank()) {
+            val anilistResults = searchAniList(trimmed, probeTracker)
+            if (anilistResults.isNotEmpty()) {
+                return@withContext Pair(anilistResults, anilistResults.size)
+            }
+
+            val mirrorResults = searchReAnimeMirrors(trimmed, probeTracker)
+            return@withContext Pair(mirrorResults, mirrorResults.size)
+        }
+
+        Pair(emptyList(), 0)
     }
 
     suspend fun search(
         query: String,
         probeTracker: ProviderProbeTracker? = null
-    ): List<MediaItem> = withContext(Dispatchers.IO) {
-        val decomposed = java.text.Normalizer.normalize(query, java.text.Normalizer.Form.NFD)
-        val stripped = Regex("\\p{InCombiningDiacriticalMarks}+").replace(decomposed, "")
-        val trimmed = stripped.trim()
-        if (trimmed.isBlank()) return@withContext emptyList()
-
-        val webResults = searchReAnimeWebsite(trimmed, probeTracker)
-        if (webResults.isNotEmpty()) {
-            return@withContext webResults
-        }
-
-        val anilistResults = searchAniList(trimmed, probeTracker)
-        if (anilistResults.isNotEmpty()) {
-            return@withContext anilistResults
-        }
-
-        searchReAnimeMirrors(trimmed, probeTracker)
-    }
+    ): List<MediaItem> = searchPaged(query = query, probeTracker = probeTracker).first
 
     private fun searchAniList(
         query: String,

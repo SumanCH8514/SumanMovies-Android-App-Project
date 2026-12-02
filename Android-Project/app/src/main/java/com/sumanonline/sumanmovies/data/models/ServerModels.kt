@@ -232,3 +232,8 @@ data class MovieBoxGenre(
     val key: String,
     val isAdult: Boolean = false
 )
+
+data class ReAnimeGenre(
+    val name: String,
+    val key: String
+)

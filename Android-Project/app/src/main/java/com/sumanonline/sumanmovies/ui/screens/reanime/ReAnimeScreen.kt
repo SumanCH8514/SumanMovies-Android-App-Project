@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,14 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,20 +57,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
 import com.sumanonline.sumanmovies.ui.theme.BgDark
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import java.text.NumberFormat
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReAnimeScreen(
     viewModel: ReAnimeViewModel,
@@ -73,20 +86,37 @@ fun ReAnimeScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val accent = LocalAppAccent.current.color
+    val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
     val gridState = rememberLazyGridState()
+    val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
-    val shouldLoadMore by remember {
+    val lastVisibleIndex by remember {
         derivedStateOf {
-            val totalItems = gridState.layoutInfo.totalItemsCount
-            val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisibleIndex >= totalItems - 6
+            gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         }
     }
 
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && state.hasMore && !state.isLoading && state.query.isBlank()) {
+    LaunchedEffect(
+        lastVisibleIndex,
+        state.items.size,
+        state.isLoading,
+        state.isSearching,
+        state.hasMore,
+        state.query
+    ) {
+        val totalItems = gridState.layoutInfo.totalItemsCount
+        if (totalItems > 0 &&
+            lastVisibleIndex >= totalItems - 6 &&
+            state.hasMore &&
+            !state.isLoading &&
+            !state.isSearching
+        ) {
             viewModel.loadNextPage()
         }
+    }
+
+    LaunchedEffect(state.selectedTab, state.isDubOnly, state.selectedGenre) {
+        gridState.scrollToItem(0)
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -172,9 +202,9 @@ fun ReAnimeScreen(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search",
                         tint = if (state.query.isNotBlank()) accent else TextMuted,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     BasicTextField(
                         value = state.query,
                         onValueChange = { viewModel.onQueryChange(it) },
@@ -199,7 +229,7 @@ fun ReAnimeScreen(
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             innerTextField()
@@ -213,7 +243,7 @@ fun ReAnimeScreen(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Clear",
-                                tint = TextSecondary,
+                                tint = TextMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -222,29 +252,127 @@ fun ReAnimeScreen(
             }
 
             LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 items(ReAnimeFilterTab.entries) { tab ->
                     val isSelected = state.selectedTab == tab && state.query.isBlank()
+                    val pillBg = if (isSelected) accent else CardDark
+                    val pillTextColor = if (isSelected) onAccent else TextSecondary
+                    val pillBorder = if (isSelected) accent else CardElevated
+
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isSelected) accent else CardDark)
-                            .border(
-                                BorderStroke(1.dp, if (isSelected) accent else CardElevated),
-                                CircleShape
-                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
                             .clickable { viewModel.selectTab(tab) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = pillTextColor,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
+                    }
+                }
+
+                item {
+                    val isDub = state.isDubOnly
+                    val pillBg = if (isDub) accent else CardDark
+                    val pillTextColor = if (isDub) onAccent else TextSecondary
+                    val pillBorder = if (isDub) accent else CardElevated
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
+                            .clickable { viewModel.toggleDub() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "Dub",
+                                color = pillTextColor,
+                                fontSize = 12.sp,
+                                fontWeight = if (isDub) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (isDub) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(onAccent.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear Dub Filter",
+                                        tint = onAccent,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    val selectedGenre = state.selectedGenre
+                    val hasGenre = selectedGenre != null
+                    val pillBg = if (hasGenre) accent else CardDark
+                    val pillTextColor = if (hasGenre) onAccent else TextSecondary
+                    val pillBorder = if (hasGenre) accent else CardElevated
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
+                            .clickable { viewModel.openGenreSheet() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = selectedGenre?.name ?: "Genre",
+                                color = pillTextColor,
+                                fontSize = 12.sp,
+                                fontWeight = if (hasGenre) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (hasGenre) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(onAccent.copy(alpha = 0.2f))
+                                        .clickable { viewModel.clearGenre() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear Genre",
+                                        tint = onAccent,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Genre",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -252,40 +380,78 @@ fun ReAnimeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val genreName = state.selectedGenre?.name
+                val headerTitle = when {
+                    state.query.isNotBlank() -> "Search Results"
+                    state.isDubOnly && genreName != null && state.selectedTab != ReAnimeFilterTab.ALL ->
+                        "Dubbed $genreName ${state.selectedTab.label}"
+                    state.isDubOnly && genreName != null ->
+                        "Dubbed $genreName"
+                    state.isDubOnly && state.selectedTab != ReAnimeFilterTab.ALL ->
+                        "Dubbed ${state.selectedTab.label}"
+                    state.isDubOnly ->
+                        "Dubbed Catalog"
+                    genreName != null && state.selectedTab != ReAnimeFilterTab.ALL ->
+                        "$genreName ${state.selectedTab.label}"
+                    genreName != null ->
+                        "$genreName Catalog"
+                    else ->
+                        "${state.selectedTab.label} Catalog"
+                }
+
                 Text(
-                    text = if (state.query.isNotBlank()) "Search Results" else "${state.selectedTab.label} Catalog",
-                    color = TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
+                    text = headerTitle,
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Text(
-                    text = "${state.items.size} titles",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
+
+                if (state.items.isNotEmpty()) {
+                    val countText = if (state.totalCount > state.items.size) {
+                        "${numberFormat.format(state.items.size)} / ${numberFormat.format(state.totalCount)} titles"
+                    } else {
+                        "${numberFormat.format(state.items.size)} titles"
+                    }
+                    Text(
+                        text = countText,
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
-            if (state.isLoading && state.items.isEmpty()) {
+            if (state.isSearching || (state.isLoading && state.items.isEmpty())) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        color = accent,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(
+                            color = accent,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (state.isSearching) "Searching ReAnime..." else "Loading ReAnime titles...",
+                            color = TextMuted,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             } else if (state.errorMessage != null && state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .weight(1f)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
@@ -294,11 +460,38 @@ fun ReAnimeScreen(
                         Text(
                             text = state.errorMessage ?: "Unknown error",
                             color = TextSecondary,
-                            fontSize = 13.sp
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { viewModel.refresh() }) {
+                                Text("Try Again", color = accent, fontWeight = FontWeight.Bold)
+                            }
+                            if (state.isDubOnly || state.selectedGenre != null || state.selectedTab != ReAnimeFilterTab.ALL) {
+                                TextButton(onClick = { viewModel.resetFilters() }) {
+                                    Text("Reset Filters", color = TextSecondary, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (state.items.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (state.query.isNotBlank()) "No anime found on ReAnime for '${state.query}'" else "No titles found in this category",
+                            color = TextSecondary,
+                            fontSize = 14.sp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         TextButton(onClick = { viewModel.refresh() }) {
-                            Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                            Text("Refresh", color = accent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -307,23 +500,24 @@ fun ReAnimeScreen(
                     columns = GridCells.Fixed(3),
                     state = gridState,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .weight(1f),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(state.items, key = { it.id }) { item ->
+                    itemsIndexed(state.items, key = { index, item -> "${item.id}_$index" }) { _, item ->
                         VerticalPosterCard(
                             item = item,
                             onClick = { onMediaClick(item) },
                             accentColor = accent,
-                            showProviderBadge = false
+                            showProviderBadge = false,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     if (state.isLoading && state.items.isNotEmpty()) {
-                        item(span = { GridItemSpan(3) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -336,6 +530,135 @@ fun ReAnimeScreen(
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isGenreSheetOpen) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.closeGenreSheet() },
+                sheetState = sheetState,
+                containerColor = CardElevated,
+                contentColor = TextPrimary,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                dragHandle = {
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 12.dp)
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(BorderDark)
+                    )
+                }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Browse Anime Genres",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Select an anime genre, demographic, or theme",
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.closeGenreSheet() },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.availableGenres, key = { it.key }) { genre ->
+                            val isCurrent = state.selectedGenre?.key == genre.key
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isCurrent) accent.copy(alpha = 0.16f) else CardDark)
+                                    .border(
+                                        BorderStroke(1.dp, if (isCurrent) accent else CardElevated),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { viewModel.selectGenre(genre) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = genre.name,
+                                        color = if (isCurrent) accent else TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isCurrent) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.selectedGenre != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                viewModel.clearGenre()
+                                viewModel.closeGenreSheet()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Clear Genre Filter",
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
                         }
                     }
                 }

@@ -10,6 +10,7 @@ import com.sumanonline.sumanmovies.data.models.MediaDetails
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ReAnimeAnimeDetails
+import com.sumanonline.sumanmovies.data.models.ReAnimeGenre
 import com.sumanonline.sumanmovies.data.models.ReAnimePlaybackInfo
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.AnimeXinGenre
@@ -672,16 +673,42 @@ class MediaRepository(
 
     private val reAnimeDetailsCache = java.util.concurrent.ConcurrentHashMap<String, ReAnimeAnimeDetails>()
 
-    suspend fun getReAnimeCatalog(category: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> {
-        val res = reAnimeClient.getCatalog(category, page)
+    suspend fun getReAnimeCatalog(
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Int> {
+        val res = reAnimeClient.getCatalog(
+            category = category,
+            genre = genre,
+            audio = audio,
+            page = page
+        )
         res.first.forEach { cacheItem(it) }
         return res
     }
 
-    suspend fun searchReAnime(query: String): List<MediaItem> {
-        val results = reAnimeClient.search(query)
-        results.forEach { cacheItem(it) }
-        return results
+    fun getReAnimeGenres(): List<ReAnimeGenre> {
+        return reAnimeClient.getGenres()
+    }
+
+    suspend fun searchReAnime(
+        query: String,
+        category: String? = null,
+        genre: String? = null,
+        audio: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Int> {
+        val res = reAnimeClient.searchPaged(
+            query = query,
+            category = category,
+            genre = genre,
+            audio = audio,
+            page = page
+        )
+        res.first.forEach { cacheItem(it) }
+        return res
     }
 
     suspend fun getReAnimeAnimeDetails(mediaId: String): ReAnimeAnimeDetails? {

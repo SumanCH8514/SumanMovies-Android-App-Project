@@ -547,12 +547,14 @@ class ReAnimeDetailsViewModel(
         switchServerJob?.cancel()
         val requestToken = playbackRequestToken
         val targetEpisode = _uiState.value.currentlyPlayingEpisode
+        val preservedPosition = currentTrackedPositionMs.coerceAtLeast(_uiState.value.resumePositionMs)
 
         switchServerJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 selectedServer = server,
                 isLoadingPlayback = true,
-                playbackError = null
+                playbackError = null,
+                resumePositionMs = preservedPosition
             )
             try {
                 val direct = repository.resolveReAnimeDirectStreams(server)
@@ -653,7 +655,11 @@ class ReAnimeDetailsViewModel(
     }
 
     fun selectStream(stream: StreamSource) {
-        _uiState.value = _uiState.value.copy(selectedStream = stream)
+        val preservedPosition = currentTrackedPositionMs.coerceAtLeast(_uiState.value.resumePositionMs)
+        _uiState.value = _uiState.value.copy(
+            selectedStream = stream,
+            resumePositionMs = preservedPosition
+        )
     }
 
     fun togglePlayerMode() {

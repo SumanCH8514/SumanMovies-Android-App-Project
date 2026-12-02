@@ -424,35 +424,35 @@ fun AboutProjectScreen(
                     }
                     item {
                         Text(
-                            text = "• Auto-Skip Intro, Recap & Outro: Smart segment skipping powered by TheIntroDB across both Main Player and ReAnime.",
+                            text = "• ReAnime Unified Player & Drawers: Redesigned inline & fullscreen ReAnime player matching the Main Player with Episode, Audio, Subtitle, Quality, and Server drawers.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Auto-Play Next Episode: Seamless automatic episode and sequel transitions across Main Player and ReAnime.",
+                            text = "• ReAnime Dub, Genre & Full Catalog: Added Dub filter, anime-specific Genre selector, and full paginated catalog browsing beyond the initial 32 titles.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• ReAnime Fast Startup & Fallback: Parallel mirror racing, pooled OkHttp caching, FFmpeg fallback, and automatic server recovery.",
+                            text = "• Smart Track Labeling & Disambiguation: Distinguishes multiple English/Japanese audio & subtitle tracks (e.g. Signs/Songs, Dubtitle, Option 1/2/3).",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Live TV, AnimeXin & HLS Remuxer: Curated IPTV streams, AniList-enriched catalogs, and segmented MP4 downloads.",
+                            text = "• Critical Crash & Stability Fixes: Fixed ART VerifyError crash when opening anime details and eliminated ICU4C regex issues in track parsing.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• MovieBox Full Stream & Room v5: Full-length stream resolution, multi-audio matching, and safe watch checkpoint storage.",
+                            text = "• Auto-Skip & Auto-Play Next: TheIntroDB intro/recap/outro skipping and automatic next-episode/sequel playback across both players.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )

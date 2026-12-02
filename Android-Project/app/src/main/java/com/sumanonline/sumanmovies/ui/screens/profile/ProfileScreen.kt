@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -654,63 +655,15 @@ fun ProfileScreen(
 
     if (state.showUpdateDialog && state.updateInfo != null) {
         val info = state.updateInfo!!
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissUpdateDialog() },
-            title = {
-                Text(
-                    text = "New Update Available!",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "A new release of SumanMovies is available on GitHub.",
-                        color = TextSecondary,
-                        fontSize = 13.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Latest: v${info.latestVersion}  (Current: v${info.currentVersion})",
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                    if (info.releaseNotes.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = info.releaseNotes.take(300),
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.dismissUpdateDialog()
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                        context.startActivity(intent)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) {
-                    Text("Download now", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { viewModel.dismissUpdateDialog() },
-                    border = BorderStroke(1.dp, BorderDark)
-                ) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = CardElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary
+        UpdateAvailableDialog(
+            info = info,
+            accent = accent,
+            onDismiss = { viewModel.dismissUpdateDialog() },
+            onDownloadNow = {
+                viewModel.dismissUpdateDialog()
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                context.startActivity(intent)
+            }
         )
     }
 

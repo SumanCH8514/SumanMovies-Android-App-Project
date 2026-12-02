@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.1] - 2026-12-03
+
+### Overview
+SumanMovies `v1.2.1` (Build `4`) delivers a major ReAnime UI & player upgrade matching the Main Player experience, expands ReAnime discovery with Dub filtering, anime-specific Genre filtering, and full paginated catalog loading, and resolves a critical startup crash on anime details screens.
+
+### Added
+- **ReAnime Dub & Anime Genre Filters**: Added dedicated `Dub` chip filtering and an anime-specific `Genre` selector modal in `ReAnimeScreen.kt`, alongside full catalog pagination beyond the initial 32 items.
+- **Unified ReAnime Player Overlays & Drawers (`ReAnimePlayerOverlays.kt`)**:
+  - Redesigned inline and fullscreen ReAnime player controls to match the Main Player (`PlayerScreenModern.kt`).
+  - Added slide-out fullscreen drawers and portrait modal sheets for **Episodes**, **Audio Tracks**, **Subtitles**, **Video Quality**, **Playback Speed**, and **Offline Downloads**.
+- **Track Disambiguation**: Added intelligent qualifier extraction (`extractTrackQualifier`) to distinguish multiple audio and subtitle streams sharing the same language (e.g., `Signs & Songs`, `Dubtitle AI`, `Option 1/2/3`).
+
+### Fixed
+- **Critical Anime Details Crash (`VerifyError`)**: Extracted player controls, drawers, and modal sheets from `EmbeddedAnimePlayer` into `ReAnimePlayerOverlays.kt`, reducing `EmbeddedAnimePlayer` bytecode size well below ART's verifier register/instruction limits.
+- **Android ICU4C Regex Safety**: Replaced `Regex("[()\\[\\]{}]")` in `extractTrackQualifier` with pure character/token filtering to prevent `PatternSyntaxException` on Android, and hoisted nested track data classes out of `@Composable` scope.
+- **Subtitle View Layout Guard**: Guarded `PlayerView.subtitleView` bottom padding updates via `tag` tracking to prevent unnecessary layout invalidations during recomposition.
+
+---
+
 ## [1.2.0] - 2026-12-02
 
 ### Overview
