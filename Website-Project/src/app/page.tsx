@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ArrowRight, Check, Shield } from "lucide-react";
-import { faqItems, trustAttributes } from "@/config/product";
+import { ArrowRight, Shield } from "lucide-react";
+import { faqItems } from "@/config/product";
 import { siteConfig } from "@/config/site";
 import { fetchGitHubReleases } from "@/lib/github";
 import {
@@ -11,6 +11,7 @@ import {
 import { Container } from "@/components/ui/Container";
 import { JsonLd } from "@/components/ui/JsonLd";
 import { HeroShowcase } from "@/components/sections/HeroShowcase";
+import { TrustMarquee } from "@/components/sections/TrustMarquee";
 import { FeatureGrid } from "@/components/sections/FeatureGrid";
 import { ProductShowcases } from "@/components/sections/ProductShowcases";
 import { DownloadCenterCards } from "@/components/downloads/DownloadCenterCards";
@@ -37,21 +38,7 @@ export default async function HomePage() {
 
       <HeroShowcase releaseFeed={releaseFeed} />
 
-      <section aria-label="Key product highlights" className="border-b border-border bg-bg-secondary py-5">
-        <Container>
-          <ul className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            {trustAttributes.map((attr) => (
-              <li
-                key={attr}
-                className="flex items-center gap-2 text-sm font-medium text-text-secondary"
-              >
-                <Check className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{attr}</span>
-              </li>
-            ))}
-          </ul>
-        </Container>
-      </section>
+      <TrustMarquee />
 
       <section className="py-16 md:py-24">
         <Container>

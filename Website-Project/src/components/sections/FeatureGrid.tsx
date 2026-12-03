@@ -1,11 +1,6 @@
 import { productFeatures } from "@/config/product";
 import { FeatureIcon } from "@/components/sections/FeatureIcon";
-import {
-  InteractiveCard,
-  Reveal,
-  StaggerGroup,
-  StaggerItem,
-} from "@/components/motion/MotionPrimitives";
+import { Reveal, StaggerGroup, StaggerItem } from "@/components/motion/MotionPrimitives";
 import type { ProductFeature } from "@/types";
 
 const categoryTitles: Record<ProductFeature["category"], string> = {
@@ -17,6 +12,25 @@ const categoryTitles: Record<ProductFeature["category"], string> = {
   platform: "Android Platform",
 };
 
+function FeatureItem({ feature }: { feature: ProductFeature }) {
+  return (
+    <article className="flex h-full flex-col justify-between bg-surface-elevated p-5 sm:p-6">
+      <div>
+        <div className="flex items-center gap-2.5">
+          <span className="text-accent">
+            <FeatureIcon name={feature.iconName} className="h-[18px] w-[18px]" />
+          </span>
+          <h3 className="text-base font-semibold text-text-primary">{feature.title}</h3>
+        </div>
+        <p className="mt-2.5 text-sm leading-relaxed text-text-secondary">{feature.description}</p>
+      </div>
+      {feature.qualification && (
+        <p className="mt-3 text-xs text-text-muted">{feature.qualification}</p>
+      )}
+    </article>
+  );
+}
+
 export function FeatureGrid({
   grouped = false,
   limit,
@@ -27,23 +41,10 @@ export function FeatureGrid({
   if (!grouped) {
     const list = typeof limit === "number" ? productFeatures.slice(0, limit) : productFeatures;
     return (
-      <StaggerGroup className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <StaggerGroup className="grid grid-cols-1 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
         {list.map((feature) => (
           <StaggerItem key={feature.id} className="h-full">
-            <InteractiveCard className="h-full">
-              <article className="h-full rounded-card border border-border bg-surface-elevated p-6 transition-colors duration-150 hover:border-accent/40 hover:shadow-sm">
-                <div className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-border bg-surface text-accent">
-                  <FeatureIcon name={feature.iconName} />
-                </div>
-                <h3 className="mt-4 text-lg font-semibold text-text-primary">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-                  {feature.description}
-                </p>
-                {feature.qualification && (
-                  <p className="mt-2.5 text-xs text-text-muted">{feature.qualification}</p>
-                )}
-              </article>
-            </InteractiveCard>
+            <FeatureItem feature={feature} />
           </StaggerItem>
         ))}
       </StaggerGroup>
@@ -53,7 +54,7 @@ export function FeatureGrid({
   const categories = Object.keys(categoryTitles) as ProductFeature["category"][];
 
   return (
-    <div className="space-y-14">
+    <div className="space-y-12">
       {categories.map((category) => {
         const items = productFeatures.filter((f) => f.category === category);
         if (items.length === 0) return null;
@@ -62,30 +63,15 @@ export function FeatureGrid({
             <Reveal>
               <h2
                 id={`cat-${category}`}
-                className="text-2xl font-semibold tracking-tight text-text-primary"
+                className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl"
               >
                 {categoryTitles[category]}
               </h2>
             </Reveal>
-            <StaggerGroup className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <StaggerGroup className="mt-5 grid grid-cols-1 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
               {items.map((feature) => (
                 <StaggerItem key={feature.id} className="h-full">
-                  <InteractiveCard className="h-full">
-                    <article className="h-full rounded-card border border-border bg-surface-elevated p-6 transition-colors duration-150 hover:border-accent/40 hover:shadow-sm">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-border bg-surface text-accent">
-                        <FeatureIcon name={feature.iconName} />
-                      </div>
-                      <h3 className="mt-4 text-lg font-semibold text-text-primary">
-                        {feature.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-text-secondary">
-                        {feature.description}
-                      </p>
-                      {feature.qualification && (
-                        <p className="mt-2.5 text-xs text-text-muted">{feature.qualification}</p>
-                      )}
-                    </article>
-                  </InteractiveCard>
+                  <FeatureItem feature={feature} />
                 </StaggerItem>
               ))}
             </StaggerGroup>

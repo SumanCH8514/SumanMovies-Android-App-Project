@@ -1,7 +1,174 @@
 import Link from "next/link";
-import { ArrowRight, Download, Palette, Play, Radio, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Pause, Play, Radio, Subtitles, Volume2 } from "lucide-react";
 import { Container } from "@/components/ui/Container";
-import { InteractiveCard, Reveal } from "@/components/motion/MotionPrimitives";
+import { Reveal } from "@/components/motion/MotionPrimitives";
+
+function ShowcasePreview({ id }: { id: string }) {
+  if (id === "player") {
+    return (
+      <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-5 shadow-sm">
+        <div className="flex items-center justify-between text-xs text-text-muted">
+          <span className="font-medium text-text-primary">Media3 ExoPlayer &middot; 1080p</span>
+          <span>HLS &middot; AC3 Audio</span>
+        </div>
+        <div className="mt-4 rounded-[10px] border border-border bg-bg-secondary p-4">
+          <div className="flex items-center justify-between font-mono text-xs text-text-secondary">
+            <span>24:18</span>
+            <span className="rounded bg-surface px-2 py-0.5 font-sans text-[11px] text-text-primary">
+              Next Episode
+            </span>
+            <span>43:49</span>
+          </div>
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+            <div className="h-full w-[56%] rounded-full bg-accent" />
+          </div>
+          <div className="mt-4 flex items-center justify-between text-text-secondary">
+            <div className="flex items-center gap-3">
+              <Play className="h-4 w-4 text-text-primary" aria-hidden="true" />
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+              <Subtitles className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <span className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-text-primary">
+              1.0x &middot; PiP
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "downloads") {
+    return (
+      <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-5 shadow-sm">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-text-primary">Foreground Download Queue</span>
+          <span className="font-mono text-accent">4.8 MB/s</span>
+        </div>
+        <div className="mt-4 space-y-3">
+          <div className="rounded-[10px] border border-border bg-bg-secondary p-3.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate font-medium text-text-primary">
+                Episode 04 &middot; 1080p.mp4
+              </span>
+              <span className="shrink-0 text-text-muted">72%</span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+              <div className="h-full w-[72%] rounded-full bg-accent" />
+            </div>
+            <div className="mt-2 flex items-center justify-between text-[11px] text-text-muted">
+              <span>HLS segments &rarr; MP4 remux</span>
+              <span className="inline-flex items-center gap-1 text-text-secondary">
+                <Pause className="h-3 w-3" aria-hidden="true" /> Pause
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center justify-between rounded-[10px] border border-border bg-bg-secondary px-3.5 py-2.5 text-xs">
+            <span className="truncate text-text-secondary">Episode 03 &middot; 1080p.mp4</span>
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" /> Saved
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (id === "livetv") {
+    const categories = ["Entertainment", "Movies", "Sports", "News", "Music"];
+    return (
+      <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-5 shadow-sm">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-text-primary">Live TV &amp; IPTV Directory</span>
+          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+            <Radio className="h-3.5 w-3.5" aria-hidden="true" /> M3U8
+          </span>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {categories.map((cat, idx) => (
+            <span
+              key={cat}
+              className={
+                idx === 0
+                  ? "rounded-[8px] bg-accent-button px-3 py-1.5 text-xs font-medium text-white"
+                  : "rounded-[8px] border border-border bg-bg-secondary px-3 py-1.5 text-xs text-text-secondary"
+              }
+            >
+              {cat}
+            </span>
+          ))}
+        </div>
+        <p className="mt-4 text-xs text-text-muted">
+          Adaptive live-window recovery for continuous M3U8 playback.
+        </p>
+      </div>
+    );
+  }
+
+  if (id === "anime") {
+    const episodes = [
+      { ep: "EP 01", tag: "SUB · DUB" },
+      { ep: "EP 02", tag: "SUB · DUB" },
+      { ep: "EP 03", tag: "SUB" },
+      { ep: "EP 04", tag: "SUB" },
+    ];
+    return (
+      <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-5 shadow-sm">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-text-primary">ReAnime &amp; AniList Hub</span>
+          <span className="text-text-muted">Mirror Racing</span>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          {episodes.map((item, idx) => (
+            <div
+              key={item.ep}
+              className={
+                idx === 0
+                  ? "rounded-[8px] border border-accent bg-accent/10 px-3 py-2 text-xs"
+                  : "rounded-[8px] border border-border bg-bg-secondary px-3 py-2 text-xs"
+              }
+            >
+              <p className="font-semibold text-text-primary">{item.ep}</p>
+              <p className="mt-0.5 text-[11px] text-text-muted">{item.tag}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const palettes = [
+    { name: "Indigo", color: "#6366F1" },
+    { name: "Crimson", color: "#E50914" },
+    { name: "Gold", color: "#EAB308" },
+    { name: "Purple", color: "#8B5CF6" },
+    { name: "Cyan", color: "#06B6D4" },
+    { name: "Emerald", color: "#10B981" },
+    { name: "Mono", color: "#64748B" },
+  ];
+  return (
+    <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-5 shadow-sm">
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-text-primary">Appearance &amp; Palettes</span>
+        <span className="text-text-muted">Dark / Light / System</span>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        {palettes.map((p) => (
+          <div
+            key={p.name}
+            className="flex items-center gap-2 rounded-[8px] border border-border bg-bg-secondary px-2.5 py-1.5 text-xs text-text-secondary"
+          >
+            <span
+              className="h-3 w-3 rounded-full"
+              style={{ backgroundColor: p.color }}
+              aria-hidden="true"
+            />
+            <span>{p.name}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const showcases = [
   {
@@ -15,9 +182,6 @@ const showcases = [
       "TheIntroDB auto-skip & Next Episode prompt",
       "Proactive seek-bar frame previews",
     ],
-    icon: Play,
-    panelLabel: "16:9 Landscape Player Preview",
-    panelDetail: "Gesture overlays · Audio & subtitle switcher · PiP",
   },
   {
     id: "downloads",
@@ -30,9 +194,6 @@ const showcases = [
       "Wi-Fi-only download preference",
       "Open in-app or via FileProvider",
     ],
-    icon: Download,
-    panelLabel: "Download Manager Preview",
-    panelDetail: "Real-time MB/s speed · ETA · MP4 remuxing",
   },
   {
     id: "livetv",
@@ -45,9 +206,6 @@ const showcases = [
       "Adaptive M3U8 live playback",
       "Resilient behind-live-window recovery",
     ],
-    icon: Radio,
-    panelLabel: "Live TV Directory Preview",
-    panelDetail: "Category grids · Instant M3U8 playback",
   },
   {
     id: "anime",
@@ -60,9 +218,6 @@ const showcases = [
       "Auto-play next episode & sequel transitions",
       "Concurrent mirror racing for fast startup",
     ],
-    icon: Sparkles,
-    panelLabel: "ReAnime Hub Preview",
-    panelDetail: "AniList metadata · Inline & fullscreen player",
   },
   {
     id: "personalization",
@@ -75,31 +230,36 @@ const showcases = [
       "Segmented controls or Top Glass Bar",
       "Local search history management",
     ],
-    icon: Palette,
-    panelLabel: "Theme Customization Preview",
-    panelDetail: "7 Accent Palettes · Dark / Light / System",
   },
 ];
 
 export function ProductShowcases() {
   return (
-    <section className="border-t border-border bg-bg-secondary py-16 md:py-24">
+    <section className="border-t border-border bg-bg-secondary py-14 md:py-24">
       <Container>
         <Reveal>
-          <div className="max-w-2xl">
-            <h2 className="text-[28px] font-bold tracking-tight text-text-primary sm:text-4xl">
-              Designed around real playback engineering
-            </h2>
-            <p className="mt-3 text-base text-text-secondary">
-              Every subsystem in SumanMovies is built natively in Kotlin and Jetpack Compose for
-              responsive performance and clean usability.
-            </p>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <h2 className="text-[26px] font-bold tracking-tight text-text-primary sm:text-4xl">
+                Designed around real playback engineering
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-text-secondary sm:text-base">
+                Every subsystem in SumanMovies is built natively in Kotlin and Jetpack Compose for
+                responsive performance and clean usability.
+              </p>
+            </div>
+            <Link
+              href="/screenshots"
+              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+            >
+              <span>Screenshot gallery</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
         </Reveal>
 
-        <div className="mt-14 space-y-16 md:space-y-24">
+        <div className="mt-12 space-y-14 md:mt-16 md:space-y-20">
           {showcases.map((item, idx) => {
-            const Icon = item.icon;
             const isReversed = idx % 2 === 1;
             return (
               <div
@@ -116,10 +276,10 @@ export function ProductShowcases() {
                   <h3 className="mt-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
                     {item.title}
                   </h3>
-                  <p className="mt-4 text-base leading-relaxed text-text-secondary">
+                  <p className="mt-3 text-sm leading-relaxed text-text-secondary sm:mt-4 sm:text-base">
                     {item.description}
                   </p>
-                  <ul className="mt-5 space-y-2.5">
+                  <ul className="mt-4 space-y-2 sm:mt-5">
                     {item.highlights.map((point) => (
                       <li
                         key={point}
@@ -137,27 +297,10 @@ export function ProductShowcases() {
 
                 <Reveal
                   direction={isReversed ? "right" : "left"}
-                  delay={0.08}
+                  delay={0.06}
                   className={isReversed ? "lg:order-1 lg:col-span-6" : "lg:col-span-6"}
                 >
-                  <InteractiveCard>
-                    <div className="group flex aspect-video flex-col items-center justify-center rounded-card border border-border bg-surface-elevated p-8 text-center shadow-sm transition-colors duration-150 hover:border-accent/40">
-                      <div className="flex h-12 w-12 items-center justify-center rounded-[10px] border border-border bg-surface text-accent transition-transform duration-200 group-hover:scale-105">
-                        <Icon className="h-6 w-6" aria-hidden="true" />
-                      </div>
-                      <p className="mt-4 text-base font-semibold text-text-primary">
-                        {item.panelLabel}
-                      </p>
-                      <p className="mt-1.5 text-sm text-text-muted">{item.panelDetail}</p>
-                      <Link
-                        href="/screenshots"
-                        className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
-                      >
-                        <span>View screenshot gallery</span>
-                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </InteractiveCard>
+                  <ShowcasePreview id={item.id} />
                 </Reveal>
               </div>
             );
