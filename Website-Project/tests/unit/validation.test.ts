@@ -16,16 +16,16 @@ describe("APK validation and platform detection", () => {
     ).toBe(true);
   });
 
-  it("allows release-unsigned APKs for public distribution while excluding debug and test builds", () => {
+  it("allows installable debug APKs for public distribution while excluding unsigned and test builds", () => {
     const base =
       "https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.2.0/";
-    expect(isPublicReleaseApk("SumanMovies-v1.2.0-release-unsigned.apk", `${base}a.apk`)).toBe(
-      true
-    );
+    expect(isPublicReleaseApk("SumanMovies-v1.2.0-debug.apk", `${base}b.apk`)).toBe(true);
     expect(isPublicReleaseApk("SumanMovies-v1.2.0-mobile-release.apk", `${base}m.apk`)).toBe(
       true
     );
-    expect(isPublicReleaseApk("SumanMovies-v1.2.0-debug.apk", `${base}b.apk`)).toBe(false);
+    expect(isPublicReleaseApk("SumanMovies-v1.2.0-release-unsigned.apk", `${base}a.apk`)).toBe(
+      false
+    );
     expect(isPublicReleaseApk("app-release.aab", `${base}app-release.aab`)).toBe(false);
     expect(isPublicReleaseApk("source-code.zip", `${base}source-code.zip`)).toBe(false);
   });

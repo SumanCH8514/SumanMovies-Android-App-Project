@@ -58,7 +58,13 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 {mobileAsset ? (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{mobileAsset.isSignedProduction ? "Signed Release" : "Release APK"}</span>
+                    <span>
+                      {mobileAsset.isSignedProduction
+                        ? "Signed Release"
+                        : mobileAsset.name.toLowerCase().includes("debug")
+                          ? "Debug APK"
+                          : "Release APK"}
+                    </span>
                   </>
                 ) : (
                   <>

@@ -69,7 +69,7 @@ export function isPublicReleaseApk(assetName: string, downloadUrl: string): bool
   if (!lower.endsWith(".apk")) return false;
   if (isProductionSignedApk(assetName, downloadUrl)) return true;
   const blockedPatterns = [
-    "debug",
+    "unsigned",
     "test",
     "source",
     ".aab",
@@ -78,7 +78,7 @@ export function isPublicReleaseApk(assetName: string, downloadUrl: string): bool
     "dev-",
   ];
   if (blockedPatterns.some((token) => lower.includes(token))) return false;
-  return lower.includes("release-unsigned");
+  return lower.includes("debug");
 }
 
 export function detectPlatformVariant(assetName: string): PlatformVariant {

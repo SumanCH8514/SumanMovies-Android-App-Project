@@ -17,11 +17,11 @@ describe("Release parsing and formatting", () => {
         assets: [
           {
             id: 10,
-            name: "SumanMovies-v1.2.0-release-unsigned.apk",
+            name: "SumanMovies-v1.2.0-debug.apk",
             size: 15000000,
             download_count: 5,
             browser_download_url:
-              "https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.2.0/SumanMovies-v1.2.0-release-unsigned.apk",
+              "https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.2.0/SumanMovies-v1.2.0-debug.apk",
           },
           {
             id: 11,
