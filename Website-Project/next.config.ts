@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const isDev = process.env.NODE_ENV !== "production";
 const isGitHubPages = process.env.GITHUB_PAGES === "true";
 const pagesBasePath = isGitHubPages
-  ? process.env.NEXT_PUBLIC_BASE_PATH || "/SumanMovies-Android-App-Project"
+  ? (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/$/, "")
   : "";
 
 const securityHeaders = [
@@ -47,8 +47,12 @@ const nextConfig: NextConfig = {
   ...(isGitHubPages
     ? {
         output: "export",
-        basePath: pagesBasePath,
-        assetPrefix: `${pagesBasePath}/`,
+        ...(pagesBasePath
+          ? {
+              basePath: pagesBasePath,
+              assetPrefix: `${pagesBasePath}/`,
+            }
+          : {}),
         trailingSlash: true,
       }
     : {}),

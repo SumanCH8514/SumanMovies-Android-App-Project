@@ -1,4 +1,4 @@
-const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sumanmovies.sumanonline.com";
+const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://sumanmoviesapp.sumanonline.com";
 const normalizedSiteUrl = rawSiteUrl.endsWith("/") ? rawSiteUrl.slice(0, -1) : rawSiteUrl;
 
 const githubOwner = process.env.GITHUB_OWNER || "SumanCH8514";

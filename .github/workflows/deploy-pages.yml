@@ -44,8 +44,8 @@ jobs:
       - name: Build static site for GitHub Pages
         env:
           GITHUB_PAGES: "true"
-          NEXT_PUBLIC_BASE_PATH: "/SumanMovies-Android-App-Project"
-          NEXT_PUBLIC_SITE_URL: "https://sumanch8514.github.io/SumanMovies-Android-App-Project"
+          NEXT_PUBLIC_BASE_PATH: ""
+          NEXT_PUBLIC_SITE_URL: "https://sumanmoviesapp.sumanonline.com"
           GITHUB_OWNER: "SumanCH8514"
           GITHUB_REPO: "SumanMovies-Android-App-Project"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
