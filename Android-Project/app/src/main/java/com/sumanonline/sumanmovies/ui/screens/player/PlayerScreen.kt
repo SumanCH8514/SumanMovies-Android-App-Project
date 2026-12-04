@@ -1,8 +1,13 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.ViewGroup
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.playerSurfaceGestures
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.rememberPlayerGestureStateHolder
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -140,21 +145,41 @@ fun PlayerScreenClassic(
     val context = LocalContext.current
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
+    val isInPipMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        (context as? Activity)?.isInPictureInPictureMode == true
+    } else {
+        false
+    }
+    val hasOpenOverlay = uiState.isStreamsDrawerOpen ||
+        uiState.isEpisodesDrawerOpen ||
+        uiState.isAudioTracksModalOpen ||
+        uiState.isSubtitlesModalOpen
+    val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
+    val activeStream = uiState.currentStream
+    val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
+            activeStream?.url?.contains("playdrive.vip") == true
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                viewModel.toggleControls()
-            }
+            .playerSurfaceGestures(
+                gestureHolder = gestureHolder,
+                enabled = !isEmbedStream && !hasOpenOverlay,
+                isInPipMode = isInPipMode,
+                onSingleTap = { viewModel.toggleControls() },
+                onDoubleTap = { offset, viewportSize ->
+                    val step = viewModel.seekStepSeconds
+                    if (offset.x > viewportSize.width * 0.55f) {
+                        viewModel.playerManager.skipForward(step)
+                    } else if (offset.x < viewportSize.width * 0.45f) {
+                        viewModel.playerManager.skipBackward(step)
+                    } else {
+                        viewModel.playerManager.togglePlayPause()
+                    }
+                }
+            )
     ) {
-        val activeStream = uiState.currentStream
-        val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
-                activeStream?.url?.contains("playdrive.vip") == true
 
         if (isEmbedStream && activeStream != null) {
             AndroidView(
@@ -476,6 +501,7 @@ fun PlayerScreenClassic(
         }
 
         val currentSeg = uiState.currentSkipSegment
+        GestureFeedbackOverlay(state = gestureHolder.uiState)
         AnimatedVisibility(
             visible = currentSeg != null &&
                 !uiState.isStreamsDrawerOpen &&

@@ -5,6 +5,9 @@ package com.sumanonline.sumanmovies.ui.screens.reanime
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.playerSurfaceGestures
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.rememberPlayerGestureStateHolder
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -1371,65 +1374,64 @@ private fun EmbeddedAnimePlayer(
     val epPadded = String.format(java.util.Locale.US, "%02d", state.currentlyPlayingEpisode)
     val currentEpTitle = state.currentPlayingEpisodeObj?.title
         ?.takeIf { it.isNotBlank() && !it.equals("Episode ${state.currentlyPlayingEpisode}", ignoreCase = true) }
+    val gestureHolder = rememberPlayerGestureStateHolder(restoreBrightnessOnDispose = isFullscreen)
 
     Box(
         modifier = modifier
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        showControls = !showControls
-                    },
-                    onDoubleTap = { offset ->
-                        val width = size.width
-                        val now = System.currentTimeMillis()
-                        val step = 10
-                        if (offset.x > width * 0.55f) {
-                            val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
-                            forwardSeekSeconds = accumulated
-                            lastForwardTime = now
-                            showForwardIndicator = true
-                            showRewindIndicator = false
-                            val maxDur = maxOf(0L, exoPlayer.duration)
-                            val target = if (maxDur > 0L) minOf(maxDur, exoPlayer.currentPosition + step * 1000L) else exoPlayer.currentPosition + step * 1000L
-                            exoPlayer.seekTo(target)
-                            currentPositionMs = target
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastForwardTime >= 700L) {
-                                    showForwardIndicator = false
-                                    forwardSeekSeconds = 0
-                                }
-                            }
-                        } else if (offset.x < width * 0.45f) {
-                            val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
-                            rewindSeekSeconds = accumulated
-                            lastRewindTime = now
-                            showRewindIndicator = true
-                            showForwardIndicator = false
-                            val target = maxOf(0L, exoPlayer.currentPosition - step * 1000L)
-                            exoPlayer.seekTo(target)
-                            currentPositionMs = target
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastRewindTime >= 700L) {
-                                    showRewindIndicator = false
-                                    rewindSeekSeconds = 0
-                                }
-                            }
-                        } else {
-                            if (isPlaying) {
-                                exoPlayer.pause()
-                            } else {
-                                if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                                    exoPlayer.seekTo(0L)
-                                }
-                                exoPlayer.play()
+            .playerSurfaceGestures(
+                gestureHolder = gestureHolder,
+                enabled = isFullscreen && !state.isWebEmbedMode && !anyOverlayOpen,
+                onSingleTap = { showControls = !showControls },
+                onDoubleTap = { offset, viewportSize ->
+                    val width = viewportSize.width
+                    val now = System.currentTimeMillis()
+                    val step = 10
+                    if (offset.x > width * 0.55f) {
+                        val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
+                        forwardSeekSeconds = accumulated
+                        lastForwardTime = now
+                        showForwardIndicator = true
+                        showRewindIndicator = false
+                        val maxDur = maxOf(0L, exoPlayer.duration)
+                        val target = if (maxDur > 0L) minOf(maxDur, exoPlayer.currentPosition + step * 1000L) else exoPlayer.currentPosition + step * 1000L
+                        exoPlayer.seekTo(target)
+                        currentPositionMs = target
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastForwardTime >= 700L) {
+                                showForwardIndicator = false
+                                forwardSeekSeconds = 0
                             }
                         }
+                    } else if (offset.x < width * 0.45f) {
+                        val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
+                        rewindSeekSeconds = accumulated
+                        lastRewindTime = now
+                        showRewindIndicator = true
+                        showForwardIndicator = false
+                        val target = maxOf(0L, exoPlayer.currentPosition - step * 1000L)
+                        exoPlayer.seekTo(target)
+                        currentPositionMs = target
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastRewindTime >= 700L) {
+                                showRewindIndicator = false
+                                rewindSeekSeconds = 0
+                            }
+                        }
+                    } else {
+                        if (isPlaying) {
+                            exoPlayer.pause()
+                        } else {
+                            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                exoPlayer.seekTo(0L)
+                            }
+                            exoPlayer.play()
+                        }
                     }
-                )
-            }
+                }
+            )
     ) {
         if (state.isWebEmbedMode) {
             val embedUrl = state.playbackInfo?.embedUrl
@@ -1845,6 +1847,8 @@ private fun EmbeddedAnimePlayer(
             showRewind = showRewindIndicator,
             rewindSeconds = rewindSeekSeconds
         )
+
+        GestureFeedbackOverlay(state = gestureHolder.uiState)
 
         val livePosForNext = if (isDraggingSlider) sliderDragPosition else currentPositionMs
         val isNearEpisodeEnd = durationMs > 0L && (

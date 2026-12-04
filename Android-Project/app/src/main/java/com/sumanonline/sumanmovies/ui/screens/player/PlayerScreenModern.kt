@@ -1,7 +1,12 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.view.ViewGroup
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.playerSurfaceGestures
+import com.sumanonline.sumanmovies.ui.screens.player.gesture.rememberPlayerGestureStateHolder
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -516,6 +521,16 @@ fun MoviePlayerScreen(
     )
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val isInPipMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        (context as? Activity)?.isInPictureInPictureMode == true
+    } else {
+        false
+    }
+    val hasOpenOverlay = uiState.isStreamsDrawerOpen ||
+        uiState.isAudioTracksModalOpen ||
+        uiState.isSubtitlesModalOpen ||
+        isSpeedDialogOpen
+    val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
 
     LaunchedEffect(resizeModeIndex) {
         playerViewRef?.resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
@@ -542,57 +557,57 @@ fun MoviePlayerScreen(
         }
     }
 
+    val activeStream = uiState.currentStream
+    val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
+            activeStream?.url?.contains("playdrive.vip") == true
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        viewModel.toggleControls()
-                    },
-                    onDoubleTap = { offset ->
-                        val width = size.width
-                        val now = System.currentTimeMillis()
-                        val step = viewModel.seekStepSeconds
-                        if (offset.x > width * 0.55f) {
-                            val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
-                            forwardSeekSeconds = accumulated
-                            lastForwardTime = now
-                            showForwardIndicator = true
-                            showRewindIndicator = false
-                            viewModel.playerManager.skipForward(step)
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastForwardTime >= 700L) {
-                                    showForwardIndicator = false
-                                    forwardSeekSeconds = 0
-                                }
+            .playerSurfaceGestures(
+                gestureHolder = gestureHolder,
+                enabled = !isEmbedStream && !hasOpenOverlay,
+                isInPipMode = isInPipMode,
+                onSingleTap = { viewModel.toggleControls() },
+                onDoubleTap = { offset, viewportSize ->
+                    val width = viewportSize.width
+                    val now = System.currentTimeMillis()
+                    val step = viewModel.seekStepSeconds
+                    if (offset.x > width * 0.55f) {
+                        val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
+                        forwardSeekSeconds = accumulated
+                        lastForwardTime = now
+                        showForwardIndicator = true
+                        showRewindIndicator = false
+                        viewModel.playerManager.skipForward(step)
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastForwardTime >= 700L) {
+                                showForwardIndicator = false
+                                forwardSeekSeconds = 0
                             }
-                        } else if (offset.x < width * 0.45f) {
-                            val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
-                            rewindSeekSeconds = accumulated
-                            lastRewindTime = now
-                            showRewindIndicator = true
-                            showForwardIndicator = false
-                            viewModel.playerManager.skipBackward(step)
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastRewindTime >= 700L) {
-                                    showRewindIndicator = false
-                                    rewindSeekSeconds = 0
-                                }
-                            }
-                        } else {
-                            viewModel.playerManager.togglePlayPause()
                         }
+                    } else if (offset.x < width * 0.45f) {
+                        val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
+                        rewindSeekSeconds = accumulated
+                        lastRewindTime = now
+                        showRewindIndicator = true
+                        showForwardIndicator = false
+                        viewModel.playerManager.skipBackward(step)
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastRewindTime >= 700L) {
+                                showRewindIndicator = false
+                                rewindSeekSeconds = 0
+                            }
+                        }
+                    } else {
+                        viewModel.playerManager.togglePlayPause()
                     }
-                )
-            }
+                }
+            )
     ) {
-        val activeStream = uiState.currentStream
-        val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
-                activeStream?.url?.contains("playdrive.vip") == true
 
         if (isEmbedStream && activeStream != null) {
             AndroidView(
@@ -1096,6 +1111,8 @@ fun MoviePlayerScreen(
             rewindSeconds = rewindSeekSeconds
         )
 
+        GestureFeedbackOverlay(state = gestureHolder.uiState)
+
         DrawersAndDialogs(viewModel, isSpeedDialogOpen, onDismissSpeedDialog = { isSpeedDialogOpen = false })
     }
 }
@@ -1135,6 +1152,17 @@ fun SeriesPlayerScreen(
     )
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val isInPipMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        (context as? Activity)?.isInPictureInPictureMode == true
+    } else {
+        false
+    }
+    val hasOpenOverlay = uiState.isEpisodesDrawerOpen ||
+        uiState.isStreamsDrawerOpen ||
+        uiState.isAudioTracksModalOpen ||
+        uiState.isSubtitlesModalOpen ||
+        isSpeedDialogOpen
+    val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
     val episodesListState = rememberLazyListState()
 
     val targetEpisodeIndex = remember(
@@ -1196,57 +1224,57 @@ fun SeriesPlayerScreen(
         }
     }
 
+    val activeStream = uiState.currentStream
+    val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
+            activeStream?.url?.contains("playdrive.vip") == true
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        viewModel.toggleControls()
-                    },
-                    onDoubleTap = { offset ->
-                        val width = size.width
-                        val now = System.currentTimeMillis()
-                        val step = viewModel.seekStepSeconds
-                        if (offset.x > width * 0.55f) {
-                            val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
-                            forwardSeekSeconds = accumulated
-                            lastForwardTime = now
-                            showForwardIndicator = true
-                            showRewindIndicator = false
-                            viewModel.playerManager.skipForward(step)
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastForwardTime >= 700L) {
-                                    showForwardIndicator = false
-                                    forwardSeekSeconds = 0
-                                }
+            .playerSurfaceGestures(
+                gestureHolder = gestureHolder,
+                enabled = !isEmbedStream && !hasOpenOverlay,
+                isInPipMode = isInPipMode,
+                onSingleTap = { viewModel.toggleControls() },
+                onDoubleTap = { offset, viewportSize ->
+                    val width = viewportSize.width
+                    val now = System.currentTimeMillis()
+                    val step = viewModel.seekStepSeconds
+                    if (offset.x > width * 0.55f) {
+                        val accumulated = if (now - lastForwardTime < 850L) forwardSeekSeconds + step else step
+                        forwardSeekSeconds = accumulated
+                        lastForwardTime = now
+                        showForwardIndicator = true
+                        showRewindIndicator = false
+                        viewModel.playerManager.skipForward(step)
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastForwardTime >= 700L) {
+                                showForwardIndicator = false
+                                forwardSeekSeconds = 0
                             }
-                        } else if (offset.x < width * 0.45f) {
-                            val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
-                            rewindSeekSeconds = accumulated
-                            lastRewindTime = now
-                            showRewindIndicator = true
-                            showForwardIndicator = false
-                            viewModel.playerManager.skipBackward(step)
-                            coroutineScope.launch {
-                                delay(750L)
-                                if (System.currentTimeMillis() - lastRewindTime >= 700L) {
-                                    showRewindIndicator = false
-                                    rewindSeekSeconds = 0
-                                }
-                            }
-                        } else {
-                            viewModel.playerManager.togglePlayPause()
                         }
+                    } else if (offset.x < width * 0.45f) {
+                        val accumulated = if (now - lastRewindTime < 850L) rewindSeekSeconds + step else step
+                        rewindSeekSeconds = accumulated
+                        lastRewindTime = now
+                        showRewindIndicator = true
+                        showForwardIndicator = false
+                        viewModel.playerManager.skipBackward(step)
+                        coroutineScope.launch {
+                            delay(750L)
+                            if (System.currentTimeMillis() - lastRewindTime >= 700L) {
+                                showRewindIndicator = false
+                                rewindSeekSeconds = 0
+                            }
+                        }
+                    } else {
+                        viewModel.playerManager.togglePlayPause()
                     }
-                )
-            }
+                }
+            )
     ) {
-        val activeStream = uiState.currentStream
-        val isEmbedStream = activeStream?.format.equals("EMBED", ignoreCase = true) ||
-                activeStream?.url?.contains("playdrive.vip") == true
 
         if (isEmbedStream && activeStream != null) {
             AndroidView(
@@ -2244,6 +2272,8 @@ fun SeriesPlayerScreen(
             showRewind = showRewindIndicator,
             rewindSeconds = rewindSeekSeconds
         )
+
+        GestureFeedbackOverlay(state = gestureHolder.uiState)
 
         DrawersAndDialogs(viewModel, isSpeedDialogOpen, onDismissSpeedDialog = { isSpeedDialogOpen = false })
     }
