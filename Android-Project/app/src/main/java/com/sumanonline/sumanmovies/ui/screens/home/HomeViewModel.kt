@@ -354,9 +354,13 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
             }
             _uiState.update { state ->
                 val serverState = state.downloadServerStates[server]
-                val updatedStates = if (serverState != null && resolvedMirrors.isNotEmpty()) {
-                    val newStreams = serverState.streams.map { s ->
-                        if (s.url == stream.url) s.copy(mirrors = resolvedMirrors) else s
+                val updatedStates = if (serverState != null) {
+                    val newStreams = if (resolvedMirrors.isNotEmpty()) {
+                        serverState.streams.map { s ->
+                            if (s.url == stream.url) s.copy(mirrors = resolvedMirrors) else s
+                        }
+                    } else {
+                        serverState.streams.filterNot { it.url == stream.url }
                     }
                     state.downloadServerStates.toMutableMap().apply {
                         put(server, serverState.copy(streams = newStreams))

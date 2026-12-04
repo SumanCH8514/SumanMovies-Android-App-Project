@@ -22,7 +22,9 @@ import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.util.StreamHealthValidator
 
 import kotlinx.coroutines.Dispatchers
-
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 import okhttp3.OkHttpClient
@@ -759,11 +761,9 @@ class HDHub4uMobileClient {
 
 
         return lowerHref.contains("hubcloud") || lowerHref.contains("hubdrive") ||
-
-                lowerHref.contains("hubcdn") || lowerHref.contains("greenmotors") ||
-
-                lowerHref.contains("pixeldrain") || lowerHref.contains("gamerxyt") ||
-
+                lowerHref.contains("hubcdn") || lowerHref.contains("hblinks") ||
+                lowerHref.contains("greenmotors") || lowerHref.contains("pixeldrain") ||
+                lowerHref.contains("gamerxyt") ||
                 lowerText.contains("480p") || lowerText.contains("720p") ||
 
                 lowerText.contains("1080p") || lowerText.contains("2160p") ||
@@ -977,10 +977,14 @@ class HDHub4uMobileClient {
 
                 val href = m.groupValues[1]
 
-                if (href.contains("hubdrive.") || href.contains("hubcloud.") || href.contains("hubcdn.")) {
-
+                if (href.contains("hubdrive.") ||
+                    href.contains("hubcloud.") ||
+                    href.contains("hubcdn.") ||
+                    href.contains("pixeldrain.") ||
+                    href.contains("greenmotors.") ||
+                    href.contains("gamerxyt.")
+                ) {
                     targets.add(href)
-
                 }
 
             }
@@ -1217,16 +1221,21 @@ class HDHub4uMobileClient {
             }
         } catch (_: Exception) {}
 
-        val verifiedMirrors = mutableListOf<StreamMirror>()
-        for (mirror in mirrors) {
-            if (StreamHealthValidator.extractPixelDrainId(mirror.url) != null) {
-                val verifiedUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
-                if (verifiedUrl != null) {
-                    verifiedMirrors.add(mirror.copy(url = verifiedUrl, isOnline = true))
+        val verifiedMirrors = coroutineScope {
+            mirrors.map { mirror ->
+                async(Dispatchers.IO) {
+                    if (StreamHealthValidator.extractPixelDrainId(mirror.url) != null) {
+                        val verifiedUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
+                        if (verifiedUrl != null) mirror.copy(url = verifiedUrl, isOnline = true) else null
+                    } else {
+                        val isMedia = StreamHealthValidator.isStreamableMediaUrl(
+                            mirror.url,
+                            mapOf("Referer" to primaryBaseUrl)
+                        )
+                        if (isMedia) mirror.copy(isLocker = false, isOnline = true) else null
+                    }
                 }
-            } else {
-                verifiedMirrors.add(mirror)
-            }
+            }.awaitAll().filterNotNull()
         }
         verifiedMirrors
     }
@@ -1291,7 +1300,12 @@ class HDHub4uMobileClient {
                 }
 
                 if (lowerText.contains("watch online") || lowerText == "watch") {
-                    val directWatch = resolveWatchOnlineDirectUrl(rawHref, gamerUrl)
+                    val directWatch = if (lowerHref.contains("hbplay") && lowerHref.contains("?u=")) {
+                        val b64 = Regex("""\?u=([a-zA-Z0-9+/=_-]+)""").find(rawHref)?.groupValues?.get(1)
+                        b64?.let { safeBase64DecodeToString(it).replace("&amp;", "&") }?.takeIf { it.startsWith("http") }
+                    } else {
+                        resolveWatchOnlineDirectUrl(rawHref, gamerUrl)
+                    }
                     if (!directWatch.isNullOrBlank() && seenUrls.add(directWatch)) {
                         mirrors.add(StreamMirror(name = "Watch Online (Direct)", url = directWatch, isLocker = false, isOnline = true))
                     }
@@ -1341,20 +1355,113 @@ class HDHub4uMobileClient {
                     lowerHref.contains(".r2.cloudflarestorage.com") ||
                         lowerHref.contains(".r2.dev") ||
                         lowerHref.contains(".workers.dev") ||
+                        lowerHref.contains("googleusercontent.com") ||
                         lowerHref.contains("gpdl.hubcloud") -> {
                         if (seenUrls.add(rawHref)) {
                             mirrors.add(StreamMirror(name = label, url = rawHref, isLocker = false, isOnline = true))
                         }
                     }
+                    lowerHref.contains("hubcdn.") -> {
+                        val direct = resolveHubCdnFile(rawHref, gamerUrl)?.replace("&amp;", "&")
+                        if (!direct.isNullOrBlank() && seenUrls.add(direct)) {
+                            mirrors.add(StreamMirror(name = label, url = direct, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains("buzzheavier.") || lowerHref.contains("bzzhr.") -> {
+                        val direct = resolveBuzzHeavierDirect(rawHref, gamerUrl)
+                        if (!direct.isNullOrBlank() && seenUrls.add(direct)) {
+                            mirrors.add(StreamMirror(name = label, url = direct, isLocker = false, isOnline = true))
+                        }
+                    }
                     lowerHref.contains("fuckingfast") -> {
+                        val direct = resolveFuckingFastDirect(rawHref, gamerUrl)
+                        if (!direct.isNullOrBlank() && seenUrls.add(direct)) {
+                            mirrors.add(StreamMirror(name = label, url = direct, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains("t3dl.php") -> {
+                        val direct = resolveRedirectFinalUrl(rawHref, gamerUrl)?.replace("&amp;", "&")
+                        if (!direct.isNullOrBlank() && seenUrls.add(direct)) {
+                            mirrors.add(StreamMirror(name = label, url = direct, isLocker = false, isOnline = true))
+                        }
+                    }
+                    else -> {
                         if (seenUrls.add(rawHref)) {
-                            mirrors.add(StreamMirror(name = label, url = rawHref, isLocker = true, isOnline = true))
+                            mirrors.add(StreamMirror(name = label, url = rawHref, isLocker = false, isOnline = true))
                         }
                     }
                 }
             }
         } catch (_: Exception) {}
         return mirrors
+    }
+
+    private fun resolveRedirectFinalUrl(targetUrl: String, referer: String): String? {
+        return try {
+            val req = Request.Builder()
+                .url(targetUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .header("Range", "bytes=0-1024")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) return null
+                val finalUrl = resp.request.url.toString()
+                if (finalUrl.startsWith("http")) finalUrl else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveBuzzHeavierDirect(buzzUrl: String, referer: String): String? {
+        return try {
+            val cleanBase = buzzUrl.trimEnd('/')
+            val dlEndpoint = if (cleanBase.endsWith("/download")) cleanBase else "$cleanBase/download"
+            val req = Request.Builder()
+                .url(dlEndpoint)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", buzzUrl)
+                .header("HX-Request", "true")
+                .header("HX-Current-URL", buzzUrl)
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                val hxRedirect = resp.header("HX-Redirect") ?: resp.header("Location")
+                if (!hxRedirect.isNullOrBlank() && hxRedirect.startsWith("http")) {
+                    return hxRedirect
+                }
+                val finalUrl = resp.request.url.toString()
+                if (finalUrl != dlEndpoint && finalUrl.startsWith("http")) {
+                    return finalUrl
+                }
+                val html = resp.body?.string() ?: return null
+                Regex("""href=["'](https?://[^"']+\.(?:mp4|mkv)[^"']*)["']""", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.get(1)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveFuckingFastDirect(ffUrl: String, referer: String): String? {
+        return try {
+            val req = Request.Builder()
+                .url(ffUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val html = resp.body?.string() ?: return null
+                Regex("""window\.open\(\s*["'](https?://[^"']+)["']""")
+                    .find(html)?.groupValues?.get(1)
+                    ?: Regex("""href=["'](https?://[^"']+/dl/[^"']+)["']""")
+                        .find(html)?.groupValues?.get(1)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun cleanMirrorButtonName(rawText: String, href: String): String {

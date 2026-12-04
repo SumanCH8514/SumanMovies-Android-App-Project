@@ -469,9 +469,13 @@ class DetailsViewModel(
             }
             _uiState.update { state ->
                 val serverState = state.serverStates[server]
-                val updatedStates = if (serverState != null && resolvedMirrors.isNotEmpty()) {
-                    val newStreams = serverState.streams.map { s ->
-                        if (s.url == stream.url) s.copy(mirrors = resolvedMirrors) else s
+                val updatedStates = if (serverState != null) {
+                    val newStreams = if (resolvedMirrors.isNotEmpty()) {
+                        serverState.streams.map { s ->
+                            if (s.url == stream.url) s.copy(mirrors = resolvedMirrors) else s
+                        }
+                    } else {
+                        serverState.streams.filterNot { it.url == stream.url }
                     }
                     state.serverStates.toMutableMap().apply {
                         put(server, serverState.copy(streams = newStreams))

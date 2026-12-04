@@ -983,28 +983,46 @@ class PlaybackResolver(
     }
 
     suspend fun filterValidPixelDrainStreams(streams: List<StreamSource>): List<StreamSource> = coroutineScope {
-        val hasAnyPixelDrain = streams.any {
+        val needsCheck = streams.any {
             StreamHealthValidator.extractPixelDrainId(it.url) != null ||
-                it.mirrors.any { m -> StreamHealthValidator.extractPixelDrainId(m.url) != null }
+                (!it.isLockerUrl && (it.provider == "hdhub4u" || it.provider == "fourkhdhub" || it.provider == "nxsha")) ||
+                it.mirrors.any { m ->
+                    StreamHealthValidator.extractPixelDrainId(m.url) != null ||
+                        (!m.isLocker && (it.provider == "hdhub4u" || it.provider == "fourkhdhub" || it.provider == "nxsha"))
+                }
         }
-        if (!hasAnyPixelDrain) return@coroutineScope streams
+        if (!needsCheck) return@coroutineScope streams
 
         streams.map { stream ->
             async(Dispatchers.IO) {
+                val shouldVerifyDirect = stream.provider == "hdhub4u" ||
+                    stream.provider == "fourkhdhub" ||
+                    stream.provider == "nxsha"
+
                 val mainPdId = StreamHealthValidator.extractPixelDrainId(stream.url)
-                val verifiedMainUrl = if (mainPdId != null) {
-                    StreamHealthValidator.verifyPixelDrainMediaUrl(stream.url) ?: return@async null
-                } else {
-                    stream.url
+                val verifiedMainUrl = when {
+                    mainPdId != null -> StreamHealthValidator.verifyPixelDrainMediaUrl(stream.url) ?: return@async null
+                    !stream.isLockerUrl && shouldVerifyDirect -> {
+                        if (StreamHealthValidator.isStreamableMediaUrl(stream.url, stream.headers)) stream.url else return@async null
+                    }
+                    else -> stream.url
                 }
 
                 val filteredMirrors = if (stream.mirrors.isNotEmpty()) {
                     stream.mirrors.mapNotNull { mirror ->
-                        if (StreamHealthValidator.extractPixelDrainId(mirror.url) != null) {
-                            val verifiedMirrorUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
-                            if (verifiedMirrorUrl != null) mirror.copy(url = verifiedMirrorUrl, isOnline = true) else null
-                        } else {
-                            mirror
+                        when {
+                            StreamHealthValidator.extractPixelDrainId(mirror.url) != null -> {
+                                val verifiedMirrorUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
+                                if (verifiedMirrorUrl != null) mirror.copy(url = verifiedMirrorUrl, isOnline = true) else null
+                            }
+                            !mirror.isLocker && shouldVerifyDirect -> {
+                                if (StreamHealthValidator.isStreamableMediaUrl(mirror.url, stream.headers)) {
+                                    mirror.copy(isOnline = true)
+                                } else {
+                                    null
+                                }
+                            }
+                            else -> mirror
                         }
                     }
                 } else {

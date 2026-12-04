@@ -185,11 +185,19 @@ object StreamHealthValidator {
                     return false
                 }
 
+                val pathLower = url.substringBefore("?").lowercase()
+                val pathHasMediaExt = mediaExtensions.any { pathLower.endsWith(".$it") }
+                val pathHasNonMediaExt = nonMediaExtensions.any { pathLower.endsWith(".$it") }
+                if (pathHasNonMediaExt) {
+                    return false
+                }
+
                 val isMediaContent = contentType.contains("video/") ||
                     contentType.contains("octet-stream") ||
                     contentType.contains("application/x-matroska") ||
+                    contentType.contains("mpegurl") ||
                     contentType.contains("audio/") ||
-                    contentType.isBlank()
+                    (contentType.isBlank() && (hasMediaDisposition || pathHasMediaExt))
 
                 if (!isMediaContent && !hasMediaDisposition) {
                     return false
