@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.1",
-  repositoryVersionCode: 4,
+  repositoryVersionName: "1.2.2",
+  repositoryVersionCode: 5,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -279,6 +279,40 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.2",
+    date: "2026-12-04",
+    summary:
+      "Introduces live browsable catalogs with genre filters for HDHub4u, 4KHDHub, and Dramachi, adds vertical swipe brightness/volume gesture controls, a YouTube-style ambient home navbar, and fixes ReAnime inline tap controls.",
+    added: [
+      "Dedicated live catalog screens with genre/category filters, search, and pagination for HDHub4u, 4KHDHub, and Dramachi.",
+      "Vertical swipe gesture controls for left-side screen brightness and right-side native media volume with auto-fading HUD indicators.",
+      "YouTube-style ambient mode home top navbar adapting dynamically to featured backdrop colors.",
+    ],
+    changed: [
+      "Improved stream health validation, HDHub4u & Nxsha resolution, playback fallback handling, and TopMinimalBar alignment.",
+    ],
+    fixed: [
+      "Fixed ReAnime inline portrait player tap-to-show-controls when controls are hidden.",
+      "Fixed gesture feedback overlays not automatically fading out after vertical swipe gestures.",
+    ],
+  },
+  {
+    version: "1.2.1",
+    date: "2026-12-03",
+    summary:
+      "Major ReAnime UI & player upgrade matching the Main Player, expands ReAnime discovery with Dub and Genre filters plus pagination, and fixes a startup crash on anime details screens.",
+    added: [
+      "ReAnime Dub & anime-specific Genre filters alongside full catalog pagination.",
+      "Unified ReAnimePlayerOverlays with slide-out Episodes, Audio, Subtitles, Quality, Speed, and Downloads drawers.",
+      "Track qualifier disambiguation for same-language audio and subtitle streams.",
+    ],
+    changed: [],
+    fixed: [
+      "Fixed critical VerifyError crash on anime details screens by extracting player overlays.",
+      "Replaced ICU4C-unsafe regexes and guarded SubtitleView layout invalidations.",
+    ],
+  },
   {
     version: "1.2.0",
     date: "2026-12-02",

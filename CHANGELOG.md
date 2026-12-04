@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.2] - 2026-12-04
+
+### Overview
+SumanMovies `v1.2.2` (Build `5`) introduces dedicated live catalogs with genre/category filtering for **HDHub4u**, **4KHDHub**, and **Dramachi**, adds **MX Player / VLC-style vertical swipe brightness & volume gesture controls**, debuts a **YouTube-style ambient home navbar**, and fixes ReAnime inline player tap-to-show-controls and gesture indicator auto-fade.
+
+### Added
+- **Live Provider Catalogs (HDHub4u, 4KHDHub, Dramachi)**:
+  - Added dedicated browsable screens (`HDHub4uScreen`, `FourKHdHubScreen`, `DramachiScreen`) backed by reusable `ProviderCatalogScreenContent` and `BaseProviderCatalogViewModel`.
+  - Integrated live Pingora category facets for HDHub4u, `/category/<slug>/` filtering for 4KHDHub, Dramachi JSON API content/genre filters, search, and infinite-scroll pagination.
+- **Vertical Swipe Brightness & Volume Gesture Controls**:
+  - Added left-50% window-level screen brightness control (with safe minimum & original brightness restoration) and right-50% native `AudioManager` `STREAM_MUSIC` volume control with live percentage/icon feedback overlays.
+- **YouTube-Style Ambient Home Navbar**:
+  - Updated the Android home top navbar to dynamically adapt its rounded container color to the active hero backdrop with guaranteed brand/icon contrast.
+
+### Changed
+- **Streaming & Playback Reliability**: Improved stream health validation, HDHub4u & Nxsha stream resolution, playback fallback handling, and `TopMinimalBar` vertical alignment.
+
+### Fixed
+- **ReAnime Inline Player Tap Controls**: Decoupled single-tap/double-tap gestures from fullscreen-only vertical swipe gestures in `PlayerGestureController.kt` and `ReAnimeDetailsScreen.kt` so tapping the inline portrait player reliably toggles controls.
+- **Gesture Indicator Auto-Fade**: Fixed left-side brightness and right-side volume overlays remaining visible instead of automatically fading out after a brief delay.
+
+---
+
 ## [1.2.1] - 2026-12-03
 
 ### Overview

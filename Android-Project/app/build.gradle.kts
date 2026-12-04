@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-val appVersionCode = 4
-val appVersionName = "1.2.1"
+val appVersionCode = 5
+val appVersionName = "1.2.2"
 
 android {
     namespace = "com.sumanonline.sumanmovies"
