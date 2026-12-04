@@ -9,8 +9,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 
 import com.sumanonline.sumanmovies.data.models.MediaItem
-
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 
@@ -94,6 +94,93 @@ class HDHub4uMobileClient {
 
     }
 
+    suspend fun getGenres(): List<ProviderCatalogGenre> = withContext(Dispatchers.IO) {
+        val fallback = listOf(
+            ProviderCatalogGenre("Action", "Action"),
+            ProviderCatalogGenre("Drama", "Drama"),
+            ProviderCatalogGenre("Comedy", "Comedy"),
+            ProviderCatalogGenre("Thriller", "Thriller"),
+            ProviderCatalogGenre("Crime", "Crime"),
+            ProviderCatalogGenre("Romance", "Romance"),
+            ProviderCatalogGenre("Horror", "Horror"),
+            ProviderCatalogGenre("Adventure", "Adventure"),
+            ProviderCatalogGenre("Sci-Fi", "Sci-Fi"),
+            ProviderCatalogGenre("Mystery", "Mystery"),
+            ProviderCatalogGenre("Fantasy", "Fantasy"),
+            ProviderCatalogGenre("Animated", "Animated"),
+            ProviderCatalogGenre("Family", "Family"),
+            ProviderCatalogGenre("Netflix", "Netflix"),
+            ProviderCatalogGenre("Amazon Prime Video", "Amazon Prime Video"),
+            ProviderCatalogGenre("Hindi Dubbed", "Hindi Dubbed"),
+            ProviderCatalogGenre("Dual Audio", "Dual Audio")
+        )
+        try {
+            val targetUrl = "$searchApiBase?q=*&facet_by=category&max_facet_values=45&limit=1"
+            val request = Request.Builder()
+                .url(targetUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Accept", "application/json")
+                .header("Origin", primaryBaseUrl)
+                .header("Referer", "$primaryBaseUrl/")
+                .build()
+            val body = client.newCall(request).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string() else null
+            } ?: return@withContext fallback
+
+            val json = gson.fromJson(body, JsonObject::class.java)
+            val facets = json.getAsJsonArray("facet_counts") ?: return@withContext fallback
+            if (facets.size() == 0) return@withContext fallback
+            val counts = facets[0].asJsonObject.getAsJsonArray("counts") ?: return@withContext fallback
+
+            val ignored = setOf("300mb movies", "1080p", "720p", "480p", "hevc")
+            val parsed = counts.mapNotNull { el ->
+                val obj = el.asJsonObject
+                val value = obj.get("value")?.asString?.trim().orEmpty()
+                val count = obj.get("count")?.asInt ?: 0
+                if (value.isBlank() || value.lowercase() in ignored || count <= 0) {
+                    null
+                } else {
+                    ProviderCatalogGenre(name = value, filterValue = value, count = count)
+                }
+            }
+            parsed.ifEmpty { fallback }
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    suspend fun getCatalog(
+        categoryFilter: String? = null,
+        sortBy: String = "sort_by_date:desc",
+        page: Int = 1,
+        limit: Int = 24
+    ): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {
+        try {
+            val sb = StringBuilder("$searchApiBase?q=*&sort_by=$sortBy&limit=$limit&page=${page.coerceAtLeast(1)}")
+            if (!categoryFilter.isNullOrBlank() && !categoryFilter.equals("all", ignoreCase = true)) {
+                val filterExpr = "category:=[${categoryFilter.trim()}]"
+                sb.append("&filter_by=").append(URLEncoder.encode(filterExpr, "UTF-8"))
+            }
+            val request = Request.Builder()
+                .url(sb.toString())
+                .header("User-Agent", mobileUserAgent)
+                .header("Accept", "application/json")
+                .header("Origin", primaryBaseUrl)
+                .header("Referer", "$primaryBaseUrl/")
+                .build()
+            val text = client.newCall(request).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.string() else null
+            } ?: return@withContext Pair(emptyList(), 0)
+
+            val json = gson.fromJson(text, JsonObject::class.java)
+            val found = json.get("found")?.asInt ?: 0
+            val items = parsePingoraHits(json)
+            Pair(items, found)
+        } catch (_: Exception) {
+            Pair(emptyList(), 0)
+        }
+    }
+
 
 
     private fun searchViaPingoraApi(
@@ -138,92 +225,7 @@ class HDHub4uMobileClient {
             }
 
             val json = gson.fromJson(text, JsonObject::class.java)
-
-            val hits = json.getAsJsonArray("hits") ?: return emptyList()
-
-
-
-            val items = mutableListOf<MediaItem>()
-
-            val yearRegex = Regex("""\b(19\d{2}|20\d{2})\b""")
-
-
-
-            for (element in hits) {
-
-                val hitObj = element.asJsonObject
-
-                val doc = hitObj.getAsJsonObject("document") ?: continue
-
-                val postTitle = doc.get("post_title")?.asString ?: continue
-
-                val permalink = doc.get("permalink")?.asString ?: ""
-
-                val thumbnail = doc.get("post_thumbnail")?.asString
-
-                val categories = doc.getAsJsonArray("category")?.map { it.asString } ?: emptyList()
-
-
-
-                val isSeries = categories.any { cat ->
-
-                    cat.contains("Series", ignoreCase = true) || cat.contains("TV", ignoreCase = true)
-
-                } || postTitle.contains("Season", ignoreCase = true) || postTitle.contains("Episode", ignoreCase = true)
-
-
-
-                val isAnime = categories.any { cat ->
-
-                    cat.contains("Anime", ignoreCase = true) || cat.contains("Animated", ignoreCase = true)
-
-                } || postTitle.contains("Anime", ignoreCase = true)
-
-
-
-                val mediaType = when {
-
-                    isAnime -> MediaType.ANIME
-
-                    isSeries -> MediaType.SERIES
-
-                    else -> MediaType.MOVIE
-
-                }
-
-
-
-                val year = yearRegex.find(postTitle)?.value
-
-
-
-                val cleanPermalink = if (permalink.isNotBlank()) permalink else "$primaryBaseUrl/"
-
-
-
-                items.add(
-
-                    MediaItem(
-
-                        id = "hdhub4u:$cleanPermalink",
-
-                        title = postTitle,
-
-                        mediaType = mediaType,
-
-                        year = year,
-
-                        posterUrl = thumbnail,
-
-                        provider = "hdhub4u"
-
-                    )
-
-                )
-
-            }
-
-            return items
+            return parsePingoraHits(json)
 
         } catch (e: Exception) {
 
@@ -233,6 +235,51 @@ class HDHub4uMobileClient {
 
         }
 
+    }
+
+    private fun parsePingoraHits(json: JsonObject): List<MediaItem> {
+        val hits = json.getAsJsonArray("hits") ?: return emptyList()
+        val items = mutableListOf<MediaItem>()
+        val yearRegex = Regex("""\b(19\d{2}|20\d{2})\b""")
+
+        for (element in hits) {
+            val hitObj = element.asJsonObject
+            val doc = hitObj.getAsJsonObject("document") ?: continue
+            val postTitle = doc.get("post_title")?.asString ?: continue
+            val permalink = doc.get("permalink")?.asString ?: ""
+            val thumbnail = doc.get("post_thumbnail")?.asString
+            val categories = doc.getAsJsonArray("category")?.map { it.asString } ?: emptyList()
+
+            val isSeries = categories.any { cat ->
+                cat.contains("Series", ignoreCase = true) || cat.contains("TV", ignoreCase = true)
+            } || postTitle.contains("Season", ignoreCase = true) || postTitle.contains("Episode", ignoreCase = true)
+
+            val isAnime = categories.any { cat ->
+                cat.contains("Anime", ignoreCase = true) || cat.contains("Animated", ignoreCase = true)
+            } || postTitle.contains("Anime", ignoreCase = true)
+
+            val mediaType = when {
+                isAnime -> MediaType.ANIME
+                isSeries -> MediaType.SERIES
+                else -> MediaType.MOVIE
+            }
+
+            val year = yearRegex.find(postTitle)?.value
+            val cleanPermalink = if (permalink.isNotBlank()) permalink else "$primaryBaseUrl/"
+
+            items.add(
+                MediaItem(
+                    id = "hdhub4u:$cleanPermalink",
+                    title = postTitle,
+                    mediaType = mediaType,
+                    year = year,
+                    posterUrl = thumbnail,
+                    genres = categories,
+                    provider = "hdhub4u"
+                )
+            )
+        }
+        return items
     }
 
 

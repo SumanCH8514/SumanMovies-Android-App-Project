@@ -1,9 +1,11 @@
 package com.sumanonline.sumanmovies.data.remote.dramachi
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
@@ -64,48 +66,130 @@ class DramachiMobileClient(
 
             val root = JsonParser.parseString(body).asJsonObject
             val dataArr = root.getAsJsonArray("data") ?: return@withContext emptyList()
-            val results = mutableListOf<MediaItem>()
-
-            for (el in dataArr) {
-                if (!el.isJsonObject) continue
-                val obj = el.asJsonObject
-                val id = obj.get("id")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-                if (id.isBlank()) continue
-                val title = obj.get("title")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-                    .ifBlank { "Unknown" }
-                val content = obj.get("content")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
-                val category = obj.get("category")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
-                val mediaType = when {
-                    content == "movie" || content == "movies" -> MediaType.MOVIE
-                    content.contains("drama") || category.contains("drama") -> MediaType.DRAMA
-                    else -> MediaType.SERIES
-                }
-                val year = obj.get("year")?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotBlank() && it != "null" }
-                val thumb = obj.get("thumb")?.takeIf { !it.isJsonNull }?.asString?.trim()
-                    ?: obj.get("poster")?.takeIf { !it.isJsonNull }?.asString?.trim()
-                    ?: ""
-                val posterUrl = when {
-                    thumb.startsWith("http://") || thumb.startsWith("https://") -> thumb
-                    thumb.isNotBlank() -> "$imageCdnBase${thumb.trimStart('/')}"
-                    else -> null
-                }
-
-                results.add(
-                    MediaItem(
-                        id = "dramachi:$id",
-                        title = title,
-                        mediaType = mediaType,
-                        year = year,
-                        posterUrl = posterUrl,
-                        provider = "dramachi"
-                    )
-                )
-            }
-            results
+            parseDataArray(dataArr)
         } catch (e: Exception) {
             probeTracker?.recordSearchException(e)
             emptyList()
         }
+    }
+
+    fun getGenres(): List<ProviderCatalogGenre> = listOf(
+        ProviderCatalogGenre("K-Drama", "korean"),
+        ProviderCatalogGenre("C-Drama", "chinese"),
+        ProviderCatalogGenre("J-Drama", "japanese"),
+        ProviderCatalogGenre("Drama", "drama"),
+        ProviderCatalogGenre("Hollywood", "hollywood"),
+        ProviderCatalogGenre("Bollywood", "bollywood"),
+        ProviderCatalogGenre("Action", "action"),
+        ProviderCatalogGenre("Romance", "romance"),
+        ProviderCatalogGenre("Thriller", "thriller"),
+        ProviderCatalogGenre("Comedy", "comedy"),
+        ProviderCatalogGenre("Horror", "horror")
+    )
+
+    suspend fun getCatalog(
+        contentFilter: String = "all",
+        genreFilter: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val safePage = page.coerceAtLeast(1)
+            val searchQuery = when {
+                !genreFilter.isNullOrBlank() -> genreFilter.trim()
+                contentFilter == "kdrama" -> "korean"
+                contentFilter == "cdrama" -> "chinese"
+                else -> ""
+            }
+            val encodedQ = URLEncoder.encode(searchQuery, "UTF-8")
+            val collected = mutableListOf<MediaItem>()
+            var lastRawCount = 0
+            val maxScanPages = if (contentFilter == "all" && genreFilter.isNullOrBlank()) 1 else 3
+
+            for (offset in 0 until maxScanPages) {
+                val targetPage = (safePage - 1) * maxScanPages + 1 + offset
+                val url = "${normalizedBaseUrl()}?interface=search&q=$encodedQ&filter=all&page=$targetPage"
+                val (_, body) = executeGet(url)
+                if (body.isNullOrBlank()) break
+                val root = JsonParser.parseString(body).asJsonObject
+                val dataArr = root.getAsJsonArray("data") ?: break
+                lastRawCount = dataArr.size()
+                if (lastRawCount == 0) break
+
+                val parsed = parseDataArray(dataArr, contentFilter, genreFilter)
+                collected.addAll(parsed)
+                if (collected.size >= 18) break
+            }
+
+            val deduped = collected.distinctBy { it.id }
+            val hasMore = lastRawCount >= 15
+            Pair(deduped, hasMore)
+        } catch (_: Exception) {
+            Pair(emptyList(), false)
+        }
+    }
+
+    private fun parseDataArray(
+        dataArr: JsonArray,
+        contentFilter: String = "all",
+        genreFilter: String? = null
+    ): List<MediaItem> {
+        val results = mutableListOf<MediaItem>()
+        for (el in dataArr) {
+            if (!el.isJsonObject) continue
+            val obj = el.asJsonObject
+            val id = obj.get("id")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+            if (id.isBlank()) continue
+            val title = obj.get("title")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+                .ifBlank { "Unknown" }
+            val content = obj.get("content")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+            val category = obj.get("category")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+
+            val matchesTab = when (contentFilter.lowercase()) {
+                "movies" -> content == "movie" || content == "movies"
+                "series" -> content == "series" || content.contains("series") || content.contains("drama") || category.contains("series")
+                "drama" -> content.contains("drama") || category.contains("drama") || category.contains("korean") || category.contains("chinese") || category.contains("japanese")
+                "kdrama" -> category.contains("korean") || title.contains("korean", ignoreCase = true) || title.contains("kdrama", ignoreCase = true)
+                "cdrama" -> category.contains("chinese") || title.contains("chinese", ignoreCase = true) || title.contains("cdrama", ignoreCase = true)
+                "hollywood" -> category.contains("hollywood")
+                "bollywood" -> category.contains("bollywood")
+                else -> true
+            }
+            if (!matchesTab) continue
+
+            if (!genreFilter.isNullOrBlank()) {
+                val g = genreFilter.trim().lowercase()
+                val matchesGenre = category.contains(g) || content.contains(g) || title.lowercase().contains(g)
+                if (!matchesGenre) continue
+            }
+
+            val mediaType = when {
+                content == "movie" || content == "movies" -> MediaType.MOVIE
+                content.contains("drama") || category.contains("drama") -> MediaType.DRAMA
+                else -> MediaType.SERIES
+            }
+            val year = obj.get("year")?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotBlank() && it != "null" }
+            val thumb = obj.get("thumb")?.takeIf { !it.isJsonNull }?.asString?.trim()
+                ?: obj.get("poster")?.takeIf { !it.isJsonNull }?.asString?.trim()
+                ?: ""
+            val posterUrl = when {
+                thumb.startsWith("http://") || thumb.startsWith("https://") -> thumb
+                thumb.isNotBlank() -> "$imageCdnBase${thumb.trimStart('/')}"
+                else -> null
+            }
+
+            results.add(
+                MediaItem(
+                    id = "dramachi:$id",
+                    title = title,
+                    mediaType = mediaType,
+                    year = year,
+                    posterUrl = posterUrl,
+                    genres = listOfNotNull(category.takeIf { it.isNotBlank() }),
+                    provider = "dramachi"
+                )
+            )
+        }
+        return results
     }
 
     suspend fun resolveStreams(

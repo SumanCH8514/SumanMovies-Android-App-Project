@@ -15,6 +15,7 @@ import com.sumanonline.sumanmovies.data.models.ReAnimePlaybackInfo
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.AnimeXinGenre
 import com.sumanonline.sumanmovies.data.models.MoviesLeechGenre
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.data.models.ServerState
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
@@ -22,6 +23,7 @@ import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.data.models.TvChannel
 import com.sumanonline.sumanmovies.data.remote.animexin.AnimeXinMobileClient
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
+import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.models.MediaSegment
@@ -60,6 +62,7 @@ class MediaRepository(
     private val moviesModClient: MoviesModMobileClient = MoviesModMobileClient(),
     private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
+    private val dramachiClient: DramachiMobileClient = DramachiMobileClient(),
     private val theIntroDbClient: TheIntroDbClient = TheIntroDbClient(),
     private val userSyncManager: FirestoreUserSyncManager? = null
 ) {
@@ -648,6 +651,66 @@ class MediaRepository(
 
     suspend fun searchMoviesLeech(query: String, page: Int = 1): List<MediaItem> {
         val results = moviesLeechClient.search(query, page)
+        results.forEach { cacheItem(it) }
+        return results
+    }
+
+    suspend fun getHDHub4uCatalog(
+        categoryFilter: String? = null,
+        sortBy: String = "sort_by_date:desc",
+        page: Int = 1,
+        limit: Int = 24
+    ): Pair<List<MediaItem>, Int> {
+        val (results, totalPages) = hdHub4uClient.getCatalog(categoryFilter, sortBy, page, limit)
+        results.forEach { cacheItem(it) }
+        return results to totalPages
+    }
+
+    suspend fun getHDHub4uGenres(): List<ProviderCatalogGenre> {
+        return hdHub4uClient.getGenres()
+    }
+
+    suspend fun searchHDHub4u(query: String): List<MediaItem> {
+        val results = hdHub4uClient.search(query)
+        results.forEach { cacheItem(it) }
+        return results
+    }
+
+    suspend fun getFourKHdHubCatalog(
+        categoryPath: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val (results, hasMore) = fourKHdHubClient.getCatalog(categoryPath, page)
+        results.forEach { cacheItem(it) }
+        return results to hasMore
+    }
+
+    suspend fun getFourKHdHubGenres(): List<ProviderCatalogGenre> {
+        return fourKHdHubClient.getGenres()
+    }
+
+    suspend fun searchFourKHdHub(query: String): List<MediaItem> {
+        val results = fourKHdHubClient.search(query)
+        results.forEach { cacheItem(it) }
+        return results
+    }
+
+    suspend fun getDramachiCatalog(
+        contentFilter: String = "all",
+        genreFilter: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val (results, hasMore) = dramachiClient.getCatalog(contentFilter, genreFilter, page)
+        results.forEach { cacheItem(it) }
+        return results to hasMore
+    }
+
+    suspend fun getDramachiGenres(): List<ProviderCatalogGenre> {
+        return dramachiClient.getGenres()
+    }
+
+    suspend fun searchDramachi(query: String): List<MediaItem> {
+        val results = dramachiClient.search(query)
         results.forEach { cacheItem(it) }
         return results
     }

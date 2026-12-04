@@ -269,6 +269,7 @@ fun rememberPlayerGestureStateHolder(
 fun Modifier.playerSurfaceGestures(
     gestureHolder: PlayerGestureStateHolder,
     enabled: Boolean = true,
+    verticalGesturesEnabled: Boolean = true,
     isLocked: Boolean = false,
     isInPipMode: Boolean = false,
     onSingleTap: () -> Unit,
@@ -278,7 +279,7 @@ fun Modifier.playerSurfaceGestures(
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
 
     return this.then(
-        Modifier.pointerInput(gestureHolder, enabled, isLocked, isInPipMode) {
+        Modifier.pointerInput(gestureHolder, enabled, verticalGesturesEnabled, isLocked, isInPipMode) {
             val edgeGuardPx = GestureConfiguration.EDGE_INSET_GUARD_DP * density
             var lastTapTimeMs = 0L
 
@@ -290,7 +291,7 @@ fun Modifier.playerSurfaceGestures(
                 val startX = down.position.x
                 val startY = down.position.y
                 val nearEdge = startY < edgeGuardPx || startY > (viewportSize.height - edgeGuardPx)
-                val canVerticalSwipe = gestureHolder.isTouchSupported && !isLocked && !nearEdge
+                val canVerticalSwipe = verticalGesturesEnabled && gestureHolder.isTouchSupported && !isLocked && !nearEdge
 
                 val lockedZone = GestureMath.resolveGestureZone(
                     touchX = startX,

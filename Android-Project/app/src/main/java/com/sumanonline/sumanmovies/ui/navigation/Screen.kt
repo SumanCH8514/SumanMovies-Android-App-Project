@@ -18,6 +18,9 @@ sealed class Screen(val route: String) {
     object MoviesMod : Screen("moviesmod")
     object AnimeXin : Screen("animexin")
     object ReAnime : Screen("reanime")
+    object HDHub4u : Screen("hdhub4u")
+    object FourKHdHub : Screen("fourkhdhub")
+    object Dramachi : Screen("dramachi")
     object ReAnimeDetails : Screen("reanime_details/{mediaId}") {
         fun createRoute(mediaId: String) =
             "reanime_details/${java.net.URLEncoder.encode(mediaId, "UTF-8")}"

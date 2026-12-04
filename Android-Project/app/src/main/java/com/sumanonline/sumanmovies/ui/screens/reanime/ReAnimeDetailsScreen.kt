@@ -1381,7 +1381,8 @@ private fun EmbeddedAnimePlayer(
             .background(Color.Black)
             .playerSurfaceGestures(
                 gestureHolder = gestureHolder,
-                enabled = isFullscreen && !state.isWebEmbedMode && !anyOverlayOpen,
+                enabled = !state.isWebEmbedMode && !anyOverlayOpen,
+                verticalGesturesEnabled = isFullscreen,
                 onSingleTap = { showControls = !showControls },
                 onDoubleTap = { offset, viewportSize ->
                     val width = viewportSize.width

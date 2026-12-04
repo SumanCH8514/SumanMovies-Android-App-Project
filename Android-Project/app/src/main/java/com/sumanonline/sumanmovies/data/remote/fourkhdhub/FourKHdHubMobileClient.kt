@@ -23,6 +23,7 @@ import com.sumanonline.sumanmovies.data.models.MediaItem
 
 
 import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 
 
 
@@ -159,6 +160,60 @@ class FourKHdHubMobileClient {
 
 
 
+    }
+
+    fun getGenres(): List<ProviderCatalogGenre> = listOf(
+        ProviderCatalogGenre("2160p HDR", "/category/2160p-HDR/"),
+        ProviderCatalogGenre("Hindi Movies", "/category/hindi-movies/"),
+        ProviderCatalogGenre("English Movies", "/category/english-movies/"),
+        ProviderCatalogGenre("Hindi Series", "/category/hindi-series/"),
+        ProviderCatalogGenre("English Series", "/category/english-series/"),
+        ProviderCatalogGenre("Korean Series", "/category/korean-series/"),
+        ProviderCatalogGenre("Drama Series", "/category/drama-series/"),
+        ProviderCatalogGenre("Anime", "/category/anime/"),
+        ProviderCatalogGenre("Netflix", "/category/netflix/"),
+        ProviderCatalogGenre("Amazon Prime Video", "/category/amazon_prime_video/"),
+        ProviderCatalogGenre("Disney+", "/category/disney/"),
+        ProviderCatalogGenre("Apple TV+", "/category/apple_tv/"),
+        ProviderCatalogGenre("HBO Max", "/category/hbo_max/"),
+        ProviderCatalogGenre("JioHotstar", "/category/jiohotstar/")
+    )
+
+    suspend fun getCatalog(
+        categoryPath: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val safePage = page.coerceAtLeast(1)
+            val normalizedPath = categoryPath?.trim()?.takeIf { it.isNotBlank() && it != "all" }
+                ?.let { raw ->
+                    val withLeading = if (raw.startsWith("/")) raw else "/$raw"
+                    if (withLeading.endsWith("/")) withLeading else "$withLeading/"
+                } ?: "/"
+            val targetUrl = if (safePage > 1) {
+                "$baseUrl${normalizedPath}page/$safePage/"
+            } else {
+                "$baseUrl$normalizedPath"
+            }
+
+            val request = Request.Builder()
+                .url(targetUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.5")
+                .header("Referer", "$baseUrl/")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val html = response.body?.string()
+                if (!response.isSuccessful || html == null) return@withContext Pair(emptyList(), false)
+                val items = parseSearchHtml(html).distinctBy { it.id }
+                val hasMore = items.isNotEmpty() && html.contains("/page/${safePage + 1}/")
+                Pair(items, hasMore)
+            }
+        } catch (_: Exception) {
+            Pair(emptyList(), false)
+        }
     }
 
 

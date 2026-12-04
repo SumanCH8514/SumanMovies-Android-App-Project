@@ -65,6 +65,12 @@ import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeScreen
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeViewModel
+import com.sumanonline.sumanmovies.ui.screens.hdhub4u.HDHub4uScreen
+import com.sumanonline.sumanmovies.ui.screens.hdhub4u.HDHub4uViewModel
+import com.sumanonline.sumanmovies.ui.screens.fourkhdhub.FourKHdHubScreen
+import com.sumanonline.sumanmovies.ui.screens.fourkhdhub.FourKHdHubViewModel
+import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiScreen
+import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UScreen
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UViewModel
@@ -347,6 +353,15 @@ fun AppNavigation(
                         onNavigateToReAnime = {
                             navController.navigate(Screen.ReAnime.route)
                         },
+                        onNavigateToHDHub4u = {
+                            navController.navigate(Screen.HDHub4u.route)
+                        },
+                        onNavigateToFourKHdHub = {
+                            navController.navigate(Screen.FourKHdHub.route)
+                        },
+                        onNavigateToDramachi = {
+                            navController.navigate(Screen.Dramachi.route)
+                        },
                         onNavigateToLiveTv = {
                             navController.navigate(Screen.LiveTv.route)
                         },
@@ -579,6 +594,57 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.HDHub4u.route) {
+                    val hdHub4uViewModel = remember(repository) { HDHub4uViewModel(repository) }
+                    HDHub4uScreen(
+                        viewModel = hdHub4uViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.HDHUB4U)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.HDHUB4U
+                            )
+                        }
+                    )
+                }
+
+                composable(Screen.FourKHdHub.route) {
+                    val fourKHdHubViewModel = remember(repository) { FourKHdHubViewModel(repository) }
+                    FourKHdHubScreen(
+                        viewModel = fourKHdHubViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.FOURKHDHUB)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.FOURKHDHUB
+                            )
+                        }
+                    )
+                }
+
+                composable(Screen.Dramachi.route) {
+                    val dramachiViewModel = remember(repository) { DramachiViewModel(repository) }
+                    DramachiScreen(
+                        viewModel = dramachiViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.DRAMACHI)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.DRAMACHI
+                            )
+                        }
+                    )
+                }
+
                 composable(
                     route = Screen.ReAnimeDetails.route,
                     arguments = listOf(
@@ -606,6 +672,9 @@ fun AppNavigation(
                         onNavigateToAnimeXin = { navController.navigate(Screen.AnimeXin.route) },
                         onNavigateToMoviesMod = { navController.navigate(Screen.MoviesMod.route) },
                         onNavigateToReAnime = { navController.navigate(Screen.ReAnime.route) },
+                        onNavigateToHDHub4u = { navController.navigate(Screen.HDHub4u.route) },
+                        onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },
+                        onNavigateToDramachi = { navController.navigate(Screen.Dramachi.route) },
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->
                             navController.navigate(Screen.CategoryMedia.createRoute(key, title))

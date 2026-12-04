@@ -103,6 +103,9 @@ fun CatalogScreen(
     onNavigateToAnimeXin: (() -> Unit)? = null,
     onNavigateToMoviesMod: (() -> Unit)? = null,
     onNavigateToReAnime: (() -> Unit)? = null,
+    onNavigateToHDHub4u: (() -> Unit)? = null,
+    onNavigateToFourKHdHub: (() -> Unit)? = null,
+    onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToLiveTv: (() -> Unit)? = null,
     onNavigateToAllProviders: (() -> Unit)? = null,
     onNavigateToCategory: ((String, String) -> Unit)? = null,
@@ -418,7 +421,7 @@ fun CatalogScreen(
                                 description = "High-speed Bollywood, Hollywood & dual-audio releases",
                                 icon = Icons.Default.CloudDownload,
                                 accentColor = accent,
-                                onClick = { onNavigateToCategory?.invoke("indian_cinema", "HDHub4u - Bollywood & Dual Audio") ?: onNavigateToAllProviders?.invoke() },
+                                onClick = { onNavigateToHDHub4u?.invoke() ?: onNavigateToCategory?.invoke("indian_cinema", "HDHub4u - Bollywood & Dual Audio") ?: onNavigateToAllProviders?.invoke() },
                                 modifier = Modifier.width(200.dp)
                             )
                         }
@@ -430,7 +433,7 @@ fun CatalogScreen(
                                 description = "Ultra HD 4K & 1080p cinema collection with direct streams",
                                 icon = Icons.Default.HighQuality,
                                 accentColor = accent,
-                                onClick = { onNavigateToCategory?.invoke("top_rated", "4KHDHub - Ultra HD Cinema") ?: onNavigateToAllProviders?.invoke() },
+                                onClick = { onNavigateToFourKHdHub?.invoke() ?: onNavigateToCategory?.invoke("top_rated", "4KHDHub - Ultra HD Cinema") ?: onNavigateToAllProviders?.invoke() },
                                 modifier = Modifier.width(200.dp)
                             )
                         }
@@ -442,7 +445,7 @@ fun CatalogScreen(
                                 description = "Asian dramas, K-dramas, C-dramas & multi-language series",
                                 icon = Icons.Default.Subtitles,
                                 accentColor = accent,
-                                onClick = { onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToAllProviders?.invoke() },
+                                onClick = { onNavigateToDramachi?.invoke() ?: onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToAllProviders?.invoke() },
                                 modifier = Modifier.width(200.dp)
                             )
                         }

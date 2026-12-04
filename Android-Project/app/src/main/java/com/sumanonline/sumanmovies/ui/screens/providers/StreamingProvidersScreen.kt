@@ -86,6 +86,9 @@ fun StreamingProvidersScreen(
     onNavigateToAnimeXin: (() -> Unit)? = null,
     onNavigateToMoviesMod: (() -> Unit)? = null,
     onNavigateToReAnime: (() -> Unit)? = null,
+    onNavigateToHDHub4u: (() -> Unit)? = null,
+    onNavigateToFourKHdHub: (() -> Unit)? = null,
+    onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
     val accent = LocalAppAccent.current.color
@@ -169,7 +172,7 @@ fun StreamingProvidersScreen(
                 icon = Icons.Default.CloudDownload,
                 tags = listOf("Bollywood", "South Dubbed", "1080p / 4K", "Direct CDN"),
                 actionLabel = "Browse Indian Cinema",
-                onAction = { onNavigateToCategory?.invoke("indian_cinema", "HDHub4u - Bollywood & Dual Audio") ?: onNavigateToPlay4U() }
+                onAction = { onNavigateToHDHub4u?.invoke() ?: onNavigateToCategory?.invoke("indian_cinema", "HDHub4u - Bollywood & Dual Audio") ?: onNavigateToPlay4U() }
             ),
             ProviderInfo(
                 id = "fourkhdhub",
@@ -180,7 +183,7 @@ fun StreamingProvidersScreen(
                 icon = Icons.Default.HighQuality,
                 tags = listOf("4K UHD", "2160p", "High Bitrate", "Dual Audio"),
                 actionLabel = "Browse 4K Collection",
-                onAction = { onNavigateToCategory?.invoke("top_rated", "4KHDHub - Ultra HD Cinema") ?: onNavigateToPlay4U() }
+                onAction = { onNavigateToFourKHdHub?.invoke() ?: onNavigateToCategory?.invoke("top_rated", "4KHDHub - Ultra HD Cinema") ?: onNavigateToPlay4U() }
             ),
             ProviderInfo(
                 id = "dramachi",
@@ -191,7 +194,7 @@ fun StreamingProvidersScreen(
                 icon = Icons.Default.Subtitles,
                 tags = listOf("K-Drama", "C-Drama", "Multi-Language Subs", "Full Seasons"),
                 actionLabel = "Browse Dramas",
-                onAction = { onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToPlay4U() }
+                onAction = { onNavigateToDramachi?.invoke() ?: onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToPlay4U() }
             ),
             ProviderInfo(
                 id = "reanime",

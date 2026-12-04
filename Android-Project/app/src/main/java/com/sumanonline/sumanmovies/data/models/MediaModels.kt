@@ -25,6 +25,12 @@ data class MediaItem(
     val provider: String = "tmdb"
 )
 
+data class ProviderCatalogGenre(
+    val name: String,
+    val filterValue: String,
+    val count: Int = 0
+)
+
 data class TrailerItem(
     val id: String,
     val title: String,
