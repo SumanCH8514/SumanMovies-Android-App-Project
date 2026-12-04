@@ -19,9 +19,11 @@ import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.util.MediaMatcher
+import com.sumanonline.sumanmovies.util.StreamHealthValidator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
@@ -92,9 +94,11 @@ class PlaybackResolver(
                     StreamingServer.MOVIESLEECH -> resolveMoviesLeech(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.MOVIESMOD -> resolveMoviesMod(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.NXSHA -> emptyList<StreamSource>() to emptyList<SubtitleTrack>()
                 }
 
-                val validStreams = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
+                val preFiltered = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
+                val validStreams = filterValidPixelDrainStreams(preFiltered)
 
                 when {
                     validStreams.isNotEmpty() -> {
@@ -972,6 +976,44 @@ class PlaybackResolver(
             return hdhub.copy(url = hdhub.url.replace("&amp;", "&"), isLockerUrl = false)
         }
         return null
+    }
+
+    suspend fun resolveHdhub4uMirrors(url: String): List<com.sumanonline.sumanmovies.data.models.StreamMirror> {
+        return hdHub4uClient.resolveAllMirrorsForUrl(url.trim())
+    }
+
+    suspend fun filterValidPixelDrainStreams(streams: List<StreamSource>): List<StreamSource> = coroutineScope {
+        val hasAnyPixelDrain = streams.any {
+            StreamHealthValidator.extractPixelDrainId(it.url) != null ||
+                it.mirrors.any { m -> StreamHealthValidator.extractPixelDrainId(m.url) != null }
+        }
+        if (!hasAnyPixelDrain) return@coroutineScope streams
+
+        streams.map { stream ->
+            async(Dispatchers.IO) {
+                val mainPdId = StreamHealthValidator.extractPixelDrainId(stream.url)
+                val verifiedMainUrl = if (mainPdId != null) {
+                    StreamHealthValidator.verifyPixelDrainMediaUrl(stream.url) ?: return@async null
+                } else {
+                    stream.url
+                }
+
+                val filteredMirrors = if (stream.mirrors.isNotEmpty()) {
+                    stream.mirrors.mapNotNull { mirror ->
+                        if (StreamHealthValidator.extractPixelDrainId(mirror.url) != null) {
+                            val verifiedMirrorUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
+                            if (verifiedMirrorUrl != null) mirror.copy(url = verifiedMirrorUrl, isOnline = true) else null
+                        } else {
+                            mirror
+                        }
+                    }
+                } else {
+                    stream.mirrors
+                }
+
+                stream.copy(url = verifiedMainUrl, mirrors = filteredMirrors)
+            }
+        }.awaitAll().filterNotNull()
     }
 
     private fun determineBestQuality(streams: List<StreamSource>): String {

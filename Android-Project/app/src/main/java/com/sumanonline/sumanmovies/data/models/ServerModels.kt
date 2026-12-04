@@ -14,7 +14,8 @@ enum class StreamingServer(
     KMDL("kmdl", "KMDL", "Cloud Drive"),
     MOVIESLEECH("moviesleech", "MoviesLeech", "1080p / 4K"),
     MOVIESMOD("moviesmod", "MoviesMod", "Dual Audio"),
-    ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime");
+    ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
+    NXSHA("nxsha", "Nxsha", "Direct DL");
 
     companion object {
         fun fromId(id: String?): StreamingServer {
@@ -22,7 +23,8 @@ enum class StreamingServer(
         }
 
         fun getAvailableServers(isAnime: Boolean = false, hasReAnime: Boolean = false): List<StreamingServer> {
-            return if (isAnime || hasReAnime) entries else entries.filter { it != REANIME && it != ANIMEXIN }
+            val base = entries.filter { it != NXSHA }
+            return if (isAnime || hasReAnime) base else base.filter { it != REANIME && it != ANIMEXIN }
         }
     }
 }

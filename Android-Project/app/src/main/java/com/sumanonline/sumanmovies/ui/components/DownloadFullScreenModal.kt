@@ -106,10 +106,16 @@ fun getQualityBucket(stream: StreamSource): String {
     val c = stream.category.lowercase()
     val t = (stream.title ?: stream.label).lowercase()
     return when {
-        q.contains("2160") || q.contains("4k") || c.contains("2160") || c.contains("4k") || t.contains("2160") || t.contains("4k") -> "4K"
-        q.contains("1080") || q.contains("fhd") || c.contains("1080") || t.contains("1080") || t.contains("fhd") -> "1080p"
-        q.contains("720") || q.contains("hd") || c.contains("720") || t.contains("720") -> "720p"
-        q.contains("360") || q.contains("480") || q.contains("sd") || c.contains("360") || c.contains("480") || t.contains("360") || t.contains("480") -> "360p"
+        q.contains("2160") || q.contains("4k") -> "4K"
+        q.contains("1080") || q.contains("fhd") -> "1080p"
+        q.contains("720") -> "720p"
+        q.contains("480") -> "480p"
+        q.contains("360") || q.contains("sd") -> "360p"
+        c.contains("2160") || c.contains("4k") || t.contains("2160") || Regex("""\b4k\b""").containsMatchIn(t) -> "4K"
+        c.contains("1080") || t.contains("1080") || t.contains("fhd") -> "1080p"
+        c.contains("720") || t.contains("720") || q.contains("hd") -> "720p"
+        c.contains("480") || t.contains("480") -> "480p"
+        c.contains("360") || t.contains("360") -> "360p"
         else -> "1080p"
     }
 }
@@ -123,6 +129,8 @@ fun DownloadFullScreenModal(
     serverStates: Map<StreamingServer, ServerState> = emptyMap(),
     isAnime: Boolean = false,
     resolvingStreamUrl: String? = null,
+    expandingMirrorUrls: Set<String> = emptySet(),
+    onExpandStreamMirrors: ((StreamSource) -> Unit)? = null,
     onSelectServer: (StreamingServer) -> Unit,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
@@ -137,6 +145,7 @@ fun DownloadFullScreenModal(
             QualityCategoryMeta("4K", "4K", "Ultra HD (2160p)", "HDR10 / DV", Color(0xFFF59E0B), Color(0xFF78350F).copy(alpha = 0.5f)),
             QualityCategoryMeta("1080p", "1080p", "Full HD", "60FPS BluRay", Color(0xFF10B981), Color(0xFF064E3B).copy(alpha = 0.5f)),
             QualityCategoryMeta("720p", "720p", "HD Standard", "WEB-DL", Color(0xFF3B82F6), Color(0xFF1E3A8A).copy(alpha = 0.5f)),
+            QualityCategoryMeta("480p", "480p", "SD Standard", "Compact", Color(0xFF8B5CF6), Color(0xFF3B0764).copy(alpha = 0.5f)),
             QualityCategoryMeta("360p", "360p", "Data Saver", "HEVC x265", Color(0xFFA855F7), Color(0xFF4C1D95).copy(alpha = 0.5f))
         )
     }
@@ -153,8 +162,10 @@ fun DownloadFullScreenModal(
             .groupBy { getQualityBucket(it) }
     }
 
-    val expandedCategories = remember(server, streams) {
-        mutableStateMapOf<String, Boolean>().apply {
+    val expandedCategories = remember(server) { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(server, streams.isEmpty()) {
+        if (server != StreamingServer.HDHUB4U && streams.isNotEmpty() && expandedCategories.isEmpty()) {
             val defaultCategory = when {
                 groupedStreams.containsKey("720p") && groupedStreams["720p"]?.isNotEmpty() == true -> "720p"
                 groupedStreams.containsKey("1080p") && groupedStreams["1080p"]?.isNotEmpty() == true -> "1080p"
@@ -163,7 +174,7 @@ fun DownloadFullScreenModal(
                 }?.id
             }
             if (defaultCategory != null) {
-                put(defaultCategory, true)
+                expandedCategories[defaultCategory] = true
             }
         }
     }
@@ -175,14 +186,16 @@ fun DownloadFullScreenModal(
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
-                StreamingServer.REANIME
+                StreamingServer.REANIME,
+                StreamingServer.NXSHA
             )
         } else {
             listOf(
                 StreamingServer.FOURKHDHUB,
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
-                StreamingServer.MOVIEBOX
+                StreamingServer.MOVIEBOX,
+                StreamingServer.NXSHA
             )
         }
     }
@@ -370,6 +383,7 @@ fun DownloadFullScreenModal(
                             StreamingServer.MOVIESLEECH -> "MoviesLeech"
                             StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
+                            StreamingServer.NXSHA -> "Nxsha"
                         }
 
                         Row(
@@ -545,7 +559,11 @@ fun DownloadFullScreenModal(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Retry Live Fetch", color = Color.White, fontSize = 13.sp)
+                                Text(
+                                    text = if (server == StreamingServer.NXSHA) "Solve Security Check" else "Retry Live Fetch",
+                                    color = Color.White,
+                                    fontSize = 13.sp
+                                )
                             }
                             if (fallbackDownloadProvider != null) {
                                 val fallbackLabel = if (fallbackDownloadProvider == StreamingServer.FOURKHDHUB) {
@@ -576,6 +594,41 @@ fun DownloadFullScreenModal(
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (server == StreamingServer.HDHUB4U) {
+                            items(streams, key = { it.url }) { stream ->
+                                val isExpanded = expandedCategories[stream.url] == true
+                                Hdhub4uTitleAccordionCard(
+                                    stream = stream,
+                                    isExpanded = isExpanded,
+                                    isExpandingMirrors = expandingMirrorUrls.contains(stream.url),
+                                    resolvingStreamUrl = resolvingStreamUrl,
+                                    onToggleExpand = {
+                                        val nextExpanded = !isExpanded
+                                        expandedCategories[stream.url] = nextExpanded
+                                        if (nextExpanded && stream.mirrors.isEmpty()) {
+                                            onExpandStreamMirrors?.invoke(stream)
+                                        }
+                                    },
+                                    onDownload = { mirror -> onDownloadStream(stream, mirror) },
+                                    onCopyLink = { mirror ->
+                                        if (onCopyLinkStream != null) {
+                                            onCopyLinkStream(stream, mirror)
+                                        } else {
+                                            val targetUrl = mirror?.url ?: stream.url
+                                            try {
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                val clip = ClipData.newPlainText("Direct Video Link", targetUrl)
+                                                clipboard.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Direct link copied to clipboard", Toast.LENGTH_SHORT).show()
+                                            } catch (_: Exception) {
+                                                clipboardManager.setText(AnnotatedString(targetUrl))
+                                                Toast.makeText(context, "Direct link copied to clipboard", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        } else {
                         val activeCategories = standardCategories.filter {
                             groupedStreams[it.id]?.isNotEmpty() == true
                         }.ifEmpty {
@@ -745,6 +798,7 @@ fun DownloadFullScreenModal(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1032,6 +1086,314 @@ fun DownloadOptionCardV2(
                                     tint = Color(0xFFCBD5E1),
                                     modifier = Modifier.size(14.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Hdhub4uTitleAccordionCard(
+    stream: StreamSource,
+    isExpanded: Boolean,
+    isExpandingMirrors: Boolean,
+    resolvingStreamUrl: String?,
+    onToggleExpand: () -> Unit,
+    onDownload: (StreamMirror?) -> Unit,
+    onCopyLink: (StreamMirror?) -> Unit
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "hdhubRotation"
+    )
+    val rawTitle = (stream.title ?: stream.label).ifBlank { stream.quality }
+    val sizeText = stream.getDisplayFileSize()
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF121217))
+            .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(16.dp))
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleExpand() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = rawTitle,
+                        color = Color.White,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!sizeText.isNullOrBlank() && !rawTitle.contains(sizeText, ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = sizeText,
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val countLabel = when {
+                        isExpandingMirrors -> "Loading..."
+                        stream.mirrors.isNotEmpty() -> "${stream.mirrors.size} ${if (stream.mirrors.size == 1) "Server" else "Servers"}"
+                        else -> "Servers"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF1E293B))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = countLabel,
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.06f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (isExpanded) "Collapse" else "Expand",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .rotate(rotation)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isExpandingMirrors && stream.mirrors.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF0C0C10))
+                                .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFFE50914),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Fetching available server links...",
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    } else if (stream.mirrors.isNotEmpty()) {
+                        stream.mirrors.forEach { mirror ->
+                            val isResolvingThis = resolvingStreamUrl == mirror.url
+                            val isDirect = !mirror.isLocker
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF0C0C10))
+                                    .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDirect) Color(0xFF22C55E) else Color(0xFFF59E0B))
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = mirror.name,
+                                            color = Color.White,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isDirect) "Direct Link" else "Server Link",
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Button(
+                                        onClick = { onDownload(mirror) },
+                                        enabled = !isResolvingThis,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFFE50914),
+                                            disabledContainerColor = Color(0xFFE50914).copy(alpha = 0.6f)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        if (isResolvingThis) {
+                                            CircularProgressIndicator(
+                                                color = Color.White,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Default.FileDownload,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = "Download",
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF181820))
+                                            .border(1.dp, Color(0xFF282834), RoundedCornerShape(10.dp))
+                                            .clickable { onCopyLink(mirror) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Copy Link",
+                                            tint = Color(0xFFCBD5E1),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val isResolvingDirect = resolvingStreamUrl == stream.url
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF0C0C10))
+                                .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Direct Server",
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Button(
+                                    onClick = { onDownload(null) },
+                                    enabled = !isResolvingDirect,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE50914)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    if (isResolvingDirect) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.FileDownload,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Download",
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF181820))
+                                        .border(1.dp, Color(0xFF282834), RoundedCornerShape(10.dp))
+                                        .clickable { onCopyLink(null) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = "Copy Link",
+                                        tint = Color(0xFFCBD5E1),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
                     }

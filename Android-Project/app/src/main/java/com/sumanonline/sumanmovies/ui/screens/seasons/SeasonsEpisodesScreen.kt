@@ -46,6 +46,7 @@ import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.ui.components.DownloadFullScreenModal
+import com.sumanonline.sumanmovies.ui.components.NxshaVerificationDialog
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
@@ -272,6 +273,8 @@ fun SeasonsEpisodesScreen(
             isLoading = state.isDownloadModalLoading,
             serverStates = state.serverStates,
             resolvingStreamUrl = state.resolvingStreamUrl,
+            expandingMirrorUrls = state.expandingMirrorUrls,
+            onExpandStreamMirrors = { stream -> viewModel.expandStreamMirrors(activeServer, stream) },
             onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
             onDismiss = { viewModel.closeDownloadModal() },
             onRefresh = { viewModel.retryDownloadFetch() },
@@ -284,5 +287,14 @@ fun SeasonsEpisodesScreen(
                 viewModel.copyDirectStreamLink(context, stream, mirror)
             }
         )
+
+        if (state.showNxshaVerification && !state.nxshaTargetUrl.isNullOrBlank()) {
+            NxshaVerificationDialog(
+                targetUrl = state.nxshaTargetUrl!!,
+                title = pageTitle,
+                onLinksExtracted = { extracted -> viewModel.onNxshaLinksExtracted(extracted) },
+                onDismiss = { viewModel.dismissNxshaVerification() }
+            )
+        }
     }
 }

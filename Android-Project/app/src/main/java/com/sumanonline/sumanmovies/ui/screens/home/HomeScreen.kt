@@ -56,6 +56,7 @@ import com.sumanonline.sumanmovies.data.local.entities.WatchHistoryEntity
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.ui.components.ContinueWatchingOptionsSheet
 import com.sumanonline.sumanmovies.ui.components.DownloadFullScreenModal
+import com.sumanonline.sumanmovies.ui.components.NxshaVerificationDialog
 import com.sumanonline.sumanmovies.ui.components.TopMinimalBar
 import com.sumanonline.sumanmovies.ui.screens.customization.HomeTabsStyle
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
@@ -82,6 +83,7 @@ fun HomeScreen(
     val context = LocalContext.current
     var showClearContinueWatchingDialog by remember { mutableStateOf(false) }
     var selectedContinueOptionsItem by remember { mutableStateOf<WatchHistoryEntity?>(null) }
+    var activeHeroImageUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.userToastMessage) {
         state.userToastMessage?.let { msg ->
@@ -114,7 +116,8 @@ fun HomeScreen(
                             isBookmarked = { item -> state.bookmarkedIds.contains(item.id) },
                             onPlayClick = { onPlayClick(it) },
                             onBookmarkClick = { viewModel.toggleBookmark(it) },
-                            onInfoClick = { onMediaClick(it) }
+                            onInfoClick = { onMediaClick(it) },
+                            onActiveImageChanged = { activeHeroImageUrl = it }
                         )
 
                         if (homeTabsStyle == HomeTabsStyle.TOP_GLASS) {
@@ -127,6 +130,7 @@ fun HomeScreen(
                             )
                         } else {
                             TopMinimalBar(
+                                ambientImageUrl = activeHeroImageUrl,
                                 onSearchClick = onSearchClick,
                                 modifier = Modifier.align(Alignment.TopCenter)
                             )
@@ -421,6 +425,8 @@ fun HomeScreen(
                 serverStates = state.downloadServerStates,
                 isAnime = state.downloadIsAnime,
                 resolvingStreamUrl = state.resolvingStreamUrl,
+                expandingMirrorUrls = state.expandingMirrorUrls,
+                onExpandStreamMirrors = { stream -> viewModel.expandStreamMirrors(activeServer, stream) },
                 onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
                 onDismiss = { viewModel.closeDownloadModal() },
                 onRefresh = { viewModel.retryDownloadFetch() },
@@ -433,6 +439,15 @@ fun HomeScreen(
                     viewModel.copyDirectStreamLink(context, stream, mirror)
                 }
             )
+
+            if (state.showNxshaVerification && !state.nxshaTargetUrl.isNullOrBlank()) {
+                NxshaVerificationDialog(
+                    targetUrl = state.nxshaTargetUrl!!,
+                    title = state.downloadPageTitle,
+                    onLinksExtracted = { extracted -> viewModel.onNxshaLinksExtracted(extracted) },
+                    onDismiss = { viewModel.dismissNxshaVerification() }
+                )
+            }
         }
     }
 }

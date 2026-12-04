@@ -19,6 +19,7 @@ import com.sumanonline.sumanmovies.data.models.StreamMirror
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.remote.nxsha.NxshaLinkExtractor
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +42,15 @@ data class DetailsUiState(
     val episodes: List<Episode> = emptyList(),
     val selectedServer: StreamingServer = StreamingServer.MOVIEBOX,
     val serverStates: Map<StreamingServer, ServerState> = StreamingServer.entries.associateWith {
-        ServerState(server = it, status = ServerAvailability.CHECKING)
+        if (it == StreamingServer.NXSHA) {
+            ServerState(
+                server = it,
+                status = ServerAvailability.CONTENT_UNAVAILABLE,
+                errorMessage = "Solve the Security Check to unlock Nxsha direct links."
+            )
+        } else {
+            ServerState(server = it, status = ServerAvailability.CHECKING)
+        }
     },
     val availableStreams: List<StreamSource> = emptyList(),
     val isFavorite: Boolean = false,
@@ -56,7 +65,10 @@ data class DetailsUiState(
     val qualityModalServer: StreamingServer? = null,
     val isQualityModalLoading: Boolean = false,
     val resolvingStreamUrl: String? = null,
-    val isDirectPlaying: Boolean = false
+    val expandingMirrorUrls: Set<String> = emptySet(),
+    val isDirectPlaying: Boolean = false,
+    val showNxshaVerification: Boolean = false,
+    val nxshaTargetUrl: String? = null
 )
 
 class DetailsViewModel(
@@ -349,8 +361,33 @@ class DetailsViewModel(
             val isMovie = d.mediaType == MediaType.MOVIE
             val actualSeason = if (isMovie) 0 else _uiState.value.selectedSeason
             val actualEpisode = if (isMovie) 0 else _uiState.value.episodes.firstOrNull()?.episodeNumber ?: 1
-
             val yr = d.year ?: d.releaseDate?.take(4)
+
+            if (server == StreamingServer.NXSHA) {
+                val tmdbId = d.tmdbId ?: repository.resolveTmdbId(mediaId, d.title, d.mediaType, yr)
+                if (tmdbId == null) {
+                    _uiState.update { state ->
+                        val updated = state.serverStates.toMutableMap()
+                        updated[StreamingServer.NXSHA] = ServerState(
+                            server = StreamingServer.NXSHA,
+                            status = ServerAvailability.NOT_FOUND,
+                            errorMessage = "TMDB ID not available for Nxsha."
+                        )
+                        state.copy(serverStates = updated, isQualityModalLoading = false)
+                    }
+                } else {
+                    val url = NxshaLinkExtractor.buildUrl(tmdbId, d.mediaType, actualSeason, actualEpisode)
+                    _uiState.update {
+                        it.copy(
+                            showNxshaVerification = true,
+                            nxshaTargetUrl = url,
+                            isQualityModalLoading = false
+                        )
+                    }
+                }
+                return@launch
+            }
+
             val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
             val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, forceRefresh, absEp)
             _uiState.update { state ->
@@ -364,6 +401,87 @@ class DetailsViewModel(
                         state.availableStreams
                     },
                     isQualityModalLoading = false
+                )
+            }
+        }
+    }
+
+    fun onNxshaLinksExtracted(streams: List<StreamSource>) {
+        _uiState.update {
+            it.copy(
+                showNxshaVerification = false,
+                isQualityModalLoading = true
+            )
+        }
+        viewModelScope.launch {
+            val verifiedStreams = try {
+                repository.filterValidPixelDrainStreams(streams)
+            } catch (_: Exception) {
+                streams
+            }
+            _uiState.update { state ->
+                val updated = state.serverStates.toMutableMap()
+                updated[StreamingServer.NXSHA] = ServerState(
+                    server = StreamingServer.NXSHA,
+                    status = if (verifiedStreams.isNotEmpty()) ServerAvailability.AVAILABLE else ServerAvailability.CONTENT_UNAVAILABLE,
+                    streams = verifiedStreams,
+                    bestQuality = verifiedStreams.firstOrNull()?.quality,
+                    errorMessage = if (verifiedStreams.isEmpty()) "No valid media links found after Security Check." else null
+                )
+                state.copy(
+                    serverStates = updated,
+                    showNxshaVerification = false,
+                    isQualityModalLoading = false
+                )
+            }
+        }
+    }
+
+    fun dismissNxshaVerification() {
+        _uiState.update { state ->
+            val updated = state.serverStates.toMutableMap()
+            val currentNxsha = updated[StreamingServer.NXSHA]
+            if (currentNxsha == null || currentNxsha.streams.isEmpty()) {
+                updated[StreamingServer.NXSHA] = ServerState(
+                    server = StreamingServer.NXSHA,
+                    status = ServerAvailability.CONTENT_UNAVAILABLE,
+                    errorMessage = "Solve the Security Check to unlock Nxsha direct links."
+                )
+            }
+            state.copy(
+                serverStates = updated,
+                showNxshaVerification = false,
+                isQualityModalLoading = false
+            )
+        }
+    }
+
+    fun expandStreamMirrors(server: StreamingServer, stream: StreamSource) {
+        if (server != StreamingServer.HDHUB4U) return
+        if (stream.mirrors.isNotEmpty() || _uiState.value.expandingMirrorUrls.contains(stream.url)) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(expandingMirrorUrls = it.expandingMirrorUrls + stream.url) }
+            val resolvedMirrors = try {
+                repository.resolveHdhub4uMirrors(stream.url)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            _uiState.update { state ->
+                val serverState = state.serverStates[server]
+                val updatedStates = if (serverState != null && resolvedMirrors.isNotEmpty()) {
+                    val newStreams = serverState.streams.map { s ->
+                        if (s.url == stream.url) s.copy(mirrors = resolvedMirrors) else s
+                    }
+                    state.serverStates.toMutableMap().apply {
+                        put(server, serverState.copy(streams = newStreams))
+                    }
+                } else {
+                    state.serverStates
+                }
+                state.copy(
+                    serverStates = updatedStates,
+                    expandingMirrorUrls = state.expandingMirrorUrls - stream.url
                 )
             }
         }

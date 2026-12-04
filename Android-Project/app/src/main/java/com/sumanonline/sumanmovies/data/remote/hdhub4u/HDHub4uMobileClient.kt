@@ -655,14 +655,12 @@ class HDHub4uMobileClient {
 
             val isPdLink = lockerUrl.contains("pixeldrain")
             val effectiveUrl = if (isPdLink) StreamHealthValidator.normalizeDirectUrl(lockerUrl) else lockerUrl
-            val mirrorName = when {
-                effectiveUrl.contains("hubdrive") -> "HubDrive"
-                effectiveUrl.contains("greenmotors") -> "HubCloud (GreenMotors)"
-                effectiveUrl.contains("hubcdn") -> "HubCDN Instant"
-                effectiveUrl.contains("pixeldrain") -> "PixelDrain Direct"
-                else -> "HDHub4u Fast Mirror"
+            val mirrorList = if (isPdLink) {
+                listOf(StreamMirror(name = "PixelDrain Direct", url = effectiveUrl, isLocker = false, isOnline = true))
+            } else {
+                emptyList()
             }
-            val mirrorList = listOf(StreamMirror(name = mirrorName, url = effectiveUrl, isLocker = !isPdLink))
+            val parsedSize = Regex("""\b(\d+(?:\.\d+)?\s*(?:GB|MB))\b""", RegexOption.IGNORE_CASE).find(labelText)?.groupValues?.get(1)?.uppercase()
 
             val isMkv = labelText.contains(".mkv", ignoreCase = true) || labelText.contains("mkv", ignoreCase = true) || labelText.contains("bluray", ignoreCase = true)
             if (seenUrls.add(effectiveUrl)) {
@@ -677,9 +675,10 @@ class HDHub4uMobileClient {
                         ),
                         directFile = true,
                         codec = if (labelText.contains("HEVC", ignoreCase = true) || quality.contains("4K")) "HEVC" else "H.264",
-                        label = "HDhub4u $quality ${if (labelText.contains("10Bit", ignoreCase = true)) "10Bit" else ""}".trim(),
+                        label = labelText.ifBlank { "HDhub4u $quality" },
                         provider = "hdhub4u",
                         title = labelText.ifBlank { "HDhub4u $quality" },
+                        sizeFormatted = parsedSize,
                         sourceQualityTag = if (labelText.contains("10Bit", ignoreCase = true)) "10Bit HEVC" else "HD",
                         category = cat,
                         isLockerUrl = !isPdLink,
@@ -1152,6 +1151,288 @@ class HDHub4uMobileClient {
             }
         } catch (_: Exception) {}
         return results
+    }
+
+    suspend fun resolveAllMirrorsForUrl(initialUrl: String): List<StreamMirror> = withContext(Dispatchers.IO) {
+        val mirrors = mutableListOf<StreamMirror>()
+        val seen = mutableSetOf<String>()
+
+        fun addUnique(mirror: StreamMirror) {
+            if (mirror.url.isNotBlank() && seen.add(mirror.url)) {
+                mirrors.add(mirror)
+            }
+        }
+
+        try {
+            val lower = initialUrl.lowercase()
+            when {
+                lower.contains("hubcdn.") -> {
+                    val direct = resolveHubCdnFile(initialUrl, primaryBaseUrl)
+                    if (!direct.isNullOrBlank()) {
+                        addUnique(StreamMirror(name = "HubCDN Instant", url = direct, isLocker = false, isOnline = true))
+                    }
+                }
+                lower.contains("hubdrive.") -> {
+                    val hubCloudLinks = resolveHubDrivePage(initialUrl, primaryBaseUrl)
+                    for (hc in hubCloudLinks) {
+                        resolveHubCloudDriveWithLabels(hc, initialUrl).forEach { addUnique(it) }
+                    }
+                }
+                lower.contains("hubcloud.") -> {
+                    resolveHubCloudDriveWithLabels(initialUrl, primaryBaseUrl).forEach { addUnique(it) }
+                }
+                lower.contains("gamerxyt.com") || lower.contains("hubcloud.php") -> {
+                    resolveGamerXytWithLabels(initialUrl, primaryBaseUrl).forEach { addUnique(it) }
+                }
+                lower.contains("greenmotors.") || lower.contains("greenmountmotors.") -> {
+                    val nextLinks = resolveGreenMotors(initialUrl, primaryBaseUrl)
+                    for (next in nextLinks) {
+                        resolveAllMirrorsForUrl(next).forEach { addUnique(it) }
+                    }
+                }
+                lower.contains("hblinks.") -> {
+                    val nextLinks = resolveHblinks(initialUrl, primaryBaseUrl)
+                    for (next in nextLinks) {
+                        resolveAllMirrorsForUrl(next).forEach { addUnique(it) }
+                    }
+                }
+                lower.contains("pixel.hubcloud.") -> {
+                    val direct = resolvePixelHubCloud(initialUrl, primaryBaseUrl)
+                    if (!direct.isNullOrBlank()) {
+                        addUnique(StreamMirror(name = "PixelServer", url = direct, isLocker = false, isOnline = true))
+                    }
+                }
+                lower.contains("pixeldrain.") -> {
+                    val normalized = StreamHealthValidator.normalizeDirectUrl(initialUrl)
+                    if (normalized.isNotBlank()) {
+                        addUnique(StreamMirror(name = "PixelDrain Direct", url = normalized, isLocker = false, isOnline = true))
+                    }
+                }
+                else -> {
+                    val watchDirect = resolveWatchOnlineDirectUrl(initialUrl, primaryBaseUrl)
+                    if (!watchDirect.isNullOrBlank()) {
+                        addUnique(StreamMirror(name = "Watch Online (Direct)", url = watchDirect, isLocker = false, isOnline = true))
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        val verifiedMirrors = mutableListOf<StreamMirror>()
+        for (mirror in mirrors) {
+            if (StreamHealthValidator.extractPixelDrainId(mirror.url) != null) {
+                val verifiedUrl = StreamHealthValidator.verifyPixelDrainMediaUrl(mirror.url)
+                if (verifiedUrl != null) {
+                    verifiedMirrors.add(mirror.copy(url = verifiedUrl, isOnline = true))
+                }
+            } else {
+                verifiedMirrors.add(mirror)
+            }
+        }
+        verifiedMirrors
+    }
+
+    private fun resolveHubCloudDriveWithLabels(hubCloudUrl: String, referer: String): List<StreamMirror> {
+        val list = mutableListOf<StreamMirror>()
+        try {
+            val req = Request.Builder()
+                .url(hubCloudUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .build()
+
+            val resp = client.newCall(req).execute()
+            if (!resp.isSuccessful) return emptyList()
+
+            val html = resp.body?.string() ?: return emptyList()
+            val gamerMatch = Regex("""href=["'](https?://[^"'\s]*(?:gamerxyt|hubcloud\.php)[^"'\s]*)["']""").find(html)
+            if (gamerMatch != null) {
+                list.addAll(resolveGamerXytWithLabels(gamerMatch.groupValues[1], hubCloudUrl))
+            }
+
+            val pdMatches = Regex("""https?://pixeldrain\.(?:com|dev)/(?:u|api/file)/([a-zA-Z0-9_-]+)""").findAll(html)
+            for (m in pdMatches) {
+                val pdUrl = "https://pixeldrain.com/api/file/${m.groupValues[1]}?download"
+                if (list.none { it.url == pdUrl }) {
+                    list.add(StreamMirror(name = "PixelDrain", url = pdUrl, isLocker = false, isOnline = true))
+                }
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    private fun resolveGamerXytWithLabels(gamerUrl: String, referer: String): List<StreamMirror> {
+        val mirrors = mutableListOf<StreamMirror>()
+        val seenUrls = mutableSetOf<String>()
+        try {
+            val req = Request.Builder()
+                .url(gamerUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .build()
+
+            val resp = client.newCall(req).execute()
+            if (!resp.isSuccessful) return emptyList()
+
+            val html = resp.body?.string() ?: return emptyList()
+            val anchorRegex = Regex("""<a[^>]+href=["'](https?://[^"'\s]+)["'][^>]*>([\s\S]*?)</a>""", RegexOption.IGNORE_CASE)
+
+            for (match in anchorRegex.findAll(html)) {
+                val rawHref = match.groupValues[1].replace("&amp;", "&").trim()
+                val rawText = match.groupValues[2]
+                    .replace(Regex("""<[^>]+>"""), " ")
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+
+                val lowerHref = rawHref.lowercase()
+                val lowerText = rawText.lowercase()
+
+                if (lowerText.contains("telegram") || lowerHref.contains("t.me/") || lowerHref.contains("telegram.")) {
+                    continue
+                }
+
+                if (lowerText.contains("watch online") || lowerText == "watch") {
+                    val directWatch = resolveWatchOnlineDirectUrl(rawHref, gamerUrl)
+                    if (!directWatch.isNullOrBlank() && seenUrls.add(directWatch)) {
+                        mirrors.add(StreamMirror(name = "Watch Online (Direct)", url = directWatch, isLocker = false, isOnline = true))
+                    }
+                    continue
+                }
+
+                val isDownloadBtn = lowerText.contains("download") ||
+                    lowerText.contains("server") ||
+                    lowerHref.contains(".r2.cloudflarestorage.com") ||
+                    lowerHref.contains(".r2.dev") ||
+                    lowerHref.contains("hbplay") ||
+                    lowerHref.contains(".workers.dev") ||
+                    lowerHref.contains("pixel.hubcloud") ||
+                    lowerHref.contains("gpdl.hubcloud") ||
+                    lowerHref.contains("pixeldrain") ||
+                    lowerHref.contains("fuckingfast")
+
+                if (!isDownloadBtn) continue
+
+                val label = cleanMirrorButtonName(rawText, rawHref)
+
+                when {
+                    lowerHref.contains("hbplay") && lowerHref.contains("?u=") -> {
+                        val b64 = Regex("""\?u=([a-zA-Z0-9+/=_-]+)""").find(rawHref)?.groupValues?.get(1)
+                        val decoded = b64?.let { safeBase64DecodeToString(it).replace("&amp;", "&") }
+                        if (!decoded.isNullOrBlank() && decoded.startsWith("http") && seenUrls.add(decoded)) {
+                            mirrors.add(StreamMirror(name = label, url = decoded, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains("pixel.hubcloud.") -> {
+                        val direct = resolvePixelHubCloud(rawHref, gamerUrl)?.replace("&amp;", "&")
+                        if (!direct.isNullOrBlank() && seenUrls.add(direct)) {
+                            mirrors.add(StreamMirror(name = label, url = direct, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains("pixeldrain.") -> {
+                        val pdMatch = Regex("""/(?:u|api/file)/([a-zA-Z0-9_-]+)""").find(rawHref)
+                        val finalPd = if (pdMatch != null) {
+                            "https://pixeldrain.com/api/file/${pdMatch.groupValues[1]}?download"
+                        } else {
+                            StreamHealthValidator.normalizeDirectUrl(rawHref)
+                        }
+                        if (finalPd.isNotBlank() && seenUrls.add(finalPd)) {
+                            mirrors.add(StreamMirror(name = label, url = finalPd, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains(".r2.cloudflarestorage.com") ||
+                        lowerHref.contains(".r2.dev") ||
+                        lowerHref.contains(".workers.dev") ||
+                        lowerHref.contains("gpdl.hubcloud") -> {
+                        if (seenUrls.add(rawHref)) {
+                            mirrors.add(StreamMirror(name = label, url = rawHref, isLocker = false, isOnline = true))
+                        }
+                    }
+                    lowerHref.contains("fuckingfast") -> {
+                        if (seenUrls.add(rawHref)) {
+                            mirrors.add(StreamMirror(name = label, url = rawHref, isLocker = true, isOnline = true))
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return mirrors
+    }
+
+    private fun cleanMirrorButtonName(rawText: String, href: String): String {
+        val cleaned = rawText
+            .replace(Regex("""^Download\s*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .removePrefix("[")
+            .removeSuffix("]")
+            .trim()
+        if (cleaned.isNotBlank()) return cleaned
+        val lower = href.lowercase()
+        return when {
+            lower.contains("pixel") -> "PixelServer"
+            lower.contains("r2.cloudflarestorage.com") || lower.contains(".r2.dev") -> "FSL Server"
+            lower.contains("workers.dev") -> "10Gbps Server"
+            lower.contains("gpdl.hubcloud") -> "FSLv2 Server"
+            else -> "Direct Server"
+        }
+    }
+
+    private fun resolveWatchOnlineDirectUrl(watchUrl: String, referer: String, depth: Int = 0): String? {
+        if (depth > 2) return null
+        return try {
+            val req = Request.Builder()
+                .url(watchUrl)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val finalUrl = resp.request.url.toString()
+                val contentType = resp.header("Content-Type")?.lowercase() ?: ""
+                if (contentType.startsWith("video/") ||
+                    contentType.contains("mpegurl") ||
+                    finalUrl.substringBefore("?").lowercase().let { it.endsWith(".mp4") || it.endsWith(".m3u8") || it.endsWith(".mkv") }
+                ) {
+                    return finalUrl
+                }
+
+                val html = resp.body?.string() ?: return null
+
+                val directMediaRegex = Regex("""(https?://[^"'\s<>]+\.(?:m3u8|mp4)(?:\?[^"'\s<>]*)?)""", RegexOption.IGNORE_CASE)
+                val directMatch = directMediaRegex.find(html)?.groupValues?.get(1)
+                if (!directMatch.isNullOrBlank()) {
+                    return directMatch.replace("\\/", "/").replace("&amp;", "&")
+                }
+
+                val sourceRegex = Regex("""(?:file|src|url)\s*[:=]\s*["'](https?://[^"'\s]+)["']""", RegexOption.IGNORE_CASE)
+                for (m in sourceRegex.findAll(html)) {
+                    val candidate = m.groupValues[1].replace("\\/", "/").replace("&amp;", "&")
+                    val cLower = candidate.lowercase()
+                    if (cLower.contains(".m3u8") || cLower.contains(".mp4") || cLower.contains("pixeldrain") || cLower.contains("r2.dev")) {
+                        return candidate
+                    }
+                }
+
+                val atobRegex = Regex("""atob\(\s*["']([A-Za-z0-9+/=]{16,})["']\s*\)""")
+                for (m in atobRegex.findAll(html)) {
+                    val decoded = safeBase64DecodeToString(m.groupValues[1])
+                    if (decoded.startsWith("http") && (decoded.contains(".m3u8") || decoded.contains(".mp4"))) {
+                        return decoded
+                    }
+                }
+
+                val iframeMatch = Regex("""<iframe[^>]+src=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
+                if (iframeMatch != null) {
+                    val iframeUrl = iframeMatch.groupValues[1]
+                    if (!iframeUrl.contains("google") && !iframeUrl.contains("facebook")) {
+                        return resolveWatchOnlineDirectUrl(iframeUrl, finalUrl, depth + 1)
+                    }
+                }
+
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun rot13(input: String): String {

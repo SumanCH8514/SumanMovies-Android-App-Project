@@ -103,6 +103,8 @@ import com.sumanonline.sumanmovies.data.models.MediaDetails
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ServerAvailability
+import com.sumanonline.sumanmovies.ui.components.Hdhub4uTitleAccordionCard
+import com.sumanonline.sumanmovies.ui.components.NxshaVerificationDialog
 import com.sumanonline.sumanmovies.data.models.ServerState
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
@@ -1098,6 +1100,8 @@ fun DetailsScreen(
                     serverStates = state.serverStates,
                     isLoading = state.isQualityModalLoading,
                     resolvingStreamUrl = state.resolvingStreamUrl,
+                    expandingMirrorUrls = state.expandingMirrorUrls,
+                    onExpandStreamMirrors = { stream -> viewModel.expandStreamMirrors(modalServer, stream) },
                     onSelectServer = { srv -> viewModel.selectDownloadServer(srv) },
                     onDismiss = { viewModel.closeQualityModal() },
                     onRefresh = { viewModel.fetchRealtimeQualities(modalServer, forceRefresh = true) },
@@ -1110,6 +1114,15 @@ fun DetailsScreen(
                         viewModel.copyDirectStreamLink(context, stream, mirror)
                     }
                 )
+
+                if (state.showNxshaVerification && !state.nxshaTargetUrl.isNullOrBlank()) {
+                    NxshaVerificationDialog(
+                        targetUrl = state.nxshaTargetUrl!!,
+                        title = details.title,
+                        onLinksExtracted = { extracted -> viewModel.onNxshaLinksExtracted(extracted) },
+                        onDismiss = { viewModel.dismissNxshaVerification() }
+                    )
+                }
             } else {
                 QualitySelectionBottomSheet(
                     server = modalServer,
@@ -2293,10 +2306,16 @@ private fun getQualityBucket(stream: StreamSource): String {
     val c = stream.category.lowercase()
     val t = (stream.title ?: stream.label).lowercase()
     return when {
-        q.contains("2160") || q.contains("4k") || c.contains("2160") || c.contains("4k") || t.contains("2160") || t.contains("4k") -> "4K"
-        q.contains("1080") || q.contains("fhd") || c.contains("1080") || t.contains("1080") || t.contains("fhd") -> "1080p"
-        q.contains("720") || q.contains("hd") || c.contains("720") || t.contains("720") -> "720p"
-        q.contains("360") || q.contains("480") || q.contains("sd") || c.contains("360") || c.contains("480") || t.contains("360") || t.contains("480") -> "360p"
+        q.contains("2160") || q.contains("4k") -> "4K"
+        q.contains("1080") || q.contains("fhd") -> "1080p"
+        q.contains("720") -> "720p"
+        q.contains("480") -> "480p"
+        q.contains("360") || q.contains("sd") -> "360p"
+        c.contains("2160") || c.contains("4k") || t.contains("2160") || Regex("""\b4k\b""").containsMatchIn(t) -> "4K"
+        c.contains("1080") || t.contains("1080") || t.contains("fhd") -> "1080p"
+        c.contains("720") || t.contains("720") || q.contains("hd") -> "720p"
+        c.contains("480") || t.contains("480") -> "480p"
+        c.contains("360") || t.contains("360") -> "360p"
         else -> "1080p"
     }
 }
@@ -2309,6 +2328,8 @@ private fun DownloadFullScreenModal(
     serverStates: Map<StreamingServer, ServerState> = emptyMap(),
     isLoading: Boolean,
     resolvingStreamUrl: String? = null,
+    expandingMirrorUrls: Set<String> = emptySet(),
+    onExpandStreamMirrors: ((StreamSource) -> Unit)? = null,
     onSelectServer: (StreamingServer) -> Unit,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit,
@@ -2320,6 +2341,7 @@ private fun DownloadFullScreenModal(
             QualityCategoryMeta("4K", "4K", "Ultra HD (2160p)", "HDR10 / DV", Color(0xFFF59E0B), Color(0xFF78350F).copy(alpha = 0.5f)),
             QualityCategoryMeta("1080p", "1080p", "Full HD", "60FPS BluRay", Color(0xFF10B981), Color(0xFF064E3B).copy(alpha = 0.5f)),
             QualityCategoryMeta("720p", "720p", "HD Standard", "WEB-DL", Color(0xFF3B82F6), Color(0xFF1E3A8A).copy(alpha = 0.5f)),
+            QualityCategoryMeta("480p", "480p", "SD Standard", "Compact", Color(0xFF8B5CF6), Color(0xFF3B0764).copy(alpha = 0.5f)),
             QualityCategoryMeta("360p", "360p", "Data Saver", "HEVC x265", Color(0xFFA855F7), Color(0xFF4C1D95).copy(alpha = 0.5f))
         )
     }
@@ -2336,8 +2358,10 @@ private fun DownloadFullScreenModal(
             .groupBy { getQualityBucket(it) }
     }
 
-    val expandedCategories = remember(server, streams) {
-        mutableStateMapOf<String, Boolean>().apply {
+    val expandedCategories = remember(server) { mutableStateMapOf<String, Boolean>() }
+
+    LaunchedEffect(server, streams.isEmpty()) {
+        if (server != StreamingServer.HDHUB4U && streams.isNotEmpty() && expandedCategories.isEmpty()) {
             val defaultCategory = when {
                 groupedStreams.containsKey("720p") && groupedStreams["720p"]?.isNotEmpty() == true -> "720p"
                 groupedStreams.containsKey("1080p") && groupedStreams["1080p"]?.isNotEmpty() == true -> "1080p"
@@ -2346,7 +2370,7 @@ private fun DownloadFullScreenModal(
                 }?.id
             }
             if (defaultCategory != null) {
-                put(defaultCategory, true)
+                expandedCategories[defaultCategory] = true
             }
         }
     }
@@ -2362,14 +2386,16 @@ private fun DownloadFullScreenModal(
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
-                StreamingServer.REANIME
+                StreamingServer.REANIME,
+                StreamingServer.NXSHA
             )
         } else {
             listOf(
                 StreamingServer.FOURKHDHUB,
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
-                StreamingServer.MOVIEBOX
+                StreamingServer.MOVIEBOX,
+                StreamingServer.NXSHA
             )
         }
     }
@@ -2563,6 +2589,7 @@ private fun DownloadFullScreenModal(
                             StreamingServer.MOVIESLEECH -> "MoviesLeech"
                             StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
+                            StreamingServer.NXSHA -> "Nxsha"
                         }
 
                         Row(
@@ -2740,7 +2767,11 @@ private fun DownloadFullScreenModal(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Retry Live Fetch", color = Color.White, fontSize = 13.sp)
+                                Text(
+                                    text = if (server == StreamingServer.NXSHA) "Solve Security Check" else "Retry Live Fetch",
+                                    color = Color.White,
+                                    fontSize = 13.sp
+                                )
                             }
                             if (fallbackDownloadProvider != null) {
                                 val fallbackLabel = if (fallbackDownloadProvider == StreamingServer.FOURKHDHUB) {
@@ -2771,6 +2802,26 @@ private fun DownloadFullScreenModal(
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (server == StreamingServer.HDHUB4U) {
+                            items(streams, key = { it.url }) { stream ->
+                                val isExpanded = expandedCategories[stream.url] == true
+                                Hdhub4uTitleAccordionCard(
+                                    stream = stream,
+                                    isExpanded = isExpanded,
+                                    isExpandingMirrors = expandingMirrorUrls.contains(stream.url),
+                                    resolvingStreamUrl = resolvingStreamUrl,
+                                    onToggleExpand = {
+                                        val nextExpanded = !isExpanded
+                                        expandedCategories[stream.url] = nextExpanded
+                                        if (nextExpanded && stream.mirrors.isEmpty()) {
+                                            onExpandStreamMirrors?.invoke(stream)
+                                        }
+                                    },
+                                    onDownload = { mirror -> onDownloadStream(stream, mirror) },
+                                    onCopyLink = { mirror -> onCopyLinkStream(stream, mirror) }
+                                )
+                            }
+                        } else {
                         val activeCategories = standardCategories.filter {
                             groupedStreams[it.id]?.isNotEmpty() == true
                         }.ifEmpty {
@@ -2922,6 +2973,7 @@ private fun DownloadFullScreenModal(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

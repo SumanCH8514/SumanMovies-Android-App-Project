@@ -62,7 +62,8 @@ fun HeroBannerCarousel(
     onPlayClick: (MediaItem) -> Unit,
     onBookmarkClick: (MediaItem) -> Unit,
     onInfoClick: (MediaItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onActiveImageChanged: (String?) -> Unit = {}
 ) {
     if (items.isEmpty()) {
         Box(
@@ -86,6 +87,11 @@ fun HeroBannerCarousel(
         if (items.isNotEmpty()) {
             pagerState.scrollToPage(0)
         }
+    }
+
+    LaunchedEffect(pagerState.currentPage, items) {
+        val current = items.getOrNull(pagerState.currentPage)
+        onActiveImageChanged(current?.backdropUrl ?: current?.posterUrl)
     }
 
     LaunchedEffect(items.size, isDragged) {

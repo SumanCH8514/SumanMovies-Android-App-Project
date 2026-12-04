@@ -37,10 +37,11 @@ import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MediaRepository(
     private val database: AppDatabase,
@@ -317,6 +318,14 @@ class MediaRepository(
 
     suspend fun resolveLockerUrl(url: String): StreamSource? {
         return playbackResolver.resolveLockerUrl(url)
+    }
+
+    suspend fun resolveHdhub4uMirrors(url: String): List<com.sumanonline.sumanmovies.data.models.StreamMirror> {
+        return playbackResolver.resolveHdhub4uMirrors(url)
+    }
+
+    suspend fun filterValidPixelDrainStreams(streams: List<StreamSource>): List<StreamSource> {
+        return playbackResolver.filterValidPixelDrainStreams(streams)
     }
 
     fun isLockerUrl(url: String): Boolean {
@@ -1077,5 +1086,72 @@ class MediaRepository(
             episode = if (isSeries) episodeNumber else null,
             isSeries = isSeries
         )
+    }
+
+    suspend fun resolveTmdbId(
+        mediaId: String,
+        title: String,
+        mediaType: MediaType,
+        year: String? = null
+    ): Int? = withContext(Dispatchers.IO) {
+        val cleanId = mediaId
+            .removePrefix("tmdb:")
+            .removePrefix("movie:")
+            .removePrefix("tv:")
+            .removePrefix("moviebox:")
+            .removePrefix("kmdl:")
+            .removePrefix("moviesmod:")
+            .removePrefix("moviesleech:")
+            .removePrefix("animexin:")
+            .removePrefix("fourkhdhub:")
+            .removePrefix("hdhub4u:")
+            .trim()
+
+        val cachedItem = itemCache[mediaId] ?: itemCache[cleanId]
+        var resolvedId = mediaId.toIntOrNull()
+            ?: cleanId.toIntOrNull()
+            ?: cachedItem?.tmdbId
+
+        if (resolvedId == null && (cleanId.startsWith("tt") || mediaId.startsWith("tt"))) {
+            val imdb = if (cleanId.startsWith("tt")) cleanId else mediaId
+            resolvedId = try {
+                tmdbRepo.findTmdbIdByImdbId(imdb, mediaType)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        if (resolvedId == null && title.isNotBlank()) {
+            val cleanTitle = title
+                .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
+                .replace(Regex("""(?i)\s*[-–]?\s*season\s*\d+.*$"""), "")
+                .replace(Regex("""(?i)\s*[-–]?\s*ep\s*\d+.*$"""), "")
+                .replace(Regex("""\s*\(\d{4}\)"""), "")
+                .trim()
+            if (cleanTitle.isNotBlank()) {
+                val results = try {
+                    tmdbRepo.search(cleanTitle)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val isSeries = mediaType == MediaType.SERIES || mediaType == MediaType.ANIME || mediaType == MediaType.DRAMA
+                val filtered = results.filter {
+                    val itemSeries = it.mediaType == MediaType.SERIES || it.mediaType == MediaType.ANIME || it.mediaType == MediaType.DRAMA
+                    itemSeries == isSeries
+                }.ifEmpty { results }
+                val matched = if (!year.isNullOrBlank()) {
+                    filtered.firstOrNull { it.year == year && it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: filtered.firstOrNull { it.year == year }
+                        ?: filtered.firstOrNull { it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: filtered.firstOrNull()
+                } else {
+                    filtered.firstOrNull { it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: filtered.firstOrNull()
+                }
+                resolvedId = matched?.tmdbId ?: matched?.id?.toIntOrNull()
+            }
+        }
+
+        resolvedId
     }
 }
