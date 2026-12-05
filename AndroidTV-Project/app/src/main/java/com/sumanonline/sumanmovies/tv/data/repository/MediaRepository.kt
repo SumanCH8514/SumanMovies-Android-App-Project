@@ -384,6 +384,20 @@ class MediaRepository(
         }.awaitAll()
     }
 
+    suspend fun fetchLogoUrlForMediaItem(
+        mediaId: String,
+        title: String,
+        mediaType: MediaType,
+        year: String? = null
+    ): String? = withContext(Dispatchers.IO) {
+        val cachedLogo = itemCache[mediaId]?.logoUrl?.takeIf { it.isNotBlank() }
+        if (cachedLogo != null) return@withContext cachedLogo
+        val tmdbId = resolveTmdbId(mediaId, title, mediaType, year) ?: return@withContext null
+        if (tmdbId <= 0) return@withContext null
+        runCatching { tmdbRepo.fetchLogoUrlForMedia(tmdbId, mediaType) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
+
     suspend fun getTrending(): List<MediaItem> = tmdbRepo.getTrending(1)
     suspend fun getTrendingMovies(): List<MediaItem> = tmdbRepo.getTrendingMovies(1)
     suspend fun getIndianMovies(): List<MediaItem> = tmdbRepo.getIndianMovies(1)
@@ -978,7 +992,17 @@ class MediaRepository(
 
     suspend fun getDetails(id: String, type: MediaType): MediaDetails? {
         val cached = itemCache[id]
-        val cleanId = id.removePrefix("play4u:").removePrefix("moviebox:").trim()
+        val cleanId = id.removePrefix("play4u:")
+            .removePrefix("moviebox:")
+            .removePrefix("kmdl:")
+            .removePrefix("dramachi:")
+            .removePrefix("moviesmod:")
+            .removePrefix("moviesleech:")
+            .removePrefix("animexin:")
+            .removePrefix("reanime:")
+            .removePrefix("fourkhdhub:")
+            .removePrefix("hdhub4u:")
+            .trim()
         val tmdbId = id.toIntOrNull() ?: cleanId.toIntOrNull() ?: cached?.tmdbId ?: run {
             if (cleanId.startsWith("tt")) {
                 tmdbRepo.findTmdbIdByImdbId(cleanId, type)
@@ -1007,11 +1031,22 @@ class MediaRepository(
             }
         }
 
-        val candidateTitle = cached?.title ?: run {
+        val candidateTitle = cached?.title ?: if (id.startsWith("kmdl:")) {
+            val kmdlParts = id.split(":", limit = 5)
+            val encodedRef = kmdlParts.getOrNull(4).orEmpty()
+            val decodedRef = runCatching { java.net.URLDecoder.decode(encodedRef, "UTF-8") }.getOrDefault(encodedRef)
+            decodedRef.split("|").firstOrNull().orEmpty()
+                .replace(Regex("""\b(1080p|720p|480p|2160p|4k|hdr|web-dl|bluray|hevc|x265|x264|dual audio|hindi|english)\b""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\.[a-zA-Z0-9]{3,4}$"""), "")
+                .replace(Regex("""[🌐⭕💬]"""), "")
+                .trim()
+        } else {
             val withoutYear = cleanId.replace(Regex("""[-_]?(19\d{2}|20\d{2}).*"""), "")
             withoutYear.replace('-', ' ').replace('_', ' ').trim()
         }
-        val candidateYear = cached?.year ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(cleanId)?.value
+        val candidateYear = cached?.year ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(
+            if (id.startsWith("kmdl:")) candidateTitle else cleanId
+        )?.value ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(id)?.value
 
         if (candidateTitle.isNotBlank()) {
             val searchResults = tmdbRepo.search(candidateTitle)

@@ -74,6 +74,13 @@ class FirestoreUserSyncManager(
     @Volatile
     private var activeUser: AuthUser? = null
 
+    val currentDeviceId: String = preferencesManager.getOrCreateDeviceId("tv")
+
+    var onDeviceAccessRevoked: (() -> Unit)? = null
+
+    @Volatile
+    private var deviceRegistered = false
+
     private val listenerRegistrations = mutableListOf<ListenerRegistration>()
     private val watchProgressThrottleJobs = ConcurrentHashMap<String, Job>()
     private val lastWatchProgressWriteMs = ConcurrentHashMap<String, Long>()
@@ -98,6 +105,7 @@ class FirestoreUserSyncManager(
             detachListenersOnly()
             activeUid = null
             activeUser = null
+            deviceRegistered = false
             _syncState.value = _syncState.value.copy(isSyncing = false)
             return
         }
@@ -118,6 +126,13 @@ class FirestoreUserSyncManager(
     }
 
     suspend fun onUserSignedOut(clearLocalActivity: Boolean) {
+        val uid = activeUid
+        if (uid != null) {
+            runCatching {
+                userDoc(uid).collection(COL_LINKED_DEVICES).document(currentDeviceId).delete().await()
+            }
+        }
+        deviceRegistered = false
         detachListenersOnly()
         activeUid = null
         activeUser = null
@@ -401,6 +416,7 @@ class FirestoreUserSyncManager(
                 preferencesManager.setLastSignedInUid(uid)
 
                 syncProfileDocument(user)
+                registerCurrentDevice(uid)
                 mergeWatchlist(uid)
                 mergeWatchHistory(uid)
                 mergeSearchHistory(uid)
@@ -709,6 +725,17 @@ class FirestoreUserSyncManager(
         detachListenersOnly()
         val root = userDoc(uid)
 
+        val deviceListener = root.collection(COL_LINKED_DEVICES)
+            .document(currentDeviceId)
+            .addSnapshotListener(MetadataChanges.EXCLUDE) { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                if (deviceRegistered && !snapshot.metadata.isFromCache && !snapshot.exists()) {
+                    deviceRegistered = false
+                    onDeviceAccessRevoked?.invoke()
+                }
+            }
+        listenerRegistrations.add(deviceListener)
+
         val favListener = root.collection(COL_WATCHLIST)
             .addSnapshotListener(MetadataChanges.EXCLUDE) { snapshot, error ->
                 if (error != null || snapshot == null || snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
@@ -849,6 +876,35 @@ class FirestoreUserSyncManager(
         }
     }
 
+    private suspend fun registerCurrentDevice(uid: String) {
+        val now = System.currentTimeMillis()
+        val ref = userDoc(uid).collection(COL_LINKED_DEVICES).document(currentDeviceId)
+        val existingLinkedAt = runCatching {
+            (ref.get().await().get("linkedAt") as? Number)?.toLong()
+        }.getOrNull() ?: now
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        val rawName = if (model.startsWith(manufacturer, ignoreCase = true)) {
+            model
+        } else {
+            "$manufacturer $model".trim()
+        }
+        val deviceName = rawName.ifBlank { "Android TV" }.take(120)
+        val payload = mapOf(
+            "uid" to uid,
+            "deviceId" to currentDeviceId,
+            "deviceName" to deviceName,
+            "deviceType" to "tv",
+            "platform" to "Android TV",
+            "appVersion" to BuildConfig.VERSION_NAME.take(40),
+            "status" to "active",
+            "linkedAt" to existingLinkedAt,
+            "lastActiveAt" to now
+        )
+        ref.set(payload, SetOptions.merge()).await()
+        deviceRegistered = true
+    }
+
     private fun userDoc(uid: String) = firestore!!.collection(COL_USERS).document(uid)
 
     private fun safeDocId(raw: String): String {
@@ -922,6 +978,7 @@ class FirestoreUserSyncManager(
         private const val COL_SETTINGS = "settings"
         private const val DOC_PREFERENCES = "preferences"
         private const val COL_ACTIVITY_LOGS = "activity_logs"
+        private const val COL_LINKED_DEVICES = "linked_devices"
         private const val MAX_BATCH_OPS = 400
         private const val WATCH_PROGRESS_THROTTLE_MS = 12_000L
     }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,8 +99,10 @@ fun TvSettingsScreen(
         runCatching { contentFocusRequester.requestFocus() }
     }
 
+    val listState = rememberLazyListState()
     ProvideTvBringIntoViewSpec {
         LazyColumn(
+            state = listState,
             modifier = modifier
                 .fillMaxSize()
                 .background(TvBgDark),
@@ -130,6 +134,7 @@ fun TvSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvScrollToTopOnFocus(listState)
                     .clip(RoundedCornerShape(18.dp))
                     .background(TvSurfaceDark)
                     .border(BorderStroke(1.dp, TvBorderSubtle), RoundedCornerShape(18.dp))
@@ -207,6 +212,7 @@ fun TvSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvScrollToTopOnFocus(listState)
                     .clip(RoundedCornerShape(18.dp))
                     .background(TvSurfaceDark)
                     .border(BorderStroke(1.dp, TvBorderSubtle), RoundedCornerShape(18.dp))
@@ -282,6 +288,7 @@ fun TvSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .tvScrollToTopOnFocus(listState)
                     .clip(RoundedCornerShape(18.dp))
                     .background(TvSurfaceDark)
                     .border(BorderStroke(1.dp, TvBorderSubtle), RoundedCornerShape(18.dp))

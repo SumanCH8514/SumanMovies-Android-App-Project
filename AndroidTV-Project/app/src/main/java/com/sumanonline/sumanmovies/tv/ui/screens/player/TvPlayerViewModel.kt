@@ -6,6 +6,8 @@ import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
 import com.sumanonline.sumanmovies.tv.data.local.AppPreferencesManager
 import com.sumanonline.sumanmovies.tv.data.models.Episode
 import com.sumanonline.sumanmovies.tv.data.models.MediaItem
@@ -26,6 +28,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+@UnstableApi
+enum class TvVideoResizeMode(val label: String, val resizeMode: Int) {
+    FIT("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    FILL("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL)
+}
 
 enum class TvPlayerOverlayMode {
     NONE,
@@ -50,6 +59,7 @@ data class TvPlayerUiState(
     val mediaType: MediaType = MediaType.MOVIE,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
+    val logoUrl: String? = null,
     val isLiveTv: Boolean = false,
     val currentServer: StreamingServer = StreamingServer.MOVIEBOX,
     val availableStreams: List<StreamSource> = emptyList(),
@@ -69,6 +79,7 @@ data class TvPlayerUiState(
     val activeSkipSegment: MediaSegment? = null,
     val nextEpisodeCountdownSec: Int? = null,
     val isMuted: Boolean = false,
+    val videoResizeMode: TvVideoResizeMode = TvVideoResizeMode.FIT,
     val subtitleFontSizeSp: Float = 20f,
     val seekPreview: TvSeekPreviewState = TvSeekPreviewState()
 )
@@ -193,6 +204,7 @@ class TvPlayerViewModel(
             mediaType = mediaType,
             posterUrl = posterUrl,
             backdropUrl = backdropUrl,
+            logoUrl = null,
             isLiveTv = isLiveTv,
             currentServer = server,
             seasonNumber = seasonNumber,
@@ -302,6 +314,20 @@ class TvPlayerViewModel(
             }
 
             launch {
+                val logo = runCatching {
+                    repository.fetchLogoUrlForMediaItem(
+                        mediaId = item.id,
+                        title = item.title,
+                        mediaType = item.mediaType,
+                        year = item.year
+                    )
+                }.getOrNull()
+                if (!logo.isNullOrBlank()) {
+                    _uiState.value = _uiState.value.copy(logoUrl = logo)
+                }
+            }
+
+            launch {
                 val segments = runCatching {
                     repository.getSkipSegments(
                         mediaId = item.id,
@@ -380,7 +406,7 @@ class TvPlayerViewModel(
                 return@launch
             }
 
-            val chosen = resolvedStreams.first()
+            val chosen = pickBestStream(resolvedStreams) ?: resolvedStreams.first()
             _uiState.value = _uiState.value.copy(
                 isResolving = false,
                 currentServer = activeServer,
@@ -390,6 +416,19 @@ class TvPlayerViewModel(
             )
             playerManager.prepareStream(chosen, resolvedSubtitles, startPositionMs = resumePos)
             scheduleAutoHideOverlay()
+        }
+    }
+
+    private fun pickBestStream(streams: List<StreamSource>): StreamSource? {
+        val supports4k = com.sumanonline.sumanmovies.tv.util.DeviceCapabilities.supports4KHevc()
+        val fullStreams = streams.filter { it.sourceQualityTag != "Preview" }
+        val candidates = fullStreams.ifEmpty { streams }
+        return if (!supports4k) {
+            candidates.firstOrNull { it.quality.contains("1080") || it.category == "1080p" }
+                ?: candidates.firstOrNull { !it.quality.contains("2160") && !it.quality.contains("4k", ignoreCase = true) }
+                ?: candidates.firstOrNull()
+        } else {
+            candidates.firstOrNull()
         }
     }
 
@@ -550,6 +589,13 @@ class TvPlayerViewModel(
     fun toggleMute() {
         val muted = playerManager.toggleMute()
         _uiState.value = _uiState.value.copy(isMuted = muted)
+    }
+
+    fun cycleVideoResizeMode() {
+        val modes = TvVideoResizeMode.entries
+        val next = modes[(_uiState.value.videoResizeMode.ordinal + 1) % modes.size]
+        _uiState.value = _uiState.value.copy(videoResizeMode = next)
+        scheduleAutoHideOverlay()
     }
 
     fun restartPlayback() {

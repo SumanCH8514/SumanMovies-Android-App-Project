@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -107,8 +109,10 @@ fun TvHomeScreen(
             }
 
             else -> {
+                val listState = rememberLazyListState()
                 ProvideTvBringIntoViewSpec {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = tokens.overscanVertical + 24.dp),
                         verticalArrangement = Arrangement.spacedBy(tokens.rowSpacing)
@@ -121,7 +125,8 @@ fun TvHomeScreen(
                             railFocusRequester = railFocusRequester,
                             onPlayClick = onPlayClick,
                             onDetailsClick = onMediaClick,
-                            onToggleFavorite = { viewModel.toggleFavorite(it) }
+                            onToggleFavorite = { viewModel.toggleFavorite(it) },
+                            modifier = Modifier.tvScrollToTopOnFocus(listState)
                         )
                     }
 
@@ -140,7 +145,7 @@ fun TvHomeScreen(
                                 ) {
                                     itemsIndexed(
                                         items = state.continueWatching,
-                                        key = { _, entry -> "cw_${entry.id}" }
+                                        key = { idx, entry -> "cw_${entry.id}_$idx" }
                                     ) { index, entry ->
                                         val progress = if (entry.durationMs > 0L) {
                                             (entry.positionMs.toFloat() / entry.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -231,7 +236,7 @@ fun TvHomeScreen(
                                 ) {
                                     itemsIndexed(
                                         items = state.liveChannels.take(14),
-                                        key = { _, ch -> "live_${ch.id}" }
+                                        key = { idx, ch -> "live_${ch.id}_$idx" }
                                     ) { index, channel ->
                                         TvLiveChannelCard(
                                             channel = channel,

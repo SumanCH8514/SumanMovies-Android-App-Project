@@ -75,6 +75,7 @@ import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UScreen
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UViewModel
 import com.sumanonline.sumanmovies.ui.screens.providers.StreamingProvidersScreen
+import com.sumanonline.sumanmovies.ui.screens.profile.LinkedDevicesScreen
 import com.sumanonline.sumanmovies.ui.screens.profile.ProfileScreen
 import com.sumanonline.sumanmovies.ui.screens.profile.ProfileViewModel
 import com.sumanonline.sumanmovies.ui.screens.seasons.SeasonsEpisodesScreen
@@ -432,7 +433,17 @@ fun AppNavigation(
                         },
                         onNavigateAbout = {
                             navController.navigate(Screen.About.route)
+                        },
+                        onNavigateLinkedDevices = {
+                            navController.navigate(Screen.LinkedDevices.route)
                         }
+                    )
+                }
+
+                composable(Screen.LinkedDevices.route) {
+                    LinkedDevicesScreen(
+                        viewModel = profileViewModel,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

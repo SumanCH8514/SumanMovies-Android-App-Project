@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,8 +84,10 @@ fun TvProvidersScreen(
             )
         }
 
+        val gridState = rememberLazyGridState()
         ProvideTvBringIntoViewSpec {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Fixed(tokens.gridColumnsLandscape),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 14.dp, start = 6.dp, end = 6.dp, bottom = 28.dp),
@@ -94,6 +98,7 @@ fun TvProvidersScreen(
                 Box(
                     modifier = Modifier
                         .height(132.dp)
+                        .then(if (index < tokens.gridColumnsLandscape) Modifier.tvScrollToTopOnFocus(gridState) else Modifier)
                         .then(if (index == 0) Modifier.focusRequester(contentFocusRequester) else Modifier)
                         .then(
                             if (index % tokens.gridColumnsLandscape == 0) {

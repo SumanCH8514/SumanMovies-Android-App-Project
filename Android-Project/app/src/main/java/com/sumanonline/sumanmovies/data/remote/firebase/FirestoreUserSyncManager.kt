@@ -39,6 +39,17 @@ data class CloudSyncState(
     val lastError: String? = null
 )
 
+data class LinkedDevice(
+    val deviceId: String,
+    val deviceName: String,
+    val deviceType: String,
+    val platform: String,
+    val appVersion: String,
+    val linkedAt: Long,
+    val lastActiveAt: Long,
+    val status: String = "active"
+)
+
 class FirestoreUserSyncManager(
     private val database: AppDatabase,
     private val preferencesManager: AppPreferencesManager,
@@ -58,6 +69,11 @@ class FirestoreUserSyncManager(
         CloudSyncState(lastSyncedAt = preferencesManager.lastCloudSyncAt.value)
     )
     val syncState: StateFlow<CloudSyncState> = _syncState.asStateFlow()
+
+    val currentDeviceId: String = preferencesManager.getOrCreateDeviceId("mob")
+
+    private val _linkedDevices = MutableStateFlow<List<LinkedDevice>>(emptyList())
+    val linkedDevices: StateFlow<List<LinkedDevice>> = _linkedDevices.asStateFlow()
 
     @Volatile
     private var activeUid: String? = null
@@ -88,6 +104,7 @@ class FirestoreUserSyncManager(
             detachListenersOnly()
             activeUid = null
             activeUser = null
+            _linkedDevices.value = emptyList()
             _syncState.value = _syncState.value.copy(isSyncing = false)
             return
         }
@@ -108,9 +125,16 @@ class FirestoreUserSyncManager(
     }
 
     suspend fun onUserSignedOut(clearLocalActivity: Boolean) {
+        val uid = activeUid
+        if (uid != null) {
+            runCatching {
+                userDoc(uid).collection(COL_LINKED_DEVICES).document(currentDeviceId).delete().await()
+            }
+        }
         detachListenersOnly()
         activeUid = null
         activeUser = null
+        _linkedDevices.value = emptyList()
         preferencesManager.clearUserName()
         if (clearLocalActivity) {
             database.watchHistoryDao().clearAll()
@@ -391,6 +415,7 @@ class FirestoreUserSyncManager(
                 preferencesManager.setLastSignedInUid(uid)
 
                 syncProfileDocument(user)
+                registerCurrentDevice(uid)
                 mergeWatchlist(uid)
                 mergeWatchHistory(uid)
                 mergeSearchHistory(uid)
@@ -699,6 +724,37 @@ class FirestoreUserSyncManager(
         detachListenersOnly()
         val root = userDoc(uid)
 
+        val devicesListener = root.collection(COL_LINKED_DEVICES)
+            .addSnapshotListener(MetadataChanges.EXCLUDE) { snapshot, error ->
+                if (error != null || snapshot == null) return@addSnapshotListener
+                val parsed = snapshot.documents.mapNotNull { doc ->
+                    val id = doc.getString("deviceId") ?: doc.id
+                    val name = doc.getString("deviceName") ?: return@mapNotNull null
+                    val type = doc.getString("deviceType") ?: "tv"
+                    val platform = doc.getString("platform") ?: "Android"
+                    val version = doc.getString("appVersion") ?: ""
+                    val linkedAt = (doc.get("linkedAt") as? Number)?.toLong() ?: 0L
+                    val lastActiveAt = (doc.get("lastActiveAt") as? Number)?.toLong() ?: linkedAt
+                    val status = doc.getString("status") ?: "active"
+                    if (status == "revoked") return@mapNotNull null
+                    LinkedDevice(
+                        deviceId = id,
+                        deviceName = name,
+                        deviceType = type,
+                        platform = platform,
+                        appVersion = version,
+                        linkedAt = linkedAt,
+                        lastActiveAt = lastActiveAt,
+                        status = status
+                    )
+                }.sortedWith(
+                    compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
+                        .thenByDescending { it.lastActiveAt }
+                )
+                _linkedDevices.value = parsed
+            }
+        listenerRegistrations.add(devicesListener)
+
         val favListener = root.collection(COL_WATCHLIST)
             .addSnapshotListener(MetadataChanges.EXCLUDE) { snapshot, error ->
                 if (error != null || snapshot == null || snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
@@ -838,6 +894,80 @@ class FirestoreUserSyncManager(
         }
     }
 
+    suspend fun removeLinkedDevice(deviceId: String): Result<Unit> {
+        val uid = activeUid ?: return Result.failure(IllegalStateException("Not signed in"))
+        _linkedDevices.value = _linkedDevices.value.filterNot { it.deviceId == deviceId }
+        return runCatching {
+            userDoc(uid).collection(COL_LINKED_DEVICES).document(deviceId).delete().await()
+        }
+    }
+
+    suspend fun registerApprovedTvDevice(sessionId: String?, deviceName: String) {
+        val uid = activeUid ?: return
+        val now = System.currentTimeMillis()
+        val devId = if (!sessionId.isNullOrBlank()) "tv_$sessionId" else "tv_${java.util.UUID.randomUUID()}"
+        val cleanName = deviceName.trim().ifBlank { "Android TV" }.take(120)
+        val device = LinkedDevice(
+            deviceId = devId,
+            deviceName = cleanName,
+            deviceType = "tv",
+            platform = "Android TV",
+            appVersion = "",
+            linkedAt = now,
+            lastActiveAt = now,
+            status = "active"
+        )
+        _linkedDevices.value = (_linkedDevices.value.filterNot { it.deviceId == devId } + device)
+            .sortedWith(
+                compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
+                    .thenByDescending { it.lastActiveAt }
+            )
+        runCatching {
+            val payload = mapOf(
+                "uid" to uid,
+                "deviceId" to devId,
+                "deviceName" to cleanName,
+                "deviceType" to "tv",
+                "platform" to "Android TV",
+                "status" to "active",
+                "sessionId" to (sessionId ?: "").take(128),
+                "linkedAt" to now,
+                "lastActiveAt" to now
+            )
+            userDoc(uid).collection(COL_LINKED_DEVICES).document(devId)
+                .set(payload, SetOptions.merge())
+                .await()
+        }
+    }
+
+    private suspend fun registerCurrentDevice(uid: String) {
+        val now = System.currentTimeMillis()
+        val ref = userDoc(uid).collection(COL_LINKED_DEVICES).document(currentDeviceId)
+        val existingLinkedAt = runCatching {
+            (ref.get().await().get("linkedAt") as? Number)?.toLong()
+        }.getOrNull() ?: now
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        val rawName = if (model.startsWith(manufacturer, ignoreCase = true)) {
+            model
+        } else {
+            "$manufacturer $model".trim()
+        }
+        val deviceName = rawName.ifBlank { "Android Phone" }.take(120)
+        val payload = mapOf(
+            "uid" to uid,
+            "deviceId" to currentDeviceId,
+            "deviceName" to deviceName,
+            "deviceType" to "mobile",
+            "platform" to "Android",
+            "appVersion" to BuildConfig.VERSION_NAME.take(40),
+            "status" to "active",
+            "linkedAt" to existingLinkedAt,
+            "lastActiveAt" to now
+        )
+        ref.set(payload, SetOptions.merge()).await()
+    }
+
     private fun userDoc(uid: String) = firestore.collection(COL_USERS).document(uid)
 
     private fun safeDocId(raw: String): String {
@@ -911,6 +1041,7 @@ class FirestoreUserSyncManager(
         private const val COL_SETTINGS = "settings"
         private const val DOC_PREFERENCES = "preferences"
         private const val COL_ACTIVITY_LOGS = "activity_logs"
+        private const val COL_LINKED_DEVICES = "linked_devices"
         private const val MAX_BATCH_OPS = 400
         private const val WATCH_PROGRESS_THROTTLE_MS = 12_000L
     }

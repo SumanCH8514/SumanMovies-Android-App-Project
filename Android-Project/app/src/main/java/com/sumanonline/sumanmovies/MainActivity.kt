@@ -1,10 +1,12 @@
 package com.sumanonline.sumanmovies
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +18,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.sumanonline.sumanmovies.ui.navigation.AppNavigation
+import com.sumanonline.sumanmovies.ui.navigation.Screen
 import com.sumanonline.sumanmovies.ui.screens.activity.ActivityViewModel
 import com.sumanonline.sumanmovies.ui.screens.catalog.CatalogViewModel
 import com.sumanonline.sumanmovies.ui.screens.customization.AppearanceMode
@@ -29,10 +32,13 @@ import com.sumanonline.sumanmovies.ui.theme.SumanMoviesTheme
 
 class MainActivity : ComponentActivity() {
 
+    private var pendingTvLoginUri by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleDeepLinkIntent(intent)
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
@@ -57,7 +63,7 @@ class MainActivity : ComponentActivity() {
             )
             val appearanceMode by prefs.appearanceMode.collectAsState()
             val selectedAccent by prefs.selectedAccent.collectAsState()
-            var showCinematicSplash by remember { mutableStateOf(true) }
+            var showCinematicSplash by remember { mutableStateOf(pendingTvLoginUri == null) }
 
             val isDark = when (appearanceMode) {
                 AppearanceMode.DARK -> true
@@ -137,6 +143,16 @@ class MainActivity : ComponentActivity() {
                 if (showCinematicSplash) {
                     CinematicSplashScreen(onFinished = { showCinematicSplash = false })
                 } else {
+                    LaunchedEffect(pendingTvLoginUri) {
+                        val deepLink = pendingTvLoginUri
+                        if (!deepLink.isNullOrBlank()) {
+                            pendingTvLoginUri = null
+                            navController.navigate(Screen.Profile.route) {
+                                launchSingleTop = true
+                            }
+                            profileViewModel.onTvQrScanned(deepLink)
+                        }
+                    }
                     AppNavigation(
                         navController = navController,
                         repository = repo,
@@ -150,6 +166,21 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme.equals("sumanmovies", ignoreCase = true) &&
+            data.host.equals("tv-login", ignoreCase = true)
+        ) {
+            pendingTvLoginUri = data.toString()
         }
     }
 }

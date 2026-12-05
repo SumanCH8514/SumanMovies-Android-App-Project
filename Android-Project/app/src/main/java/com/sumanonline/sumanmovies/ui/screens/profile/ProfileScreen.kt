@@ -103,6 +103,7 @@ fun ProfileScreen(
     onNavigateHistory: () -> Unit = {},
     onNavigateDownloads: () -> Unit = {},
     onNavigateAbout: () -> Unit = {},
+    onNavigateLinkedDevices: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -341,8 +342,15 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    val otherDevicesCount = state.linkedDevices.count { it.deviceId != state.currentDeviceId }
                     OutlinedButton(
-                        onClick = { viewModel.openLinkTvDialog() },
+                        onClick = {
+                            if (otherDevicesCount > 0) {
+                                onNavigateLinkedDevices()
+                            } else {
+                                viewModel.openLinkTvDialog()
+                            }
+                        },
                         enabled = !state.isAuthLoading,
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                         shape = RoundedCornerShape(10.dp),
@@ -358,7 +366,11 @@ fun ProfileScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Link Android TV (QR / Code)",
+                            text = if (otherDevicesCount > 0) {
+                                "View Linked Devices ($otherDevicesCount)"
+                            } else {
+                                "Link Android TV (QR / Code)"
+                            },
                             color = accent,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold
@@ -619,147 +631,7 @@ fun ProfileScreen(
     }
 
     if (state.showLinkTvDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.dismissLinkTvDialog() },
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tv,
-                        contentDescription = null,
-                        tint = accent
-                    )
-                    Text(
-                        text = "Link Android TV",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = TextPrimary
-                    )
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Scan the QR code displayed on your Android TV or enter the 6-character pairing code.",
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-
-                    Button(
-                        onClick = {
-                            val options = GmsBarcodeScannerOptions.Builder()
-                                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                                .enableAutoZoom()
-                                .build()
-                            GmsBarcodeScanning.getClient(context, options)
-                                .startScan()
-                                .addOnSuccessListener { barcode ->
-                                    val raw = barcode.rawValue
-                                    if (!raw.isNullOrBlank()) {
-                                        viewModel.onTvQrScanned(raw)
-                                    }
-                                }
-                                .addOnFailureListener {
-                                    Toast.makeText(
-                                        context,
-                                        "QR scanner unavailable. Enter the 6-character code below.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                        },
-                        enabled = !state.isTvPairingLoading,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = null,
-                            tint = Color.Black,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Scan TV QR Code",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = state.tvPairingCode,
-                        onValueChange = { viewModel.onTvPairingCodeChange(it) },
-                        label = { Text("6-Character Code") },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = CardDark,
-                            unfocusedContainerColor = CardDark,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedIndicatorColor = accent,
-                            unfocusedIndicatorColor = BorderDark,
-                            focusedLabelColor = accent,
-                            unfocusedLabelColor = TextMuted
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (state.tvPairingDeviceName != null) {
-                        Text(
-                            text = "Ready to sign in on ${state.tvPairingDeviceName}",
-                            color = accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    state.tvPairingError?.let { err ->
-                        Text(
-                            text = err,
-                            color = Color(0xFFEF4444),
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                if (state.tvPairingDeviceName != null || state.tvPairingSessionId != null) {
-                    Button(
-                        onClick = { viewModel.approveTvPairing() },
-                        enabled = !state.isTvPairingLoading,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent)
-                    ) {
-                        Text(
-                            text = if (state.isTvPairingLoading) "Approving..." else "Approve Sign-In",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = { viewModel.lookupTvPairingByCode() },
-                        enabled = !state.isTvPairingLoading && state.tvPairingCode.length == 6,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent)
-                    ) {
-                        Text(
-                            text = if (state.isTvPairingLoading) "Checking..." else "Verify Code",
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.dismissLinkTvDialog() }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = CardElevated,
-            shape = RoundedCornerShape(18.dp)
-        )
+        LinkTvDialog(viewModel = viewModel, state = state, accent = accent)
     }
 
     if (state.showSignOutDialog) {
@@ -1094,4 +966,154 @@ private fun ProfileListItem(
             )
         }
     }
+}
+
+@Composable
+internal fun LinkTvDialog(
+    viewModel: ProfileViewModel,
+    state: ProfileUiState,
+    accent: Color
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = { viewModel.dismissLinkTvDialog() },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tv,
+                    contentDescription = null,
+                    tint = accent
+                )
+                Text(
+                    text = "Link Android TV",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = TextPrimary
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Scan the QR code displayed on your Android TV or enter the 6-character pairing code.",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+
+                Button(
+                    onClick = {
+                        val options = GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                            .enableAutoZoom()
+                            .build()
+                        GmsBarcodeScanning.getClient(context, options)
+                            .startScan()
+                            .addOnSuccessListener { barcode ->
+                                val raw = barcode.rawValue
+                                if (!raw.isNullOrBlank()) {
+                                    viewModel.onTvQrScanned(raw)
+                                }
+                            }
+                            .addOnFailureListener {
+                                Toast.makeText(
+                                    context,
+                                    "QR scanner unavailable. Enter the 6-character code below.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                    },
+                    enabled = !state.isTvPairingLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCodeScanner,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Scan TV QR Code",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+
+                OutlinedTextField(
+                    value = state.tvPairingCode,
+                    onValueChange = { viewModel.onTvPairingCodeChange(it) },
+                    label = { Text("6-Character Code") },
+                    singleLine = true,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = CardDark,
+                        unfocusedContainerColor = CardDark,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        focusedIndicatorColor = accent,
+                        unfocusedIndicatorColor = BorderDark,
+                        focusedLabelColor = accent,
+                        unfocusedLabelColor = TextMuted
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (state.tvPairingDeviceName != null) {
+                    Text(
+                        text = "Ready to sign in on ${state.tvPairingDeviceName}",
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                state.tvPairingError?.let { err ->
+                    Text(
+                        text = err,
+                        color = Color(0xFFEF4444),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (state.tvPairingDeviceName != null || state.tvPairingSessionId != null) {
+                Button(
+                    onClick = { viewModel.approveTvPairing() },
+                    enabled = !state.isTvPairingLoading,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent)
+                ) {
+                    Text(
+                        text = if (state.isTvPairingLoading) "Approving..." else "Approve Sign-In",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                Button(
+                    onClick = { viewModel.lookupTvPairingByCode() },
+                    enabled = !state.isTvPairingLoading && state.tvPairingCode.length == 6,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent)
+                ) {
+                    Text(
+                        text = if (state.isTvPairingLoading) "Checking..." else "Verify Code",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { viewModel.dismissLinkTvDialog() }) {
+                Text("Cancel", color = TextSecondary)
+            }
+        },
+        containerColor = CardElevated,
+        shape = RoundedCornerShape(18.dp)
+    )
 }

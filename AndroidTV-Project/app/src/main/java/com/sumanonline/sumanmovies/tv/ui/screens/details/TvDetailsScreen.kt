@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,8 +67,11 @@ import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.tv.data.models.Episode
 import com.sumanonline.sumanmovies.tv.data.models.MediaItem
 import com.sumanonline.sumanmovies.tv.data.models.MediaType
+import com.sumanonline.sumanmovies.tv.data.models.ServerAvailability
+import com.sumanonline.sumanmovies.tv.data.models.ServerState
 import com.sumanonline.sumanmovies.tv.data.models.StreamSource
 import com.sumanonline.sumanmovies.tv.data.models.StreamingServer
+import com.sumanonline.sumanmovies.tv.data.models.sortedByAvailability
 import com.sumanonline.sumanmovies.tv.ui.components.TvActionButton
 import com.sumanonline.sumanmovies.tv.ui.components.TvLandscapeCard
 import com.sumanonline.sumanmovies.tv.ui.components.TvPosterCard
@@ -155,8 +160,11 @@ fun TvDetailsScreen(
                 val details = state.details!!
                 val mediaItem = viewModel.toMediaItem()
 
+                val listState = rememberLazyListState()
+
                 ProvideTvBringIntoViewSpec {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = tokens.overscanVertical + 32.dp),
                         verticalArrangement = Arrangement.spacedBy(26.dp)
@@ -166,6 +174,7 @@ fun TvDetailsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = tokens.heroHeight + 24.dp)
+                                    .tvScrollToTopOnFocus(listState)
                             ) {
                                 AsyncImage(
                                     model = details.backdropUrl ?: details.posterUrl,
@@ -314,8 +323,21 @@ fun TvDetailsScreen(
                                         },
                                         modifier = Modifier.focusRequester(playFocusRequester)
                                     )
+                                    val selectedServerState = state.serverStates[state.selectedServer]
+                                    val serverStatusLabel = when (selectedServerState?.status) {
+                                        ServerAvailability.AVAILABLE -> "Online"
+                                        ServerAvailability.CHECKING, null -> if (state.isCheckingServers) "Checking" else ""
+                                        ServerAvailability.NOT_FOUND -> "Not Found"
+                                        ServerAvailability.CONTENT_UNAVAILABLE -> "Unavailable"
+                                        ServerAvailability.OFFLINE -> "Offline"
+                                    }
+                                    val serverBtnLabel = if (serverStatusLabel.isNotBlank()) {
+                                        "Server: ${state.selectedServer.displayName} ($serverStatusLabel)"
+                                    } else {
+                                        "Server: ${state.selectedServer.displayName}"
+                                    }
                                     TvActionButton(
-                                        label = "Server: ${state.selectedServer.displayName}",
+                                        label = serverBtnLabel,
                                         icon = Icons.Default.Dns,
                                         onClick = { viewModel.openServerModal() },
                                         modifier = Modifier.focusRequester(serverButtonFocus)
@@ -330,6 +352,66 @@ fun TvDetailsScreen(
                                         icon = Icons.AutoMirrored.Filled.ArrowBack,
                                         onClick = onBack
                                     )
+                                }
+
+                                val currentSrvState = state.serverStates[state.selectedServer]
+                                if (currentSrvState != null &&
+                                    (currentSrvState.status == ServerAvailability.OFFLINE ||
+                                        currentSrvState.status == ServerAvailability.NOT_FOUND ||
+                                        currentSrvState.status == ServerAvailability.CONTENT_UNAVAILABLE)
+                                ) {
+                                    val onlineAlt = state.availableServers.firstOrNull {
+                                        it != state.selectedServer && state.serverStates[it]?.status == ServerAvailability.AVAILABLE
+                                    }
+                                    val statusColor = when (currentSrvState.status) {
+                                        ServerAvailability.OFFLINE -> Color(0xFFEF4444)
+                                        else -> Color(0xFFFB923C)
+                                    }
+                                    val statusHeadline = when (currentSrvState.status) {
+                                        ServerAvailability.OFFLINE -> "${state.selectedServer.displayName} Offline"
+                                        ServerAvailability.NOT_FOUND -> "Not Found on ${state.selectedServer.displayName}"
+                                        else -> "Content Unavailable on ${state.selectedServer.displayName}"
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(statusColor.copy(alpha = 0.14f))
+                                            .border(BorderStroke(1.dp, statusColor.copy(alpha = 0.45f)), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(statusColor)
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(statusHeadline)
+                                                if (!currentSrvState.errorMessage.isNullOrBlank()) {
+                                                    append(" — ")
+                                                    append(currentSrvState.errorMessage)
+                                                } else if (onlineAlt != null) {
+                                                    append(" • ${onlineAlt.displayName} is Online")
+                                                }
+                                            },
+                                            color = TvTextPrimary,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (onlineAlt != null) {
+                                            TvActionButton(
+                                                label = "Use ${onlineAlt.displayName}",
+                                                icon = Icons.Default.Dns,
+                                                isPrimary = true,
+                                                onClick = { viewModel.selectServer(onlineAlt) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -351,7 +433,7 @@ fun TvDetailsScreen(
                                         contentPadding = PaddingValues(horizontal = tokens.overscanHorizontal),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        items(details.seasons, key = { it.seasonNumber }) { season ->
+                                        itemsIndexed(details.seasons, key = { idx, season -> "${season.seasonNumber}_$idx" }) { _, season ->
                                             val isSelected = season.seasonNumber == state.selectedSeasonNumber
                                             TvActionButton(
                                                 label = season.name.ifBlank { "Season ${season.seasonNumber}" },
@@ -377,7 +459,7 @@ fun TvDetailsScreen(
                                         contentPadding = PaddingValues(horizontal = tokens.overscanHorizontal),
                                         horizontalArrangement = Arrangement.spacedBy(tokens.itemSpacing)
                                     ) {
-                                        items(state.episodes, key = { "${it.seasonNumber}_${it.episodeNumber}" }) { ep ->
+                                        itemsIndexed(state.episodes, key = { idx, ep -> "${ep.seasonNumber}_${ep.episodeNumber}_$idx" }) { _, ep ->
                                             val isWatched = (state.resumeHistory?.seasonNumber == ep.seasonNumber &&
                                                 state.resumeHistory?.episodeNumber == ep.episodeNumber)
                                             TvLandscapeCard(
@@ -418,7 +500,7 @@ fun TvDetailsScreen(
                                     contentPadding = PaddingValues(horizontal = tokens.overscanHorizontal),
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    items(details.cast.take(15), key = { "${it.id}_${it.name}" }) { member ->
+                                    itemsIndexed(details.cast.take(15), key = { idx, member -> "${member.id}_${member.name}_$idx" }) { _, member ->
                                         Column(
                                             modifier = Modifier.width(104.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -538,6 +620,12 @@ fun TvDetailsScreen(
                             )
                         }
 
+                        val baseServers = state.availableServers.ifEmpty { StreamingServer.entries.toList() }
+                        val orderedServers = remember(baseServers, state.serverStates) {
+                            baseServers.sortedByAvailability(state.serverStates)
+                        }
+                        val modalServerState = state.serverStates[state.selectedServer]
+
                         ProvideTvBringIntoViewSpec {
                             LazyRow(
                                 modifier = Modifier
@@ -546,12 +634,14 @@ fun TvDetailsScreen(
                                     .focusGroup(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                items(StreamingServer.entries) { server ->
+                                itemsIndexed(orderedServers, key = { idx, s -> "${s.id}_$idx" }) { _, server ->
                                     val selected = server == state.selectedServer
-                                    TvActionButton(
-                                        label = server.displayName,
-                                        icon = Icons.Default.Dns,
-                                        isPrimary = selected,
+                                    val srvState = state.serverStates[server]
+                                    TvServerStatusChip(
+                                        server = server,
+                                        serverState = srvState,
+                                        isSelected = selected,
+                                        accent = accent,
                                         onClick = { viewModel.selectServer(server) },
                                         modifier = Modifier.focusProperties {
                                             up = closeButtonFocus
@@ -564,27 +654,50 @@ fun TvDetailsScreen(
                             }
                         }
 
-                        if (state.isResolvingStreams) {
+                        if (state.isResolvingStreams || modalServerState?.status == ServerAvailability.CHECKING) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 CircularProgressIndicator(color = accent, modifier = Modifier.size(22.dp))
                                 Text(
-                                    text = "Probing ${state.selectedServer.displayName} streams...",
+                                    text = "Checking ${state.selectedServer.displayName} availability...",
                                     color = TvTextSecondary,
                                     fontSize = 14.sp
                                 )
                             }
                         } else if (state.resolvedStreams.isEmpty()) {
-                            Text(
-                                text = "No direct streams pre-resolved for this server yet. Press Play to auto-resolve with fallback.",
-                                color = TvTextMuted,
-                                fontSize = 13.sp
-                            )
+                            val emptyMessage = when (modalServerState?.status) {
+                                ServerAvailability.OFFLINE ->
+                                    modalServerState.errorMessage ?: "${state.selectedServer.displayName} is offline or unreachable right now."
+                                ServerAvailability.NOT_FOUND ->
+                                    modalServerState.errorMessage ?: "This title was not found on ${state.selectedServer.displayName}."
+                                ServerAvailability.CONTENT_UNAVAILABLE ->
+                                    modalServerState.errorMessage ?: "No playable streams available on ${state.selectedServer.displayName}."
+                                else ->
+                                    "No direct streams pre-resolved for this server yet. Press Play to auto-resolve with fallback."
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Text(
+                                    text = emptyMessage,
+                                    color = TvTextMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                TvActionButton(
+                                    label = "Retry",
+                                    icon = Icons.Default.Refresh,
+                                    onClick = { viewModel.retryServer(state.selectedServer) }
+                                )
+                            }
                         } else {
+                            val streamsListState = rememberLazyListState()
                             ProvideTvBringIntoViewSpec {
                                 LazyColumn(
+                                    state = streamsListState,
                                     modifier = Modifier
                                         .height(220.dp)
                                         .focusRequester(streamsListFocus)
@@ -597,7 +710,9 @@ fun TvDetailsScreen(
                                                 .fillMaxWidth()
                                                 .then(
                                                     if (index == 0) {
-                                                        Modifier.focusProperties { up = serversRowFocus }
+                                                        Modifier
+                                                            .tvScrollToTopOnFocus(streamsListState)
+                                                            .focusProperties { up = serversRowFocus }
                                                     } else {
                                                         Modifier
                                                     }
@@ -651,5 +766,72 @@ fun TvDetailsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TvServerStatusChip(
+    server: StreamingServer,
+    serverState: ServerState?,
+    isSelected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val status = serverState?.status ?: ServerAvailability.CHECKING
+    val statusColor = when (status) {
+        ServerAvailability.AVAILABLE -> Color(0xFF22C55E)
+        ServerAvailability.CHECKING -> Color(0xFFF59E0B)
+        ServerAvailability.CONTENT_UNAVAILABLE,
+        ServerAvailability.NOT_FOUND -> Color(0xFFFB923C)
+        ServerAvailability.OFFLINE -> Color(0xFFEF4444)
+    }
+    val statusLabel = when (status) {
+        ServerAvailability.AVAILABLE -> serverState?.bestQuality?.takeIf { it.isNotBlank() }?.let { "Online • $it" } ?: "Online"
+        ServerAvailability.CHECKING -> "Checking..."
+        ServerAvailability.NOT_FOUND -> "Not Found"
+        ServerAvailability.CONTENT_UNAVAILABLE -> "Unavailable"
+        ServerAvailability.OFFLINE -> "Offline"
+    }
+
+    Column(
+        modifier = modifier
+            .tvFocusableSurface(
+                onClick = onClick,
+                shape = RoundedCornerShape(14.dp),
+                focusedScale = 1.04f,
+                focusedBorderColor = accent,
+                unfocusedBorderColor = if (isSelected) accent.copy(alpha = 0.7f) else TvBorderSubtle,
+                unfocusedBackgroundColor = if (isSelected) accent.copy(alpha = 0.18f) else TvSurfaceElevated,
+                focusedBackgroundColor = if (isSelected) accent.copy(alpha = 0.28f) else TvSurfaceElevated
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(statusColor)
+            )
+            Text(
+                text = server.displayName,
+                color = TvTextPrimary,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        Text(
+            text = statusLabel,
+            color = statusColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }

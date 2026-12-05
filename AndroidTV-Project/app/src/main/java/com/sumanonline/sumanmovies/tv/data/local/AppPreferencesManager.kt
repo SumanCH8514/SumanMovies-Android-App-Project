@@ -308,6 +308,14 @@ class AppPreferencesManager(private val context: Context) {
         }
     }
 
+    fun getOrCreateDeviceId(prefix: String): String {
+        val existing = prefs.getString("linked_device_id", null)
+        if (!existing.isNullOrBlank()) return existing
+        val created = "${prefix}_${java.util.UUID.randomUUID()}"
+        prefs.edit().putString("linked_device_id", created).apply()
+        return created
+    }
+
     fun setLastCloudSyncAt(timestamp: Long) {
         prefs.edit().putLong(KEY_LAST_CLOUD_SYNC_AT, timestamp).apply()
         _lastCloudSyncAt.value = timestamp

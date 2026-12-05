@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -136,8 +138,10 @@ fun TvLibraryScreen(
                 if (continueList.isEmpty()) {
                     EmptyLibraryNotice("No active titles in Continue Watching.")
                 } else {
+                    val cwGridState = rememberLazyGridState()
                     ProvideTvBringIntoViewSpec {
                         LazyVerticalGrid(
+                            state = cwGridState,
                             columns = GridCells.Fixed(tokens.gridColumnsLandscape),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 28.dp),
@@ -160,11 +164,21 @@ fun TvLibraryScreen(
                                     imageUrl = entry.backdropUrl ?: entry.posterUrl,
                                     progressFraction = progress,
                                     onClick = { onContinueClick(entry) },
-                                    modifier = if (index % tokens.gridColumnsLandscape == 0) {
-                                        Modifier.focusProperties { left = railFocusRequester }
-                                    } else {
-                                        Modifier
-                                    }
+                                    modifier = Modifier
+                                        .then(
+                                            if (index < tokens.gridColumnsLandscape) {
+                                                Modifier.tvScrollToTopOnFocus(cwGridState)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .then(
+                                            if (index % tokens.gridColumnsLandscape == 0) {
+                                                Modifier.focusProperties { left = railFocusRequester }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                             }
                         }
@@ -176,8 +190,10 @@ fun TvLibraryScreen(
                 if (favoritesList.isEmpty()) {
                     EmptyLibraryNotice("Your My List is empty. Add titles from Home or Details.")
                 } else {
+                    val favGridState = rememberLazyGridState()
                     ProvideTvBringIntoViewSpec {
                         LazyVerticalGrid(
+                            state = favGridState,
                             columns = GridCells.Fixed(tokens.gridColumnsPortrait),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 28.dp),
@@ -196,11 +212,21 @@ fun TvLibraryScreen(
                                 TvPosterCard(
                                     item = item,
                                     onClick = { onMediaClick(item) },
-                                    modifier = if (index % tokens.gridColumnsPortrait == 0) {
-                                        Modifier.focusProperties { left = railFocusRequester }
-                                    } else {
-                                        Modifier
-                                    }
+                                    modifier = Modifier
+                                        .then(
+                                            if (index < tokens.gridColumnsPortrait) {
+                                                Modifier.tvScrollToTopOnFocus(favGridState)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .then(
+                                            if (index % tokens.gridColumnsPortrait == 0) {
+                                                Modifier.focusProperties { left = railFocusRequester }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                             }
                         }
@@ -212,8 +238,10 @@ fun TvLibraryScreen(
                 if (historyList.isEmpty()) {
                     EmptyLibraryNotice("No watch history recorded yet.")
                 } else {
+                    val histGridState = rememberLazyGridState()
                     ProvideTvBringIntoViewSpec {
                         LazyVerticalGrid(
+                            state = histGridState,
                             columns = GridCells.Fixed(tokens.gridColumnsLandscape),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 28.dp),
@@ -226,11 +254,21 @@ fun TvLibraryScreen(
                                     subtitle = if (entry.isCompleted) "Completed" else "In Progress",
                                     imageUrl = entry.backdropUrl ?: entry.posterUrl,
                                     onClick = { onContinueClick(entry) },
-                                    modifier = if (index % tokens.gridColumnsLandscape == 0) {
-                                        Modifier.focusProperties { left = railFocusRequester }
-                                    } else {
-                                        Modifier
-                                    }
+                                    modifier = Modifier
+                                        .then(
+                                            if (index < tokens.gridColumnsLandscape) {
+                                                Modifier.tvScrollToTopOnFocus(histGridState)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .then(
+                                            if (index % tokens.gridColumnsLandscape == 0) {
+                                                Modifier.focusProperties { left = railFocusRequester }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                             }
                         }

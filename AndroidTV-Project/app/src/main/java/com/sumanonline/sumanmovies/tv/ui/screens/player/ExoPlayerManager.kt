@@ -18,10 +18,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import com.sumanonline.sumanmovies.tv.SumanMoviesTvApp
@@ -175,7 +177,7 @@ class ExoPlayerManager(private val context: Context) {
                     } catch (_: Throwable) {}
                 }
             }.apply {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 setEnableDecoderFallback(true)
             }
 
@@ -202,13 +204,13 @@ class ExoPlayerManager(private val context: Context) {
 
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    30000,
-                    60000,
+                    20000,
+                    45000,
                     1500,
-                    3000
+                    2500
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(30000, true)
+                .setBackBuffer(10000, true)
                 .build()
 
             exoPlayer = ExoPlayer.Builder(context, renderersFactory)
@@ -1023,18 +1025,18 @@ class ExoPlayerManager(private val context: Context) {
         stream: StreamSource,
         subtitles: List<SubtitleTrack> = emptyList()
     ): MediaSource {
-        val httpDataSourceFactory = PlaybackNetworkConfig.buildHttpDataSourceFactory(stream)
-        val cacheDataSourceFactory = PlayerCacheManager.buildCacheDataSourceFactory(context, httpDataSourceFactory)
-        val dataSourceFactory = DefaultDataSource.Factory(context, cacheDataSourceFactory)
-
-        val extractorsFactory = DefaultExtractorsFactory()
-            .setConstantBitrateSeekingEnabled(true)
-
         val mimeType = when {
             stream.format.equals("DASH", ignoreCase = true) || stream.url.contains(".mpd") -> MimeTypes.APPLICATION_MPD
             stream.format.equals("HLS", ignoreCase = true) || stream.url.contains(".m3u8") || stream.url.contains("/range/") -> MimeTypes.APPLICATION_M3U8
             else -> null
         }
+
+        val uri = android.net.Uri.parse(stream.url)
+        val httpDataSourceFactory = PlaybackNetworkConfig.buildHttpDataSourceFactory(stream)
+        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
 
         val subtitleConfigs = subtitles.map { sub ->
             val subMime = when {
@@ -1052,20 +1054,25 @@ class ExoPlayerManager(private val context: Context) {
                 .build()
         }
 
-        val uri = android.net.Uri.parse(stream.url)
-        val isAdaptive = mimeType == MimeTypes.APPLICATION_M3U8 || mimeType == MimeTypes.APPLICATION_MPD
-        val customCacheKey = if (!isAdaptive) PlayerCacheManager.generateCacheKey(uri) else null
-
         val mediaItem = MediaItem.Builder()
             .setUri(uri)
             .apply {
-                if (!customCacheKey.isNullOrBlank()) setCustomCacheKey(customCacheKey)
                 if (mimeType != null) setMimeType(mimeType)
                 if (subtitleConfigs.isNotEmpty()) setSubtitleConfigurations(subtitleConfigs)
             }
             .build()
 
-        return DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory).createMediaSource(mediaItem)
+        val errorPolicy = DefaultLoadErrorHandlingPolicy(4)
+        return if (mimeType == MimeTypes.APPLICATION_M3U8 && subtitleConfigs.isEmpty()) {
+            HlsMediaSource.Factory(dataSourceFactory)
+                .setAllowChunklessPreparation(true)
+                .setLoadErrorHandlingPolicy(errorPolicy)
+                .createMediaSource(mediaItem)
+        } else {
+            DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
+                .setLoadErrorHandlingPolicy(errorPolicy)
+                .createMediaSource(mediaItem)
+        }
     }
 
     fun updatePosition() {

@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -48,11 +50,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.FitScreen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LiveTv
@@ -64,6 +69,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -72,6 +78,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -243,6 +250,7 @@ fun TvPlayerScreen(
                 }
             },
             update = { pv ->
+                pv.resizeMode = state.videoResizeMode.resizeMode
                 pv.subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, state.subtitleFontSizeSp)
                 pv.subtitleView?.setBottomPaddingFraction(
                     if (state.overlayMode == TvPlayerOverlayMode.NONE) 0.08f else 0.24f
@@ -407,23 +415,40 @@ fun TvPlayerScreen(
                             end = tokens.overscanHorizontal,
                             top = tokens.overscanVertical + 12.dp
                         ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = state.title,
-                        color = Color.White,
-                        style = TextStyle(
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.75f),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 8f
-                            )
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    var logoLoadFailed by remember(state.mediaId, state.logoUrl) {
+                        mutableStateOf(false)
+                    }
+                    val logoUrl = state.logoUrl
+                    if (!logoUrl.isNullOrBlank() && !logoLoadFailed) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = state.title,
+                            contentScale = ContentScale.Fit,
+                            alignment = Alignment.CenterStart,
+                            onError = { logoLoadFailed = true },
+                            modifier = Modifier
+                                .heightIn(max = 68.dp)
+                                .widthIn(max = 320.dp)
+                        )
+                    } else {
+                        Text(
+                            text = state.title,
+                            color = Color.White,
+                            style = TextStyle(
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.75f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 8f
+                                )
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     val headerSubtitle = if (!state.isLiveTv && state.seasonNumber != null && state.episodeNumber != null) {
                         val epTitlePart = state.episodeTitle?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""
                         "S${state.seasonNumber} E${state.episodeNumber}$epTitlePart"
@@ -730,6 +755,53 @@ fun TvPlayerScreen(
                                 if (!state.isLiveTv && playback.durationMs > 0L) up = seekbarFocus
                             }
                         )
+
+                        TvPrimeIconButton(
+                            icon = when (state.videoResizeMode) {
+                                TvVideoResizeMode.FIT -> Icons.Default.FitScreen
+                                TvVideoResizeMode.ZOOM -> Icons.Default.ZoomOutMap
+                                TvVideoResizeMode.FILL -> Icons.Default.AspectRatio
+                            },
+                            label = "Screen: ${state.videoResizeMode.label}",
+                            onClick = { viewModel.cycleVideoResizeMode() },
+                            modifier = Modifier.focusProperties {
+                                if (!state.isLiveTv && playback.durationMs > 0L) up = seekbarFocus
+                            }
+                        )
+
+                        if (!state.isLiveTv) {
+                            Box(
+                                modifier = Modifier.height(42.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .border(
+                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            RoundedCornerShape(20.dp)
+                                        )
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                    Text(
+                                        text = state.currentServer.displayName,
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (!state.isLiveTv && state.episodes.isNotEmpty()) {
@@ -878,24 +950,36 @@ fun TvPlayerScreen(
         }
 
         if (state.overlayMode == TvPlayerOverlayMode.DOWN_SETTINGS_DRAWER) {
+            val sectionTitle = when (drawerTab) {
+                0 -> "Audio"
+                1 -> "Subtitles"
+                2 -> "Video Quality"
+                3 -> "Streaming Server"
+                else -> "Playback Speed"
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.78f)),
-                contentAlignment = Alignment.TopCenter
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.20f),
+                            0.55f to Color.Black.copy(alpha = 0.62f),
+                            1.0f to Color.Black.copy(alpha = 0.90f)
+                        )
+                    ),
+                contentAlignment = Alignment.CenterEnd
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp)
-                        .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
-                        .background(TvSurfaceDark)
-                        .border(BorderStroke(1.dp, TvBorderSubtle), RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+                        .width(420.dp)
+                        .fillMaxHeight()
+                        .background(Color(0xFF0C1018).copy(alpha = 0.95f))
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)))
                         .padding(
-                            start = tokens.overscanHorizontal,
-                            end = tokens.overscanHorizontal,
-                            top = tokens.overscanVertical + 12.dp,
-                            bottom = 22.dp
+                            start = 24.dp,
+                            end = tokens.overscanHorizontal.coerceAtLeast(24.dp),
+                            top = tokens.overscanVertical + 10.dp,
+                            bottom = tokens.overscanVertical + 10.dp
                         ),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -904,114 +988,162 @@ fun TvPlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            TvActionButton(
-                                label = "Audio",
-                                icon = Icons.Default.Audiotrack,
-                                isPrimary = drawerTab == 0,
-                                onClick = { drawerTab = 0 },
-                                modifier = Modifier.focusRequester(settingsTabFocus)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = sectionTitle,
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold
                             )
-                            TvActionButton(label = "Subtitles", icon = Icons.Default.Subtitles, isPrimary = drawerTab == 1, onClick = { drawerTab = 1 })
-                            TvActionButton(label = "Quality", icon = Icons.Default.HighQuality, isPrimary = drawerTab == 2, onClick = { drawerTab = 2 })
-                            TvActionButton(label = "Server", icon = Icons.Default.Dns, isPrimary = drawerTab == 3, onClick = { drawerTab = 3 })
-                            TvActionButton(label = "Speed", icon = Icons.Default.Speed, isPrimary = drawerTab == 4, onClick = { drawerTab = 4 })
+                            Text(
+                                text = state.title,
+                                color = Color.White.copy(alpha = 0.58f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        TvActionButton(
-                            label = "Done",
+                        TvPrimeIconButton(
                             icon = Icons.Default.Close,
+                            label = "Close",
                             onClick = { viewModel.setOverlayMode(TvPlayerOverlayMode.NONE) }
                         )
                     }
+
+                    val tabLabels = listOf("Audio", "Subtitles", "Quality", "Server", "Speed")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        tabLabels.forEachIndexed { idx, title ->
+                            TvPrimeSheetPill(
+                                label = title,
+                                selected = drawerTab == idx,
+                                onClick = { drawerTab = idx },
+                                modifier = if (drawerTab == idx) Modifier.focusRequester(settingsTabFocus) else Modifier
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    )
 
                     ProvideTvBringIntoViewSpec {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                        when (drawerTab) {
-                            0 -> {
-                                items(audioTracks, key = { it.id }) { track ->
-                                    TvDrawerOptionRow(
-                                        label = track.displayName,
-                                        selected = track.isSelected,
-                                        onClick = { viewModel.playerManager.selectAudioTrack(track) }
-                                    )
+                            when (drawerTab) {
+                                0 -> {
+                                    if (audioTracks.isEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "Default audio track active",
+                                                color = Color.White.copy(alpha = 0.65f),
+                                                fontSize = 13.5.sp,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    } else {
+                                        itemsIndexed(audioTracks, key = { idx, track -> "${track.id}_$idx" }) { _, track ->
+                                            TvDrawerOptionRow(
+                                                label = track.displayName,
+                                                selected = track.isSelected,
+                                                onClick = { viewModel.playerManager.selectAudioTrack(track) }
+                                            )
+                                        }
+                                    }
                                 }
-                            }
 
-                            1 -> {
-                                item {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        TvActionButton(
-                                            label = if (subtitlesEnabled) "Subtitles: ON" else "Subtitles: OFF",
-                                            icon = Icons.Default.Subtitles,
-                                            isPrimary = subtitlesEnabled,
-                                            onClick = { viewModel.playerManager.setSubtitlesEnabled(!subtitlesEnabled) }
-                                        )
-                                        TvActionButton(
-                                            label = "Size -",
-                                            icon = Icons.Default.Tune,
-                                            onClick = { viewModel.adjustSubtitleFontSize(-2f) }
-                                        )
-                                        TvActionButton(
-                                            label = "Size + (${state.subtitleFontSizeSp.toInt()}sp)",
-                                            icon = Icons.Default.Tune,
-                                            onClick = { viewModel.adjustSubtitleFontSize(2f) }
+                                1 -> {
+                                    item {
+                                        Row(
+                                            modifier = Modifier.padding(bottom = 4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            TvPrimeSheetPill(
+                                                label = if (subtitlesEnabled) "CC: ON" else "CC: OFF",
+                                                selected = subtitlesEnabled,
+                                                onClick = { viewModel.playerManager.setSubtitlesEnabled(!subtitlesEnabled) }
+                                            )
+                                            TvPrimeSheetPill(
+                                                label = "A-",
+                                                selected = false,
+                                                onClick = { viewModel.adjustSubtitleFontSize(-2f) }
+                                            )
+                                            TvPrimeSheetPill(
+                                                label = "A+ (${state.subtitleFontSizeSp.toInt()}sp)",
+                                                selected = false,
+                                                onClick = { viewModel.adjustSubtitleFontSize(2f) }
+                                            )
+                                        }
+                                    }
+                                    if (subtitleTracks.isEmpty()) {
+                                        item {
+                                            Text(
+                                                text = "No subtitle tracks available for this stream",
+                                                color = Color.White.copy(alpha = 0.65f),
+                                                fontSize = 13.5.sp,
+                                                modifier = Modifier.padding(vertical = 8.dp)
+                                            )
+                                        }
+                                    } else {
+                                        itemsIndexed(subtitleTracks, key = { idx, sub -> "${sub.id}_$idx" }) { _, sub ->
+                                            TvDrawerOptionRow(
+                                                label = sub.displayName,
+                                                selected = sub.isSelected && subtitlesEnabled,
+                                                onClick = { viewModel.playerManager.selectSubtitleTrack(sub) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                2 -> {
+                                    itemsIndexed(state.availableStreams, key = { idx, stream -> "${stream.url}_$idx" }) { _, stream ->
+                                        TvDrawerOptionRow(
+                                            label = "${stream.quality} • ${stream.label ?: stream.format.uppercase()}",
+                                            selected = stream.url == state.activeStream?.url,
+                                            onClick = {
+                                                viewModel.switchStream(stream)
+                                                viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
+                                            }
                                         )
                                     }
                                 }
-                                items(subtitleTracks, key = { it.id }) { sub ->
-                                    TvDrawerOptionRow(
-                                        label = sub.displayName,
-                                        selected = sub.isSelected && subtitlesEnabled,
-                                        onClick = { viewModel.playerManager.selectSubtitleTrack(sub) }
-                                    )
-                                }
-                            }
 
-                            2 -> {
-                                items(state.availableStreams, key = { it.url }) { stream ->
-                                    TvDrawerOptionRow(
-                                        label = "${stream.quality} • ${stream.label ?: stream.format.uppercase()}",
-                                        selected = stream.url == state.activeStream?.url,
-                                        onClick = {
-                                            viewModel.switchStream(stream)
-                                            viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
-                                        }
-                                    )
+                                3 -> {
+                                    itemsIndexed(StreamingServer.entries, key = { idx, s -> "${s.id}_$idx" }) { _, server ->
+                                        TvDrawerOptionRow(
+                                            label = "${server.displayName} • ${server.tag}",
+                                            selected = server == state.currentServer,
+                                            onClick = {
+                                                viewModel.switchServer(server)
+                                                viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
+                                            }
+                                        )
+                                    }
                                 }
-                            }
 
-                            3 -> {
-                                items(StreamingServer.entries) { server ->
-                                    TvDrawerOptionRow(
-                                        label = "${server.displayName} (${server.tag})",
-                                        selected = server == state.currentServer,
-                                        onClick = {
-                                            viewModel.switchServer(server)
-                                            viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
-                                        }
-                                    )
-                                }
-                            }
-
-                            else -> {
-                                val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                                items(speeds) { speed ->
-                                    TvDrawerOptionRow(
-                                        label = "${speed}x",
-                                        selected = playback.playbackSpeed == speed,
-                                        onClick = {
-                                            viewModel.playerManager.setSpeed(speed)
-                                            viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
-                                        }
-                                    )
+                                else -> {
+                                    val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+                                    itemsIndexed(speeds, key = { idx, sp -> "${sp}_$idx" }) { _, speed ->
+                                        TvDrawerOptionRow(
+                                            label = if (speed == 1.0f) "1.0x (Normal)" else "${speed}x",
+                                            selected = playback.playbackSpeed == speed,
+                                            onClick = {
+                                                viewModel.playerManager.setSpeed(speed)
+                                                viewModel.setOverlayMode(TvPlayerOverlayMode.NONE)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
                     }
                 }
             }
@@ -1021,15 +1153,15 @@ fun TvPlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.75f)),
+                    .background(Color.Black.copy(alpha = 0.65f)),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Column(
                     modifier = Modifier
                         .width(380.dp)
-                        .fillMaxSize()
-                        .background(TvSurfaceDark)
-                        .border(BorderStroke(1.dp, TvBorderSubtle))
+                        .fillMaxHeight()
+                        .background(Color(0xFF0C1018).copy(alpha = 0.95f))
+                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)))
                         .padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -1038,10 +1170,10 @@ fun TvPlayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "Live TV Channels", color = TvTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        TvActionButton(
-                            label = "Close",
+                        Text(text = "Live TV Channels", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        TvPrimeIconButton(
                             icon = Icons.Default.Close,
+                            label = "Close",
                             onClick = { viewModel.setOverlayMode(TvPlayerOverlayMode.NONE) },
                             modifier = Modifier.focusRequester(liveDrawerFocus)
                         )
@@ -1051,7 +1183,7 @@ fun TvPlayerScreen(
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(state.liveChannels, key = { it.id }) { ch ->
+                        itemsIndexed(state.liveChannels, key = { idx, ch -> "${ch.id}_$idx" }) { _, ch ->
                             TvDrawerOptionRow(
                                 label = "${ch.name} • ${ch.groupTitle ?: "Live"}",
                                 selected = ch.id == state.currentChannel?.id,
@@ -1069,34 +1201,140 @@ fun TvPlayerScreen(
 }
 
 @Composable
+private fun TvPrimeSheetPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val active = isFocused || isHovered
+
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    active -> Color.White
+                    selected -> Color.White.copy(alpha = 0.18f)
+                    else -> Color.White.copy(alpha = 0.06f)
+                }
+            )
+            .border(
+                BorderStroke(
+                    1.dp,
+                    when {
+                        active -> Color.White
+                        selected -> Color.White.copy(alpha = 0.35f)
+                        else -> Color.White.copy(alpha = 0.12f)
+                    }
+                ),
+                RoundedCornerShape(8.dp)
+            )
+            .hoverable(interactionSource)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.Enter || event.key == Key.DirectionCenter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color.Black else Color.White.copy(alpha = if (selected) 1f else 0.78f),
+            fontSize = 12.sp,
+            fontWeight = if (active || selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun TvDrawerOptionRow(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val accent = LocalTvAccent.current.color
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val active = isFocused || isHovered
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tvFocusableSurface(
-                onClick = onClick,
-                shape = RoundedCornerShape(12.dp),
-                focusedScale = 1.01f,
-                focusedBorderColor = accent,
-                unfocusedBackgroundColor = if (selected) accent.copy(alpha = 0.16f) else TvSurfaceElevated
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                when {
+                    active -> Color.White
+                    selected -> Color.White.copy(alpha = 0.14f)
+                    else -> Color.White.copy(alpha = 0.04f)
+                }
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .border(
+                BorderStroke(
+                    1.dp,
+                    when {
+                        active -> Color.White
+                        selected -> Color.White.copy(alpha = 0.28f)
+                        else -> Color.White.copy(alpha = 0.08f)
+                    }
+                ),
+                RoundedCornerShape(10.dp)
+            )
+            .hoverable(interactionSource)
+            .focusable(interactionSource = interactionSource)
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.Enter || event.key == Key.DirectionCenter || event.key == Key.NumPadEnter)
+                ) {
+                    onClick()
+                    true
+                } else {
+                    false
+                }
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
-            color = if (selected) accent else TvTextPrimary,
+            color = if (active) Color.Black else Color.White.copy(alpha = if (selected) 1f else 0.86f),
             fontSize = 14.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (active || selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
         if (selected) {
-            Text(text = "ACTIVE", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Active",
+                tint = if (active) Color.Black else Color.White,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

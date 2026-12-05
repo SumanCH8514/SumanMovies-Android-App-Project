@@ -204,59 +204,17 @@ class TvPlayerActivity : ComponentActivity() {
                 }
 
                 KeyEvent.KEYCODE_DPAD_CENTER,
-                KeyEvent.KEYCODE_ENTER -> {
-                    val hasError = state.resolveError != null || viewModel.playerManager.playbackState.value.errorMessage != null
-                    if (state.overlayMode == TvPlayerOverlayMode.NONE && !hasError && event.repeatCount == 0) {
-                        viewModel.setOverlayMode(TvPlayerOverlayMode.STANDARD_CONTROLS)
-                        return true
-                    }
-                }
-
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    if (state.overlayMode == TvPlayerOverlayMode.NONE) {
-                        viewModel.setOverlayMode(
-                            if (!state.isLiveTv && state.episodes.isNotEmpty()) TvPlayerOverlayMode.UP_INFO_EPISODES
-                            else TvPlayerOverlayMode.STANDARD_CONTROLS
-                        )
-                        return true
-                    }
-                }
-
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (state.overlayMode == TvPlayerOverlayMode.NONE) {
-                        viewModel.setOverlayMode(
-                            if (state.isLiveTv) TvPlayerOverlayMode.LIVE_CHANNELS_DRAWER
-                            else TvPlayerOverlayMode.DOWN_SETTINGS_DRAWER
-                        )
-                        return true
-                    }
-                }
-
-                KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    if (!state.isLiveTv) {
-                        if (state.overlayMode == TvPlayerOverlayMode.NONE && event.repeatCount == 0) {
-                            dpadScrubStartedFromHidden = true
-                            viewModel.stepSeek(-10_000L)
-                            viewModel.setOverlayMode(TvPlayerOverlayMode.STANDARD_CONTROLS)
-                            return true
-                        } else if (dpadScrubStartedFromHidden && event.repeatCount >= 2) {
-                            viewModel.startHoldSeek(forward = false)
-                            return true
-                        }
-                    }
-                }
-
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (!state.isLiveTv) {
-                        if (state.overlayMode == TvPlayerOverlayMode.NONE && event.repeatCount == 0) {
-                            dpadScrubStartedFromHidden = true
-                            viewModel.stepSeek(10_000L)
+                    val hasError = state.resolveError != null || viewModel.playerManager.playbackState.value.errorMessage != null
+                    if (state.overlayMode == TvPlayerOverlayMode.NONE && !hasError) {
+                        if (event.repeatCount == 0) {
                             viewModel.setOverlayMode(TvPlayerOverlayMode.STANDARD_CONTROLS)
-                            return true
-                        } else if (dpadScrubStartedFromHidden && event.repeatCount >= 2) {
-                            viewModel.startHoldSeek(forward = true)
-                            return true
                         }
+                        return true
                     }
                 }
 

@@ -11,18 +11,31 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 @OptIn(UnstableApi::class)
 object PlaybackNetworkConfig {
-    private const val CONNECT_TIMEOUT_SECONDS = 20L
-    private const val READ_TIMEOUT_SECONDS = 20L
+    private const val CONNECT_TIMEOUT_SECONDS = 15L
+    private const val READ_TIMEOUT_SECONDS = 25L
+    private const val DNS_CACHE_TTL_MS = 60_000L
+
+    private val dnsCache = ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
 
     private val ipv4FirstDns = object : Dns {
         override fun lookup(hostname: String): List<InetAddress> {
-            return Dns.SYSTEM.lookup(hostname).sortedBy { addr ->
+            val now = System.currentTimeMillis()
+            val cached = dnsCache[hostname]
+            if (cached != null && now - cached.first < DNS_CACHE_TTL_MS && cached.second.isNotEmpty()) {
+                return cached.second
+            }
+            val resolved = Dns.SYSTEM.lookup(hostname).sortedBy { addr ->
                 if (addr is Inet4Address) 0 else 1
             }
+            if (resolved.isNotEmpty()) {
+                dnsCache[hostname] = now to resolved
+            }
+            return resolved
         }
     }
 
@@ -34,7 +47,7 @@ object PlaybackNetworkConfig {
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
-            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
             .build()
     }
 

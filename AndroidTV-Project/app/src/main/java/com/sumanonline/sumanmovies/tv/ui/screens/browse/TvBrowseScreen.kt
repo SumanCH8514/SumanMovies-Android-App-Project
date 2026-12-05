@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -220,10 +221,18 @@ fun TvBrowseScreen(
                                 TvPosterCard(
                                     item = item,
                                     onClick = { onMediaClick(item) },
-                                    modifier = Modifier.focusProperties {
-                                        if (isLeftEdge) left = railFocusRequester
-                                        if (isTopRow && showHeader) up = headerFocusRequester
-                                    }
+                                    modifier = Modifier
+                                        .then(
+                                            if (isTopRow) {
+                                                Modifier.tvScrollToTopOnFocus(gridState)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .focusProperties {
+                                            if (isLeftEdge) left = railFocusRequester
+                                            if (isTopRow && showHeader) up = headerFocusRequester
+                                        }
                                 )
                             }
 
@@ -454,7 +463,9 @@ fun TvBrowseScreen(
                         }
                     }
 
+                    val genreGridState = rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = genreGridState,
                         columns = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -468,6 +479,7 @@ fun TvBrowseScreen(
                                 state.selectedGenre?.name == genre.name
                             Row(
                                 modifier = Modifier
+                                    .then(if (index < 3) Modifier.tvScrollToTopOnFocus(genreGridState) else Modifier)
                                     .then(if (index == 0) Modifier.focusRequester(genreModalFocus) else Modifier)
                                     .tvFocusableSurface(
                                         onClick = { viewModel.selectGenre(genre) },

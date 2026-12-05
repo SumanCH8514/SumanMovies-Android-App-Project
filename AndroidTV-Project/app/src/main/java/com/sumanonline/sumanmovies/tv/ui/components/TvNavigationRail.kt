@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -90,7 +89,6 @@ enum class TvRailDestination(
     val label: String,
     val icon: ImageVector
 ) {
-    VOICE("tv_voice", "Voice Search", Icons.Default.Mic),
     SEARCH("tv_search", "Search", Icons.Default.Search),
     HOME("tv_home", "Home", Icons.Default.Home),
     MOVIES("tv_movies", "Movies", Icons.Default.Movie),
@@ -108,7 +106,6 @@ fun TvNavigationRail(
     railFocusRequester: FocusRequester,
     contentFocusRequester: FocusRequester?,
     onSelectDestination: (TvRailDestination) -> Unit,
-    onVoiceSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalTvLayoutTokens.current
@@ -188,33 +185,15 @@ fun TvNavigationRail(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(accent.copy(alpha = 0.18f))
-                                    .border(BorderStroke(0.8.dp, accent.copy(alpha = 0.6f)), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "TV",
-                                    color = accent,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Black,
-                                    letterSpacing = 1.sp
-                                )
-                            }
-                            Text(
-                                text = "STREAMING",
-                                color = TvTextMuted,
-                                fontSize = 8.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.6.sp
-                            )
-                        }
+                        Text(
+                            text = "a SumanOnline Project.",
+                            color = TvTextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.2.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -249,13 +228,7 @@ fun TvNavigationRail(
                     isSelected = isSelected,
                     expanded = railHasFocus,
                     accent = accent,
-                    onClick = {
-                        if (dest == TvRailDestination.VOICE) {
-                            onVoiceSearchClick()
-                        } else {
-                            onSelectDestination(dest)
-                        }
-                    },
+                    onClick = { onSelectDestination(dest) },
                     modifier = itemModifier
                 )
             }

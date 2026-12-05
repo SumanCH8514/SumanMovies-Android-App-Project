@@ -6,6 +6,7 @@ sealed class Screen(val route: String) {
     object Activity : Screen("activity")
     object Library : Screen("library")
     object Profile : Screen("profile")
+    object LinkedDevices : Screen("linked_devices")
     object Settings : Screen("settings")
     object About : Screen("about")
     object Customization : Screen("customization")

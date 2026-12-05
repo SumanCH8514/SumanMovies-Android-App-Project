@@ -141,6 +141,12 @@ class SumanMoviesTvApp : Application(), ImageLoaderFactory {
         instance = this
         preferencesManager = AppPreferencesManager(this)
         appScope.launch {
+            userSyncManager.onDeviceAccessRevoked = {
+                appScope.launch {
+                    googleAuthManager.signOut()
+                    userSyncManager.onUserSignedOut(clearLocalActivity = false)
+                }
+            }
             googleAuthManager.currentUser.collectLatest { authUser ->
                 userSyncManager.onAuthStateChanged(authUser)
             }

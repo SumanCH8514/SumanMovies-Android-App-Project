@@ -3,13 +3,18 @@ package com.sumanonline.sumanmovies.tv.ui.screens.browse
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.tv.data.models.MediaItem
+import com.sumanonline.sumanmovies.tv.data.models.MediaType
 import com.sumanonline.sumanmovies.tv.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.tv.data.repository.MediaRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class TvBrowseMode(val title: String) {
@@ -54,6 +59,7 @@ class TvBrowseViewModel(
 
     private var searchJob: Job? = null
     private var catalogJob: Job? = null
+    private var artworkJob: Job? = null
 
     init {
         val (screenTitle, filters) = resolveModeConfig()
@@ -167,8 +173,9 @@ class TvBrowseViewModel(
                 )
 
                 "kmdl" -> "SumanMovies (KMDL)" to listOf(
-                    TvBrowseFilter("1", "Drive 1"),
-                    TvBrowseFilter("2", "Drive 2")
+                    TvBrowseFilter("1", "Movies"),
+                    TvBrowseFilter("0", "Series"),
+                    TvBrowseFilter("2", "Ongoing")
                 )
 
                 else -> "SumanMovies (MovieBox)" to listOf(
@@ -355,12 +362,14 @@ class TvBrowseViewModel(
                     repository.searchAll(query)
                 }
             }.onSuccess { results ->
+                val distinct = results.distinctBy { it.id }
                 _uiState.value = _uiState.value.copy(
-                    items = results.distinctBy { it.id },
+                    items = distinct,
                     isLoading = false,
                     hasMore = false,
-                    errorMessage = if (results.isEmpty()) "No results found for \"$query\"" else null
+                    errorMessage = if (distinct.isEmpty()) "No results found for \"$query\"" else null
                 )
+                enrichMissingArtworks(distinct)
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -376,6 +385,9 @@ class TvBrowseViewModel(
         page: Int
     ) {
         catalogJob?.cancel()
+        if (page == 1) {
+            artworkJob?.cancel()
+        }
         catalogJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
             runCatching {
@@ -395,6 +407,7 @@ class TvBrowseViewModel(
                     hasMore = hasMore && fetched.isNotEmpty(),
                     errorMessage = if (merged.isEmpty()) "No titles available for this filter." else null
                 )
+                enrichMissingArtworks(merged)
             }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
@@ -488,13 +501,72 @@ class TvBrowseViewModel(
 
             "kmdl" -> {
                 val driveIndex = filterKey.toIntOrNull() ?: 1
-                val (items, totalPages) = repository.getKMDLCatalog(driveIndex = driveIndex, page = page)
-                items to (page < totalPages)
+                val (items, _) = repository.getKMDLCatalog(driveIndex = driveIndex, page = page)
+                val normalized = when (driveIndex) {
+                    1 -> items.map { item ->
+                        val hasSeries = item.title.contains("Season", true) ||
+                            item.title.contains("S0", true) ||
+                            Regex("""\bS\d{1,2}\b""", RegexOption.IGNORE_CASE).containsMatchIn(item.title)
+                        if (!hasSeries && item.mediaType != MediaType.MOVIE) {
+                            item.copy(mediaType = MediaType.MOVIE)
+                        } else {
+                            item
+                        }
+                    }
+                    0, 2 -> items.map { item ->
+                        if (item.mediaType == MediaType.MOVIE &&
+                            !item.title.contains("Movie", true) &&
+                            !item.title.contains("Film", true)
+                        ) {
+                            item.copy(mediaType = MediaType.SERIES)
+                        } else {
+                            item
+                        }
+                    }
+                    else -> items
+                }
+                normalized to (items.size >= 30)
             }
 
             else -> {
                 val (items, totalPages) = repository.getCategoryMedia(filterKey, page)
                 items to (page < totalPages)
+            }
+        }
+    }
+
+    private fun enrichMissingArtworks(itemsList: List<MediaItem>) {
+        val missing = itemsList.filter { it.posterUrl.isNullOrBlank() }
+        if (missing.isEmpty()) return
+
+        artworkJob?.cancel()
+        artworkJob = viewModelScope.launch(Dispatchers.IO) {
+            missing.chunked(6).forEach { batch ->
+                val resolved = batch.map { item ->
+                    async {
+                        val artwork = runCatching {
+                            repository.getArtworkForTitle(item.title, item.year, item.mediaType)
+                        }.getOrNull()
+                        if (artwork != null && !artwork.first.isNullOrBlank()) {
+                            item.copy(
+                                posterUrl = artwork.first,
+                                backdropUrl = artwork.second ?: item.backdropUrl
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+
+                if (resolved.isNotEmpty()) {
+                    val updateMap = resolved.associateBy { it.id }
+                    _uiState.update { state ->
+                        state.copy(
+                            items = state.items.map { cur -> updateMap[cur.id] ?: cur }
+                        )
+                    }
+                    resolved.forEach { repository.cacheItem(it) }
+                }
             }
         }
     }

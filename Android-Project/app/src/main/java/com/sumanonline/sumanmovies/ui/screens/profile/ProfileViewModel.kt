@@ -11,6 +11,7 @@ import com.sumanonline.sumanmovies.data.local.AppPreferencesManager
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.CloudSyncState
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
+import com.sumanonline.sumanmovies.data.remote.firebase.LinkedDevice
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
@@ -53,6 +54,9 @@ data class ProfileUiState(
     val isTvPairingLoading: Boolean = false,
     val tvPairingError: String? = null,
     val tvPairingSuccess: String? = null,
+    val linkedDevices: List<LinkedDevice> = emptyList(),
+    val currentDeviceId: String = "",
+    val removingDeviceId: String? = null,
     val userToastMessage: String? = null
 )
 
@@ -69,7 +73,8 @@ class ProfileViewModel(
         ProfileUiState(
             appearanceMode = preferencesManager.appearanceMode.value,
             selectedAccent = preferencesManager.selectedAccent.value,
-            lastSyncedAt = preferencesManager.lastCloudSyncAt.value
+            lastSyncedAt = preferencesManager.lastCloudSyncAt.value,
+            currentDeviceId = userSyncManager?.currentDeviceId.orEmpty()
         )
     )
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
@@ -98,6 +103,11 @@ class ProfileViewModel(
         viewModelScope.launch {
             repository.getDownloadsFlow().collectLatest { list ->
                 _uiState.value = _uiState.value.copy(downloadsCount = list.size)
+            }
+        }
+        viewModelScope.launch {
+            userSyncManager?.linkedDevices?.collectLatest { devices ->
+                _uiState.value = _uiState.value.copy(linkedDevices = devices)
             }
         }
         viewModelScope.launch {
@@ -242,6 +252,26 @@ class ProfileViewModel(
         _uiState.value = _uiState.value.copy(userToastMessage = null)
     }
 
+    fun removeLinkedDevice(deviceId: String) {
+        val syncMgr = userSyncManager ?: return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(removingDeviceId = deviceId)
+            syncMgr.removeLinkedDevice(deviceId)
+                .onSuccess {
+                    _uiState.value = _uiState.value.copy(
+                        removingDeviceId = null,
+                        userToastMessage = "Access removed from device."
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        removingDeviceId = null,
+                        userToastMessage = err.message ?: "Failed to remove device access."
+                    )
+                }
+        }
+    }
+
     fun openLinkTvDialog() {
         if (!_uiState.value.isSignedIn) return
         _uiState.value = _uiState.value.copy(
@@ -352,6 +382,11 @@ class ProfileViewModel(
             backendRepository.approveTvPairingSession(sessionId, code, idToken)
                 .onSuccess { resp ->
                     val deviceLabel = resp.deviceName ?: state.tvPairingDeviceName ?: "Android TV"
+                    userSyncManager?.let { syncMgr ->
+                        viewModelScope.launch {
+                            syncMgr.registerApprovedTvDevice(resp.sessionId ?: sessionId, deviceLabel)
+                        }
+                    }
                     _uiState.value = _uiState.value.copy(
                         isTvPairingLoading = false,
                         tvPairingSuccess = "Signed in on $deviceLabel",

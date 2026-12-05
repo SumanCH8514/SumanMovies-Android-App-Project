@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.sumanonline.sumanmovies.tv.ui.tv.tvScrollToTopOnFocus
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
@@ -148,8 +150,10 @@ fun TvLiveTvScreen(
                 CircularProgressIndicator(color = accent, modifier = Modifier.size(40.dp))
             }
         } else {
+            val gridState = rememberLazyGridState()
             ProvideTvBringIntoViewSpec {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Fixed(tokens.gridColumnsLandscape),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 28.dp),
@@ -163,11 +167,21 @@ fun TvLiveTvScreen(
                         TvLiveChannelCard(
                             channel = channel,
                             onClick = { onChannelClick(channel, filtered) },
-                            modifier = if (index % tokens.gridColumnsLandscape == 0) {
-                                Modifier.focusProperties { left = railFocusRequester }
-                            } else {
-                                Modifier
-                            }
+                            modifier = Modifier
+                                .then(
+                                    if (index < tokens.gridColumnsLandscape) {
+                                        Modifier.tvScrollToTopOnFocus(gridState)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .then(
+                                    if (index % tokens.gridColumnsLandscape == 0) {
+                                        Modifier.focusProperties { left = railFocusRequester }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
                     }
                 }
