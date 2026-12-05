@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.2 + TV 1.0.0] - 2026-12-05
+
+### Overview
+Introduces the dedicated **SumanMovies Android TV & Google TV** app (`v1.0.0`), adds **Linked Devices** management on Android mobile, upgrades the TV player with a Prime Video–style interface and side settings panel, and eliminates Play4U and ReAnime buffering on TV.
+
+### Added
+- **Dedicated Android TV & Google TV App**: Built for large screens and D-pad remotes with a Prime Video–style hero showcase, dynamic title logos, and `a SumanOnline Project.` sidebar branding.
+- **Redesigned TV Player & Controls**: Clean Prime Video–inspired controls featuring an episode strip, skip intro/recap/outro, active server indicator next to Mute, Screen **Fit / Zoom / Stretch** toggle, and a sleek right-side panel for Audio, Subtitles, Quality, Server, and Speed.
+- **Linked Devices & Remote Sign-Out (Mobile)**: View your current active session and all linked Android TVs from Profile → **View Linked Devices**, and remove access from any device at any time.
+- **QR Deep-Link & Voice Search Improvements**: Added `sumanmovies://tv-login` deep-link support on mobile and Google Assistant remote microphone routing with listening animations on TV.
+- **KMDL Filters & Artwork**: Added **Movies**, **Series**, and **Ongoing** filters plus automatic poster artwork enrichment.
+- **Exit Confirmation on TV**: Prompts **Yes / No** before closing the app when pressing Back from the TV home screen.
+
+### Changed
+- **Smart Server Availability on TV**: Automatically checks all available servers in the background on the Details page and displays **Online**, **Checking**, **Unavailable**, or **Offline** status with quick server switching.
+- **Smooth TV Streaming**: Hardware-first decoding and TV-tuned buffering for Play4U (`HLS`) and ReAnime (`MKV`/`MP4`) playback.
+
+### Fixed
+- Fixed top headers and hero banners staying half-scrolled when pressing Up on the TV remote.
+- Fixed KMDL details pages displaying raw IDs instead of full titles, artwork, and descriptions.
+- Fixed Play4U and ReAnime periodic buffering on Android TV.
+- Fixed hidden player controls jumping straight into drawers on Up/Down remote presses—any D-pad key now reveals controls first.
+
+---
+
 ## [1.2.2] - 2026-12-04
 
 ### Overview

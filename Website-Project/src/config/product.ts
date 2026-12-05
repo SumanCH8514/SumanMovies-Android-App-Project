@@ -280,6 +280,31 @@ export const screenshotEntries: ScreenshotEntry[] = [
 
 export const repositoryChangelog: ChangelogEntry[] = [
   {
+    version: "1.2.2 + TV 1.0.0",
+    date: "2026-12-05",
+    summary:
+      "Launches the dedicated SumanMovies Android TV & Google TV experience, adds Linked Devices management on mobile, upgrades the TV video player with Prime Video-style controls, and resolves buffering and catalog issues.",
+    added: [
+      "Dedicated Android TV & Google TV app with D-pad remote navigation, Prime Video-style hero carousel, and title artwork logos.",
+      "Prime Video-inspired TV player controls with episode strip, skip intro/recap/outro, active server badge, screen stretch/fit/zoom toggle, and sleek Audio, Subtitles, Quality, and Server side panel.",
+      "Linked Devices page on the Android mobile app to view your active session and connected TVs, or remove access from any device remotely.",
+      "Direct TV QR sign-in link support so scanning the TV QR code with external camera apps can open SumanMovies directly.",
+      "Movies, Series, and Ongoing filters for the KMDL catalog along with automatic poster artwork loading.",
+      "Exit confirmation prompt on Android TV when pressing Back from the home screen.",
+    ],
+    changed: [
+      "Unified Search and Voice Search in the TV sidebar and routed TV voice search directly to Google Assistant for reliable remote microphone capture.",
+      "Live server availability checking (Online, Checking, Unavailable, Offline) on the TV details page with one-click switching to online servers.",
+      "Optimized TV playback buffering and hardware-first decoding for smooth Play4U and ReAnime streaming.",
+    ],
+    fixed: [
+      "Fixed top headers and hero banners getting stuck half-scrolled when navigating back up with the TV remote.",
+      "Fixed KMDL content details showing raw IDs instead of movie or series titles and artwork.",
+      "Fixed Play4U and ReAnime periodic buffering on Android TV devices.",
+      "Fixed player controls opening episode or server drawers immediately when hidden—pressing any D-pad key now reveals the controls first.",
+    ],
+  },
+  {
     version: "1.2.2",
     date: "2026-12-04",
     summary:
