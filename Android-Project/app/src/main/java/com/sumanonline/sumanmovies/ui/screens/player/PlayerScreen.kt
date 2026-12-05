@@ -617,13 +617,15 @@ fun PlayerScreenClassic(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            val isAnime = uiState.mediaType == MediaType.ANIME ||
-                                uiState.selectedServer == StreamingServer.REANIME ||
-                                uiState.drawerSelectedServer == StreamingServer.REANIME ||
-                                uiState.serverStreamsMap.containsKey(StreamingServer.REANIME) ||
-                                uiState.mediaId.startsWith("reanime:") ||
-                                com.sumanonline.sumanmovies.data.models.isAnimeCandidate(uiState.mediaTitle, uiState.mediaType, null, uiState.mediaId)
-                            items(StreamingServer.getAvailableServers(isAnime, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))) { server ->
+                            val contentCategory = com.sumanonline.sumanmovies.data.models.resolvePlayerContentCategory(
+                                title = uiState.mediaTitle,
+                                mediaType = uiState.mediaType,
+                                mediaId = uiState.mediaId,
+                                selectedServer = uiState.selectedServer,
+                                drawerSelectedServer = uiState.drawerSelectedServer,
+                                serverStreamsMap = uiState.serverStreamsMap
+                            )
+                            items(StreamingServer.getAvailableServers(contentCategory, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))) { server ->
                                 val isCurrent = (uiState.selectedServer == server)
                                 Box(
                                     modifier = Modifier

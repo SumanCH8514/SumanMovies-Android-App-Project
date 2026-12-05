@@ -667,7 +667,9 @@ class TmdbRepository(
                 seasons = emptyList(),
                 trailers = trailers,
                 recommendations = recommendations,
-                similar = similar
+                similar = similar,
+                originalLanguage = dto.originalLanguage,
+                originCountry = dto.originCountry ?: emptyList()
             )
         } catch (_: Exception) {
             null
@@ -737,7 +739,9 @@ class TmdbRepository(
                 seasons = seasons,
                 trailers = trailers,
                 recommendations = recommendations,
-                similar = similar
+                similar = similar,
+                originalLanguage = dto.originalLanguage,
+                originCountry = dto.originCountry ?: emptyList()
             )
         } catch (_: Exception) {
             null

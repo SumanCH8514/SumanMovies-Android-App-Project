@@ -1,12 +1,14 @@
 package com.sumanonline.sumanmovies.ui.screens.profile
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.BuildConfig
 import com.sumanonline.sumanmovies.data.auth.GoogleAuthManager
 import com.sumanonline.sumanmovies.data.auth.GoogleSignInResult
 import com.sumanonline.sumanmovies.data.local.AppPreferencesManager
+import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.CloudSyncState
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
@@ -44,6 +46,13 @@ data class ProfileUiState(
     val showUpToDateDialog: Boolean = false,
     val showEditNameDialog: Boolean = false,
     val showSignOutDialog: Boolean = false,
+    val showLinkTvDialog: Boolean = false,
+    val tvPairingCode: String = "",
+    val tvPairingSessionId: String? = null,
+    val tvPairingDeviceName: String? = null,
+    val isTvPairingLoading: Boolean = false,
+    val tvPairingError: String? = null,
+    val tvPairingSuccess: String? = null,
     val userToastMessage: String? = null
 )
 
@@ -52,7 +61,8 @@ class ProfileViewModel(
     private val preferencesManager: AppPreferencesManager,
     private val updateManager: AppUpdateManager = AppUpdateManager(),
     private val googleAuthManager: GoogleAuthManager? = null,
-    private val userSyncManager: FirestoreUserSyncManager? = null
+    private val userSyncManager: FirestoreUserSyncManager? = null,
+    private val backendRepository: BackendRepository = BackendRepository(BuildConfig.BACKEND_BASE_URL)
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -230,5 +240,131 @@ class ProfileViewModel(
 
     fun clearToastMessage() {
         _uiState.value = _uiState.value.copy(userToastMessage = null)
+    }
+
+    fun openLinkTvDialog() {
+        if (!_uiState.value.isSignedIn) return
+        _uiState.value = _uiState.value.copy(
+            showLinkTvDialog = true,
+            tvPairingCode = "",
+            tvPairingSessionId = null,
+            tvPairingDeviceName = null,
+            isTvPairingLoading = false,
+            tvPairingError = null,
+            tvPairingSuccess = null
+        )
+    }
+
+    fun dismissLinkTvDialog() {
+        _uiState.value = _uiState.value.copy(
+            showLinkTvDialog = false,
+            isTvPairingLoading = false,
+            tvPairingError = null
+        )
+    }
+
+    fun onTvPairingCodeChange(code: String) {
+        val cleaned = code.uppercase().filter { it.isLetterOrDigit() }.take(6)
+        _uiState.value = _uiState.value.copy(
+            tvPairingCode = cleaned,
+            tvPairingSessionId = null,
+            tvPairingDeviceName = null,
+            tvPairingError = null
+        )
+    }
+
+    fun onTvQrScanned(rawPayload: String) {
+        val uri = runCatching { Uri.parse(rawPayload.trim()) }.getOrNull()
+        val session = uri?.getQueryParameter("session").orEmpty().trim()
+        val code = uri?.getQueryParameter("code").orEmpty().trim().uppercase()
+        if (session.isNotBlank() && code.length == 6) {
+            _uiState.value = _uiState.value.copy(
+                tvPairingSessionId = session,
+                tvPairingCode = code,
+                tvPairingDeviceName = "Android TV",
+                tvPairingError = null
+            )
+            approveTvPairing()
+        } else {
+            val fallbackCode = rawPayload.trim().uppercase().filter { it.isLetterOrDigit() }.take(6)
+            if (fallbackCode.length == 6) {
+                _uiState.value = _uiState.value.copy(tvPairingCode = fallbackCode, tvPairingError = null)
+                lookupTvPairingByCode()
+            } else {
+                _uiState.value = _uiState.value.copy(tvPairingError = "Unrecognized TV QR code.")
+            }
+        }
+    }
+
+    fun lookupTvPairingByCode() {
+        val code = _uiState.value.tvPairingCode.trim().uppercase()
+        if (code.length != 6) {
+            _uiState.value = _uiState.value.copy(tvPairingError = "Enter the 6-character code shown on TV.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isTvPairingLoading = true, tvPairingError = null)
+            val idToken = googleAuthManager?.getIdToken()
+            if (idToken.isNullOrBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    isTvPairingLoading = false,
+                    tvPairingError = "Please sign in with Google first."
+                )
+                return@launch
+            }
+            backendRepository.lookupTvPairingSession(code, idToken)
+                .onSuccess { info ->
+                    _uiState.value = _uiState.value.copy(
+                        isTvPairingLoading = false,
+                        tvPairingSessionId = info.sessionId,
+                        tvPairingCode = info.code,
+                        tvPairingDeviceName = info.deviceName,
+                        tvPairingError = null
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isTvPairingLoading = false,
+                        tvPairingError = err.message ?: "Code not found or expired."
+                    )
+                }
+        }
+    }
+
+    fun approveTvPairing() {
+        val state = _uiState.value
+        val code = state.tvPairingCode.trim().uppercase().takeIf { it.length == 6 }
+        val sessionId = state.tvPairingSessionId
+        if (sessionId.isNullOrBlank() && code == null) {
+            _uiState.value = state.copy(tvPairingError = "Scan the TV QR code or enter the 6-character code.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isTvPairingLoading = true, tvPairingError = null)
+            val idToken = googleAuthManager?.getIdToken()
+            if (idToken.isNullOrBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    isTvPairingLoading = false,
+                    tvPairingError = "Authentication token unavailable. Re-sign in and try again."
+                )
+                return@launch
+            }
+            backendRepository.approveTvPairingSession(sessionId, code, idToken)
+                .onSuccess { resp ->
+                    val deviceLabel = resp.deviceName ?: state.tvPairingDeviceName ?: "Android TV"
+                    _uiState.value = _uiState.value.copy(
+                        isTvPairingLoading = false,
+                        tvPairingSuccess = "Signed in on $deviceLabel",
+                        showLinkTvDialog = false,
+                        userToastMessage = "Approved sign-in on $deviceLabel"
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isTvPairingLoading = false,
+                        tvPairingError = err.message ?: "Failed to approve TV sign-in."
+                    )
+                }
+        }
     }
 }

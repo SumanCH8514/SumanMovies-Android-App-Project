@@ -7,6 +7,10 @@ import com.sumanonline.sumanmovies.data.models.StreamingServer
 class ServerSelectionManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("sumanmovies_server_prefs", Context.MODE_PRIVATE)
 
+    fun hasSavedSelection(mediaId: String): Boolean {
+        return !prefs.getString("server_$mediaId", null).isNullOrBlank()
+    }
+
     fun getSelectedServer(mediaId: String): StreamingServer {
         val saved = prefs.getString("server_$mediaId", null) ?: return StreamingServer.MOVIEBOX
         return StreamingServer.fromId(saved)

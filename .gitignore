@@ -30,6 +30,7 @@ local.properties
 **/*.p12
 **/*.key
 **/*.pem
+**/google-services.json
 
 # Temporary & Logs
 .DS_Store

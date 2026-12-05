@@ -63,7 +63,9 @@ data class MediaDetails(
     val trailers: List<TrailerItem> = emptyList(),
     val recommendations: List<MediaItem> = emptyList(),
     val similar: List<MediaItem> = emptyList(),
-    val provider: String = "tmdb"
+    val provider: String = "tmdb",
+    val originalLanguage: String? = null,
+    val originCountry: List<String> = emptyList()
 )
 
 data class CastMember(

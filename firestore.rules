@@ -183,6 +183,59 @@ service cloud.firestore {
         && (!('metadata' in request.resource.data) || (request.resource.data.metadata is map && request.resource.data.metadata.size() <= 10));
     }
 
+    function isValidTvLoginSessionCreate(sessionId) {
+      return request.resource.data.keys().hasOnly([
+          'sessionId', 'code', 'status', 'deviceName', 'createdAt', 'expiresAtMs'
+        ])
+        && request.resource.data.keys().hasAll([
+          'sessionId', 'code', 'status', 'deviceName', 'createdAt', 'expiresAtMs'
+        ])
+        && validStr('sessionId', 1, 128)
+        && request.resource.data.sessionId == sessionId
+        && request.resource.data.status == 'pending'
+        && validStr('code', 6, 6)
+        && validStr('deviceName', 1, 100)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.expiresAtMs is number
+        && request.resource.data.expiresAtMs > 0;
+    }
+
+    function isValidTvLoginSessionConsume(sessionId) {
+      return isAuthenticated()
+        && resource.data.status == 'approved'
+        && resource.data.approvedByUid is string
+        && request.auth.uid == resource.data.approvedByUid
+        && request.resource.data.status == 'consumed'
+        && !('customToken' in request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'sessionId', 'code', 'status', 'deviceName', 'createdAt', 'expiresAtMs',
+          'approvedByUid', 'approvedAt', 'consumedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'sessionId', 'code', 'status', 'deviceName', 'createdAt', 'expiresAtMs',
+          'approvedByUid'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'customToken', 'consumedAt'
+        ])
+        && validStr('sessionId', 1, 128)
+        && request.resource.data.sessionId == sessionId
+        && validStr('code', 6, 6)
+        && validStr('deviceName', 1, 100)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.expiresAtMs is number
+        && request.resource.data.expiresAtMs > 0
+        && (!('consumedAt' in request.resource.data) || request.resource.data.consumedAt is timestamp);
+    }
+
+    match /tv_login_sessions/{sessionId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isValidTvLoginSessionCreate(sessionId);
+      allow update: if isValidTvLoginSessionConsume(sessionId);
+      allow delete: if false;
+    }
+
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) && isValidUserProfile(userId);

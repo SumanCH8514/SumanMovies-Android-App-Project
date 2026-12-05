@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">SumanMovies TV</string>
+    <string name="search_hint">Search movies, series, anime or channels</string>
+</resources>

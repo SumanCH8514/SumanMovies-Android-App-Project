@@ -128,16 +128,16 @@ export default function InstallationPage() {
 
             <div className="mt-6 rounded-[10px] border border-border bg-bg-secondary p-5">
               <p className="text-sm font-semibold text-text-primary">
-                Dedicated Android TV build not yet available
+                Dedicated Android TV &amp; Google TV build available
               </p>
               <p className="mt-2 text-sm leading-relaxed text-text-secondary">
                 {androidAppSpecs.tvSupport.explanation}
               </p>
-              <p className="mt-3 text-sm leading-relaxed text-text-secondary">
-                Once a signed TV or universal release with Leanback launcher and D-pad focus
-                verification is published, step-by-step TV installation instructions will appear
-                here.
-              </p>
+              <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-text-secondary">
+                <li>Download the <code className="font-mono text-xs">SumanMovies-TV</code> APK from the Downloads page or GitHub Releases.</li>
+                <li>Transfer via USB drive, ADB (<code className="font-mono text-xs">adb install</code>), or the Downloader app on your Android TV.</li>
+                <li>Allow installation from unknown sources for your file manager or Downloader, then launch SumanMovies TV from the Leanback home row.</li>
+              </ol>
             </div>
 
             <div className="mt-8">

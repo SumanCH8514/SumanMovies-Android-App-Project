@@ -2669,15 +2669,17 @@ private fun DrawersAndDialogs(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    val isAnime = uiState.mediaType == MediaType.ANIME ||
-                        uiState.selectedServer == StreamingServer.REANIME ||
-                        uiState.drawerSelectedServer == StreamingServer.REANIME ||
-                        uiState.serverStreamsMap.containsKey(StreamingServer.REANIME) ||
-                        uiState.mediaId.startsWith("reanime:") ||
-                        com.sumanonline.sumanmovies.data.models.isAnimeCandidate(uiState.mediaTitle, uiState.mediaType, null, uiState.mediaId)
+                    val contentCategory = com.sumanonline.sumanmovies.data.models.resolvePlayerContentCategory(
+                        title = uiState.mediaTitle,
+                        mediaType = uiState.mediaType,
+                        mediaId = uiState.mediaId,
+                        selectedServer = uiState.selectedServer,
+                        drawerSelectedServer = uiState.drawerSelectedServer,
+                        serverStreamsMap = uiState.serverStreamsMap
+                    )
 
-                    val availableServers = remember(isAnime, uiState.serverStreamsMap) {
-                        StreamingServer.getAvailableServers(isAnime, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))
+                    val availableServers = remember(contentCategory, uiState.serverStreamsMap) {
+                        StreamingServer.getAvailableServers(contentCategory, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))
                     }
 
                     val serverListState = rememberLazyListState()

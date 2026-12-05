@@ -97,3 +97,22 @@ data class BackendSignRequest(
 data class BackendSignResponse(
     val headers: Map<String, String>
 )
+
+data class TvPairLookupResponse(
+    val sessionId: String,
+    val code: String,
+    val deviceName: String,
+    val expiresAtMs: Long
+)
+
+data class TvPairApproveRequest(
+    val sessionId: String? = null,
+    val code: String? = null
+)
+
+data class TvPairApproveResponse(
+    val success: Boolean,
+    val sessionId: String? = null,
+    val deviceName: String? = null,
+    val error: String? = null
+)

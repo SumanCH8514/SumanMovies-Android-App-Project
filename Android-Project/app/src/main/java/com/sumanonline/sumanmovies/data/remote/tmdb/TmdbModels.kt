@@ -72,6 +72,8 @@ data class TmdbMovieDetailsDto(
     val name: String?,
     @SerializedName("original_title") val originalTitle: String? = null,
     @SerializedName("original_name") val originalName: String? = null,
+    @SerializedName("original_language") val originalLanguage: String? = null,
+    @SerializedName("origin_country") val originCountry: List<String>? = null,
     val tagline: String?,
     val overview: String?,
     @SerializedName("poster_path") val posterPath: String?,

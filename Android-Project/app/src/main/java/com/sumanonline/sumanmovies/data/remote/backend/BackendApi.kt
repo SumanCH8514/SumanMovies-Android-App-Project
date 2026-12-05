@@ -2,6 +2,7 @@ package com.sumanonline.sumanmovies.data.remote.backend
 
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -36,4 +37,16 @@ interface BackendApi {
     suspend fun signMoviebox(
         @Body request: BackendSignRequest
     ): BackendSignResponse
+
+    @GET("api/v1/tv-auth/pair/lookup")
+    suspend fun lookupTvPairingSession(
+        @Header("Authorization") bearerToken: String,
+        @Query("code") code: String
+    ): TvPairLookupResponse
+
+    @POST("api/v1/tv-auth/pair/approve")
+    suspend fun approveTvPairingSession(
+        @Header("Authorization") bearerToken: String,
+        @Body request: TvPairApproveRequest
+    ): TvPairApproveResponse
 }

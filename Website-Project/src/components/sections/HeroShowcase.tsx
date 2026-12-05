@@ -179,7 +179,7 @@ export function HeroShowcase({ releaseFeed }: { releaseFeed: ReleaseFeedResult }
                   <div className="pt-3">
                     <p className="text-xs font-semibold text-text-primary">Android TV Status</p>
                     <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                      Dedicated Leanback TV support is not yet verified in the current manifest.
+                      Dedicated Leanback Android TV &amp; Google TV app with 10-foot D-pad &amp; voice navigation.
                     </p>
                   </div>
                 </div>

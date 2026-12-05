@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sumanonline.sumanmovies.data.models.ContentCategory
 import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaDetails
 import com.sumanonline.sumanmovies.data.models.MediaItem
@@ -19,6 +20,8 @@ import com.sumanonline.sumanmovies.data.models.StreamMirror
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.models.preferredAvailableServer
+import com.sumanonline.sumanmovies.data.models.resolveContentCategory
 import com.sumanonline.sumanmovies.data.remote.nxsha.NxshaLinkExtractor
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +90,14 @@ class DetailsViewModel(
     }
 
     init {
-        val initialServer = repository.getSelectedServer(mediaId)
+        val hasSaved = repository.hasSavedServerSelection(mediaId)
+        val initialServer = if (hasSaved) {
+            userManuallySelectedServer = true
+            repository.getSelectedServer(mediaId)
+        } else {
+            val initialCategory = resolveContentCategory("", mediaType, null, mediaId)
+            StreamingServer.getAvailableServers(initialCategory).firstOrNull() ?: StreamingServer.PLAY4U
+        }
         _uiState.value = _uiState.value.copy(selectedServer = initialServer)
         loadDetails()
         observeFavorite()
@@ -831,7 +841,6 @@ class DetailsViewModel(
     }
 
     private fun loadDetails() {
-        userManuallySelectedServer = false
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             val d = repository.getDetails(mediaId, mediaType)
@@ -840,9 +849,24 @@ class DetailsViewModel(
                 d.seasons
             } else emptyList()
 
+            val initialServer = if (!userManuallySelectedServer && d != null) {
+                val category = resolveContentCategory(
+                    title = d.title,
+                    mediaType = d.mediaType,
+                    genres = d.genres,
+                    id = d.id,
+                    originalLanguage = d.originalLanguage,
+                    originCountry = d.originCountry
+                )
+                StreamingServer.getAvailableServers(category).firstOrNull() ?: _uiState.value.selectedServer
+            } else {
+                _uiState.value.selectedServer
+            }
+
             _uiState.value = _uiState.value.copy(
                 details = d,
                 seasons = seasonsList,
+                selectedServer = initialServer,
                 isLoading = false
             )
 
@@ -900,12 +924,15 @@ class DetailsViewModel(
 
             val currentServer = _uiState.value.selectedServer
             val details = _uiState.value.details
-            val isAnime = details?.mediaType == MediaType.ANIME ||
-                    mediaType == MediaType.ANIME ||
-                    details?.genres?.any { it.contains("Anime", ignoreCase = true) || it.contains("Animation", ignoreCase = true) } == true ||
-                    mediaId.startsWith("reanime:") ||
-                    com.sumanonline.sumanmovies.data.models.isAnimeCandidate(title, mediaType, details?.genres, mediaId)
-            val allServers = StreamingServer.getAvailableServers(isAnime)
+            val contentCategory = resolveContentCategory(
+                title = title,
+                mediaType = details?.mediaType ?: mediaType,
+                genres = details?.genres,
+                id = mediaId,
+                originalLanguage = details?.originalLanguage,
+                originCountry = details?.originCountry ?: emptyList()
+            )
+            val allServers = StreamingServer.getAvailableServers(contentCategory)
 
             val initialStates = _uiState.value.serverStates.toMutableMap()
             allServers.forEach { srv ->
@@ -917,13 +944,19 @@ class DetailsViewModel(
                 }
             }
 
-            val cachedSelectedStreams = initialStates[currentServer]?.takeIf { it.status == ServerAvailability.AVAILABLE }?.streams
+            val initialActiveServer = if (!userManuallySelectedServer) {
+                allServers.preferredAvailableServer(initialStates) ?: currentServer
+            } else {
+                currentServer
+            }
+            val cachedSelectedStreams = initialStates[initialActiveServer]?.takeIf { it.status == ServerAvailability.AVAILABLE }?.streams
             _uiState.value = _uiState.value.copy(
+                selectedServer = initialActiveServer,
                 serverStates = initialStates,
                 availableStreams = cachedSelectedStreams ?: _uiState.value.availableStreams
             )
 
-            val serversToCheck = listOf(currentServer) + allServers.filter { it != currentServer }
+            val serversToCheck = listOf(initialActiveServer) + allServers.filter { it != initialActiveServer }
 
             serversToCheck.forEach { srv ->
                 val cached = initialStates[srv]
@@ -945,16 +978,10 @@ class DetailsViewModel(
                         }
 
                         if (!userManuallySelectedServer) {
-                            val activeStatus = updated[activeServer]?.status
-                            val isActiveFailed = activeStatus == ServerAvailability.OFFLINE ||
-                                activeStatus == ServerAvailability.NOT_FOUND ||
-                                activeStatus == ServerAvailability.CONTENT_UNAVAILABLE
-                            if (isActiveFailed) {
-                                val firstOnline = allServers.firstOrNull { updated[it]?.status == ServerAvailability.AVAILABLE }
-                                if (firstOnline != null) {
-                                    activeServer = firstOnline
-                                    newAvailable = updated[firstOnline]?.streams ?: emptyList()
-                                }
+                            val bestAvailable = allServers.preferredAvailableServer(updated)
+                            if (bestAvailable != null) {
+                                activeServer = bestAvailable
+                                newAvailable = updated[bestAvailable]?.streams ?: emptyList()
                             }
                         }
 

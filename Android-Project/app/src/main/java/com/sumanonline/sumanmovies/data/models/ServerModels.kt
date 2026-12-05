@@ -23,10 +23,115 @@ enum class StreamingServer(
         }
 
         fun getAvailableServers(isAnime: Boolean = false, hasReAnime: Boolean = false): List<StreamingServer> {
-            val base = entries.filter { it != NXSHA }
-            return if (isAnime || hasReAnime) base else base.filter { it != REANIME && it != ANIMEXIN }
+            return getAvailableServers(
+                category = if (isAnime) ContentCategory.ANIME else ContentCategory.STANDARD,
+                hasReAnime = hasReAnime
+            )
+        }
+
+        fun getAvailableServers(category: ContentCategory, hasReAnime: Boolean = false): List<StreamingServer> {
+            return when (category) {
+                ContentCategory.ANIME -> listOf(
+                    REANIME,
+                    MOVIEBOX,
+                    ANIMEXIN,
+                    PLAY4U,
+                    HDHUB4U,
+                    FOURKHDHUB,
+                    KMDL,
+                    MOVIESLEECH,
+                    MOVIESMOD,
+                    DRAMACHI
+                )
+                ContentCategory.K_DRAMA -> {
+                    val base = listOf(
+                        PLAY4U,
+                        KMDL,
+                        MOVIEBOX,
+                        DRAMACHI,
+                        HDHUB4U,
+                        FOURKHDHUB,
+                        MOVIESLEECH,
+                        MOVIESMOD
+                    )
+                    if (hasReAnime) base + REANIME else base
+                }
+                ContentCategory.STANDARD -> {
+                    val base = listOf(
+                        PLAY4U,
+                        MOVIEBOX,
+                        HDHUB4U,
+                        FOURKHDHUB,
+                        MOVIESLEECH,
+                        MOVIESMOD,
+                        KMDL,
+                        DRAMACHI
+                    )
+                    if (hasReAnime) base + REANIME else base
+                }
+            }
         }
     }
+}
+
+enum class ContentCategory {
+    STANDARD,
+    ANIME,
+    K_DRAMA
+}
+
+fun isKDramaCandidate(
+    title: String,
+    mediaType: MediaType? = null,
+    genres: List<String>? = null,
+    id: String? = null,
+    originalLanguage: String? = null,
+    originCountry: List<String> = emptyList()
+): Boolean {
+    if (isAnimeCandidate(title, mediaType, genres, id)) return false
+    if (originalLanguage?.equals("ko", ignoreCase = true) == true) return true
+    if (originCountry.any { it.equals("KR", ignoreCase = true) }) return true
+    if (id?.startsWith("dramachi:", ignoreCase = true) == true || id?.startsWith("kmdl:", ignoreCase = true) == true) return true
+    if (genres?.any { it.contains("k-drama", ignoreCase = true) || it.contains("kdrama", ignoreCase = true) || it.contains("korean", ignoreCase = true) } == true) return true
+    val lower = title.lowercase().trim()
+    return lower.contains("k-drama") || lower.contains("kdrama")
+}
+
+fun resolveContentCategory(
+    title: String,
+    mediaType: MediaType? = null,
+    genres: List<String>? = null,
+    id: String? = null,
+    originalLanguage: String? = null,
+    originCountry: List<String> = emptyList()
+): ContentCategory {
+    if (isAnimeCandidate(title, mediaType, genres, id)) return ContentCategory.ANIME
+    if (isKDramaCandidate(title, mediaType, genres, id, originalLanguage, originCountry)) return ContentCategory.K_DRAMA
+    return ContentCategory.STANDARD
+}
+
+fun resolvePlayerContentCategory(
+    title: String,
+    mediaType: MediaType?,
+    mediaId: String,
+    selectedServer: StreamingServer,
+    drawerSelectedServer: StreamingServer? = null,
+    serverStreamsMap: Map<StreamingServer, List<StreamSource>> = emptyMap()
+): ContentCategory {
+    val isAnime = mediaType == MediaType.ANIME ||
+        selectedServer == StreamingServer.REANIME ||
+        drawerSelectedServer == StreamingServer.REANIME ||
+        serverStreamsMap.containsKey(StreamingServer.REANIME) ||
+        mediaId.startsWith("reanime:", ignoreCase = true) ||
+        isAnimeCandidate(title, mediaType, null, mediaId)
+    if (isAnime) return ContentCategory.ANIME
+    val isKDrama = mediaType == MediaType.DRAMA ||
+        selectedServer == StreamingServer.KMDL ||
+        selectedServer == StreamingServer.DRAMACHI ||
+        drawerSelectedServer == StreamingServer.KMDL ||
+        drawerSelectedServer == StreamingServer.DRAMACHI ||
+        isKDramaCandidate(title, mediaType, null, mediaId)
+    return if (isKDrama) ContentCategory.K_DRAMA else ContentCategory.STANDARD
 }
 
 fun isAnimeCandidate(
@@ -81,6 +186,10 @@ fun List<StreamingServer>.sortedByAvailability(
         )
     )
     .map { it.value }
+
+fun List<StreamingServer>.preferredAvailableServer(
+    serverStates: Map<StreamingServer, ServerState>
+): StreamingServer? = firstOrNull { serverStates[it]?.status == ServerAvailability.AVAILABLE }
 
 data class ServerState(
     val server: StreamingServer,

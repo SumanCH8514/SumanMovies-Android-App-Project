@@ -15,11 +15,11 @@ export const androidAppSpecs = {
   kotlinVersion: "2.0.21",
   composeBom: "2024.11.00",
   tvSupport: {
-    isAvailable: false,
-    hasLeanbackLauncher: false,
-    statusLabel: "Not yet verified",
+    isAvailable: true,
+    hasLeanbackLauncher: true,
+    statusLabel: "Available",
     explanation:
-      "AndroidManifest.xml currently declares standard mobile/tablet LAUNCHER intent filters without android.software.leanback or LEANBACK_LAUNCHER. Dedicated Android TV support is not available in the current build.",
+      "Dedicated Android TV & Google TV build (com.sumanonline.sumanmovies.tv) with Leanback launcher, 10-foot overscan-safe UI, D-pad & voice search, and Media3 1.5.0 playback.",
   },
   permissions: [
     {
@@ -405,7 +405,7 @@ export const faqItems: FaqItem[] = [
     category: "General",
     question: "Is Android TV supported?",
     answer:
-      "Not yet. Inspection of AndroidManifest.xml confirms the current build targets Android phones and tablets and does not yet declare android.software.leanback or LEANBACK_LAUNCHER. Dedicated Android TV support will be listed once verified in a signed TV or universal release.",
+      "Yes. SumanMovies TV is a dedicated Android TV & Google TV application (com.sumanonline.sumanmovies.tv) featuring a Leanback launcher, 10-foot overscan-safe Prime-style UI, D-pad and voice search navigation, and Media3 1.5.0 playback.",
   },
   {
     id: "offline-viewing",

@@ -1,0 +1,575 @@
+package com.sumanonline.sumanmovies.tv.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Environment
+import com.sumanonline.sumanmovies.tv.ui.screens.customization.AppearanceMode
+import com.sumanonline.sumanmovies.tv.ui.screens.customization.HomeTabsStyle
+import com.sumanonline.sumanmovies.tv.ui.screens.customization.PlayerUiStyle
+import com.sumanonline.sumanmovies.tv.ui.theme.AppAccent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.util.Locale
+
+class AppPreferencesManager(private val context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("sumanmovies_app_prefs", Context.MODE_PRIVATE)
+
+    private val _userName = MutableStateFlow(
+        sanitizeStoredUserName(prefs.getString(KEY_USER_NAME, "") ?: "")
+    )
+    val userName: StateFlow<String> = _userName.asStateFlow()
+
+    private val _appearanceMode = MutableStateFlow(
+        try {
+            AppearanceMode.valueOf(
+                prefs.getString(KEY_APPEARANCE_MODE, AppearanceMode.DARK.name) ?: AppearanceMode.DARK.name
+            )
+        } catch (_: Exception) {
+            AppearanceMode.DARK
+        }
+    )
+    val appearanceMode: StateFlow<AppearanceMode> = _appearanceMode.asStateFlow()
+
+    private val _selectedAccent = MutableStateFlow(
+        try {
+            AppAccent.valueOf(
+                prefs.getString(KEY_SELECTED_ACCENT, AppAccent.SUNSET_GOLD.name) ?: AppAccent.SUNSET_GOLD.name
+            )
+        } catch (_: Exception) {
+            AppAccent.SUNSET_GOLD
+        }
+    )
+    val selectedAccent: StateFlow<AppAccent> = _selectedAccent.asStateFlow()
+
+    private val _homeTabsStyle = MutableStateFlow(
+        try {
+            HomeTabsStyle.valueOf(
+                prefs.getString(KEY_HOME_TABS_STYLE, HomeTabsStyle.TOP_GLASS.name) ?: HomeTabsStyle.TOP_GLASS.name
+            )
+        } catch (_: Exception) {
+            HomeTabsStyle.TOP_GLASS
+        }
+    )
+    val homeTabsStyle: StateFlow<HomeTabsStyle> = _homeTabsStyle.asStateFlow()
+
+    private val _playerUiStyle = MutableStateFlow(
+        try {
+            PlayerUiStyle.valueOf(
+                prefs.getString(KEY_PLAYER_UI_STYLE, PlayerUiStyle.MODERN.name) ?: PlayerUiStyle.MODERN.name
+            )
+        } catch (_: Exception) {
+            PlayerUiStyle.MODERN
+        }
+    )
+    val playerUiStyle: StateFlow<PlayerUiStyle> = _playerUiStyle.asStateFlow()
+
+    private val _applyPaletteToPlayer = MutableStateFlow(
+        prefs.getBoolean(KEY_APPLY_PALETTE_TO_PLAYER, true)
+    )
+    val applyPaletteToPlayer: StateFlow<Boolean> = _applyPaletteToPlayer.asStateFlow()
+
+    private val _selectedLanguage = MutableStateFlow(
+        prefs.getString(KEY_SELECTED_LANGUAGE, "en-US") ?: "en-US"
+    )
+    val selectedLanguage: StateFlow<String> = _selectedLanguage.asStateFlow()
+
+    private val _autoPlayNextEpisode = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true)
+    )
+    val autoPlayNextEpisode: StateFlow<Boolean> = _autoPlayNextEpisode.asStateFlow()
+
+    private val _autoSkipIntro = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false)
+    )
+    val autoSkipIntro: StateFlow<Boolean> = _autoSkipIntro.asStateFlow()
+
+    private val _autoSkipCredits = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_SKIP_CREDITS, false)
+    )
+    val autoSkipCredits: StateFlow<Boolean> = _autoSkipCredits.asStateFlow()
+
+    private val _preferredSubtitleLanguage = MutableStateFlow(
+        prefs.getString(KEY_PREFERRED_SUBTITLE_LANG, "English") ?: "English"
+    )
+    val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
+
+    private val _preferredAudioLanguage = MutableStateFlow(
+        prefs.getString(KEY_PREFERRED_AUDIO_LANG, "English") ?: "English"
+    )
+    val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
+
+    private val _subtitlesByDefault = MutableStateFlow(
+        prefs.getBoolean(KEY_SUBTITLES_BY_DEFAULT, true)
+    )
+    val subtitlesByDefault: StateFlow<Boolean> = _subtitlesByDefault.asStateFlow()
+
+    private val _defaultPlaybackSpeed = MutableStateFlow(
+        prefs.getFloat(KEY_DEFAULT_PLAYBACK_SPEED, 1.0f)
+    )
+    val defaultPlaybackSpeed: StateFlow<Float> = _defaultPlaybackSpeed.asStateFlow()
+
+    private val _doubleTapSeekDuration = MutableStateFlow(
+        prefs.getInt(KEY_DOUBLE_TAP_SEEK_DURATION, 10)
+    )
+    val doubleTapSeekDuration: StateFlow<Int> = _doubleTapSeekDuration.asStateFlow()
+
+    private val _backgroundPlayback = MutableStateFlow(
+        prefs.getBoolean(KEY_BACKGROUND_PLAYBACK, false)
+    )
+    val backgroundPlayback: StateFlow<Boolean> = _backgroundPlayback.asStateFlow()
+
+    private val _hardwareAcceleration = MutableStateFlow(
+        prefs.getBoolean(KEY_HARDWARE_ACCELERATION, true)
+    )
+    val hardwareAcceleration: StateFlow<Boolean> = _hardwareAcceleration.asStateFlow()
+
+    private val _downloadQuality = MutableStateFlow(
+        prefs.getString(KEY_DOWNLOAD_QUALITY, "Auto") ?: "Auto"
+    )
+    val downloadQuality: StateFlow<String> = _downloadQuality.asStateFlow()
+
+    private val _autoDeleteWatchedDownloads = MutableStateFlow(
+        prefs.getBoolean(KEY_AUTO_DELETE_WATCHED, false)
+    )
+    val autoDeleteWatchedDownloads: StateFlow<Boolean> = _autoDeleteWatchedDownloads.asStateFlow()
+
+    private val _wifiOnly = MutableStateFlow(
+        prefs.getBoolean(KEY_WIFI_ONLY, false)
+    )
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    private val _lastCloudSyncAt = MutableStateFlow(
+        prefs.getLong(KEY_LAST_CLOUD_SYNC_AT, 0L)
+    )
+    val lastCloudSyncAt: StateFlow<Long> = _lastCloudSyncAt.asStateFlow()
+
+    var onPreferencesChanged: (() -> Unit)? = null
+
+    private var suppressSyncCallback = false
+
+    init {
+        if (!prefs.getBoolean(KEY_DEFAULT_PREFS_INITIALIZED, false)) {
+            prefs.edit()
+                .putString(KEY_APPEARANCE_MODE, AppearanceMode.DARK.name)
+                .putString(KEY_HOME_TABS_STYLE, HomeTabsStyle.TOP_GLASS.name)
+                .putString(KEY_PLAYER_UI_STYLE, PlayerUiStyle.MODERN.name)
+                .putString(KEY_SELECTED_ACCENT, AppAccent.SUNSET_GOLD.name)
+                .putBoolean(KEY_DEFAULT_PREFS_INITIALIZED, true)
+                .apply()
+            _appearanceMode.value = AppearanceMode.DARK
+            _homeTabsStyle.value = HomeTabsStyle.TOP_GLASS
+            _playerUiStyle.value = PlayerUiStyle.MODERN
+            _selectedAccent.value = AppAccent.SUNSET_GOLD
+        }
+    }
+
+    fun setUserName(name: String) {
+        val clean = sanitizeStoredUserName(name)
+        if (clean.isBlank()) return
+        prefs.edit().putString(KEY_USER_NAME, clean).apply()
+        _userName.value = clean
+        notifyPreferencesChanged()
+    }
+
+    fun clearUserName() {
+        suppressSyncCallback = true
+        try {
+            prefs.edit().remove(KEY_USER_NAME).apply()
+            _userName.value = ""
+        } finally {
+            suppressSyncCallback = false
+        }
+    }
+
+    fun setAppearanceMode(mode: AppearanceMode) {
+        prefs.edit().putString(KEY_APPEARANCE_MODE, mode.name).apply()
+        _appearanceMode.value = mode
+        notifyPreferencesChanged()
+    }
+
+    fun setSelectedAccent(accent: AppAccent) {
+        prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()
+        _selectedAccent.value = accent
+        notifyPreferencesChanged()
+    }
+
+    fun setHomeTabsStyle(style: HomeTabsStyle) {
+        prefs.edit().putString(KEY_HOME_TABS_STYLE, style.name).apply()
+        _homeTabsStyle.value = style
+        notifyPreferencesChanged()
+    }
+
+    fun setPlayerUiStyle(style: PlayerUiStyle) {
+        prefs.edit().putString(KEY_PLAYER_UI_STYLE, style.name).apply()
+        _playerUiStyle.value = style
+        notifyPreferencesChanged()
+    }
+
+    fun setApplyPaletteToPlayer(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APPLY_PALETTE_TO_PLAYER, enabled).apply()
+        _applyPaletteToPlayer.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setSelectedLanguage(lang: String) {
+        prefs.edit().putString(KEY_SELECTED_LANGUAGE, lang).apply()
+        _selectedLanguage.value = lang
+        notifyPreferencesChanged()
+    }
+
+    fun setAutoPlayNextEpisode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, enabled).apply()
+        _autoPlayNextEpisode.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setAutoSkipIntro(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SKIP_INTRO, enabled).apply()
+        _autoSkipIntro.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setAutoSkipCredits(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SKIP_CREDITS, enabled).apply()
+        _autoSkipCredits.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setPreferredSubtitleLanguage(lang: String) {
+        prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, lang).apply()
+        _preferredSubtitleLanguage.value = lang
+        notifyPreferencesChanged()
+    }
+
+    fun setPreferredAudioLanguage(lang: String) {
+        prefs.edit().putString(KEY_PREFERRED_AUDIO_LANG, lang).apply()
+        _preferredAudioLanguage.value = lang
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitlesByDefault(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SUBTITLES_BY_DEFAULT, enabled).apply()
+        _subtitlesByDefault.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setDefaultPlaybackSpeed(speed: Float) {
+        prefs.edit().putFloat(KEY_DEFAULT_PLAYBACK_SPEED, speed).apply()
+        _defaultPlaybackSpeed.value = speed
+        notifyPreferencesChanged()
+    }
+
+    fun setDoubleTapSeekDuration(duration: Int) {
+        prefs.edit().putInt(KEY_DOUBLE_TAP_SEEK_DURATION, duration).apply()
+        _doubleTapSeekDuration.value = duration
+        notifyPreferencesChanged()
+    }
+
+    fun setBackgroundPlayback(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BACKGROUND_PLAYBACK, enabled).apply()
+        _backgroundPlayback.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setHardwareAcceleration(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HARDWARE_ACCELERATION, enabled).apply()
+        _hardwareAcceleration.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setDownloadQuality(quality: String) {
+        prefs.edit().putString(KEY_DOWNLOAD_QUALITY, quality).apply()
+        _downloadQuality.value = quality
+        notifyPreferencesChanged()
+    }
+
+    fun setAutoDeleteWatchedDownloads(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DELETE_WATCHED, enabled).apply()
+        _autoDeleteWatchedDownloads.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
+        _wifiOnly.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun getLastSignedInUid(): String? = prefs.getString(KEY_LAST_SIGNED_IN_UID, null)
+
+    fun setLastSignedInUid(uid: String?) {
+        if (uid == null) {
+            prefs.edit().remove(KEY_LAST_SIGNED_IN_UID).apply()
+        } else {
+            prefs.edit().putString(KEY_LAST_SIGNED_IN_UID, uid).apply()
+        }
+    }
+
+    fun setLastCloudSyncAt(timestamp: Long) {
+        prefs.edit().putLong(KEY_LAST_CLOUD_SYNC_AT, timestamp).apply()
+        _lastCloudSyncAt.value = timestamp
+    }
+
+    fun getPreferencesUpdatedAt(): Long = prefs.getLong(KEY_PREFERENCES_UPDATED_AT, 0L)
+
+    fun exportSyncablePreferences(): Map<String, Any> {
+        val updatedAt = getPreferencesUpdatedAt().let { if (it > 0L) it else System.currentTimeMillis() }
+        return mapOf(
+            "appearanceMode" to _appearanceMode.value.name,
+            "selectedAccent" to _selectedAccent.value.name,
+            "homeTabsStyle" to _homeTabsStyle.value.name,
+            "playerUiStyle" to _playerUiStyle.value.name,
+            "applyPaletteToPlayer" to _applyPaletteToPlayer.value,
+            "selectedLanguage" to _selectedLanguage.value,
+            "autoPlayNextEpisode" to _autoPlayNextEpisode.value,
+            "autoSkipIntro" to _autoSkipIntro.value,
+            "autoSkipCredits" to _autoSkipCredits.value,
+            "preferredSubtitleLanguage" to _preferredSubtitleLanguage.value,
+            "preferredAudioLanguage" to _preferredAudioLanguage.value,
+            "subtitlesByDefault" to _subtitlesByDefault.value,
+            "defaultPlaybackSpeed" to _defaultPlaybackSpeed.value.toDouble(),
+            "doubleTapSeekDuration" to _doubleTapSeekDuration.value,
+            "backgroundPlayback" to _backgroundPlayback.value,
+            "hardwareAcceleration" to _hardwareAcceleration.value,
+            "downloadQuality" to _downloadQuality.value,
+            "autoDeleteWatchedDownloads" to _autoDeleteWatchedDownloads.value,
+            "wifiOnly" to _wifiOnly.value,
+            "updatedAt" to updatedAt
+        )
+    }
+
+    fun applyRemotePreferences(data: Map<String, Any?>) {
+        val remoteUpdatedAt = (data["updatedAt"] as? Number)?.toLong() ?: 0L
+        if (remoteUpdatedAt > 0L && remoteUpdatedAt <= getPreferencesUpdatedAt()) {
+            return
+        }
+        suppressSyncCallback = true
+        try {
+            (data["appearanceMode"] as? String)?.let {
+                runCatching { AppearanceMode.valueOf(it) }.getOrNull()?.let { mode ->
+                    prefs.edit().putString(KEY_APPEARANCE_MODE, mode.name).apply()
+                    _appearanceMode.value = mode
+                }
+            }
+            (data["selectedAccent"] as? String)?.let {
+                runCatching { AppAccent.valueOf(it) }.getOrNull()?.let { accent ->
+                    prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()
+                    _selectedAccent.value = accent
+                }
+            }
+            (data["homeTabsStyle"] as? String)?.let {
+                runCatching { HomeTabsStyle.valueOf(it) }.getOrNull()?.let { style ->
+                    prefs.edit().putString(KEY_HOME_TABS_STYLE, style.name).apply()
+                    _homeTabsStyle.value = style
+                }
+            }
+            (data["playerUiStyle"] as? String)?.let {
+                runCatching { PlayerUiStyle.valueOf(it) }.getOrNull()?.let { style ->
+                    prefs.edit().putString(KEY_PLAYER_UI_STYLE, style.name).apply()
+                    _playerUiStyle.value = style
+                }
+            }
+            (data["applyPaletteToPlayer"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_APPLY_PALETTE_TO_PLAYER, it).apply()
+                _applyPaletteToPlayer.value = it
+            }
+            (data["selectedLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_SELECTED_LANGUAGE, it).apply()
+                _selectedLanguage.value = it
+            }
+            (data["autoPlayNextEpisode"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, it).apply()
+                _autoPlayNextEpisode.value = it
+            }
+            (data["autoSkipIntro"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_SKIP_INTRO, it).apply()
+                _autoSkipIntro.value = it
+            }
+            (data["autoSkipCredits"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_SKIP_CREDITS, it).apply()
+                _autoSkipCredits.value = it
+            }
+            (data["preferredSubtitleLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, it).apply()
+                _preferredSubtitleLanguage.value = it
+            }
+            (data["preferredAudioLanguage"] as? String)?.let {
+                prefs.edit().putString(KEY_PREFERRED_AUDIO_LANG, it).apply()
+                _preferredAudioLanguage.value = it
+            }
+            (data["subtitlesByDefault"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_SUBTITLES_BY_DEFAULT, it).apply()
+                _subtitlesByDefault.value = it
+            }
+            (data["defaultPlaybackSpeed"] as? Number)?.toFloat()?.let {
+                prefs.edit().putFloat(KEY_DEFAULT_PLAYBACK_SPEED, it).apply()
+                _defaultPlaybackSpeed.value = it
+            }
+            (data["doubleTapSeekDuration"] as? Number)?.toInt()?.let {
+                prefs.edit().putInt(KEY_DOUBLE_TAP_SEEK_DURATION, it).apply()
+                _doubleTapSeekDuration.value = it
+            }
+            (data["backgroundPlayback"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_BACKGROUND_PLAYBACK, it).apply()
+                _backgroundPlayback.value = it
+            }
+            (data["hardwareAcceleration"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_HARDWARE_ACCELERATION, it).apply()
+                _hardwareAcceleration.value = it
+            }
+            (data["downloadQuality"] as? String)?.let {
+                prefs.edit().putString(KEY_DOWNLOAD_QUALITY, it).apply()
+                _downloadQuality.value = it
+            }
+            (data["autoDeleteWatchedDownloads"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_AUTO_DELETE_WATCHED, it).apply()
+                _autoDeleteWatchedDownloads.value = it
+            }
+            (data["wifiOnly"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_WIFI_ONLY, it).apply()
+                _wifiOnly.value = it
+            }
+            if (remoteUpdatedAt > 0L) {
+                prefs.edit().putLong(KEY_PREFERENCES_UPDATED_AT, remoteUpdatedAt).apply()
+            }
+        } finally {
+            suppressSyncCallback = false
+        }
+    }
+
+    fun applyRemoteUserName(name: String) {
+        val clean = sanitizeStoredUserName(name)
+        if (clean.isBlank()) return
+        suppressSyncCallback = true
+        try {
+            prefs.edit().putString(KEY_USER_NAME, clean).apply()
+            _userName.value = clean
+        } finally {
+            suppressSyncCallback = false
+        }
+    }
+
+    private fun sanitizeStoredUserName(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.equals("Suman User", ignoreCase = true) ||
+            trimmed.equals("SumanMovies User", ignoreCase = true)
+        ) {
+            ""
+        } else {
+            trimmed
+        }
+    }
+
+    private fun notifyPreferencesChanged() {
+        if (suppressSyncCallback) return
+        prefs.edit().putLong(KEY_PREFERENCES_UPDATED_AT, System.currentTimeMillis()).apply()
+        onPreferencesChanged?.invoke()
+    }
+
+    fun calculateCacheSizeBytes(): Long {
+        var size = 0L
+        try {
+            size += getFolderSize(context.cacheDir)
+            val extCache = context.externalCacheDir
+            if (extCache != null && extCache.exists()) {
+                size += getFolderSize(extCache)
+            }
+        } catch (_: Exception) {}
+        return size
+    }
+
+    fun calculateDownloadStorageBytes(): Long {
+        var size = 0L
+        try {
+            val pubMovies = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                "SumanMovies"
+            )
+            if (pubMovies.exists()) {
+                size += getFolderSize(pubMovies)
+            }
+            val appMovies = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            if (appMovies != null && appMovies.exists()) {
+                size += getFolderSize(appMovies)
+            }
+        } catch (_: Exception) {}
+        return size
+    }
+
+    fun clearCache(): Boolean {
+        return try {
+            deleteFolderContents(context.cacheDir)
+            val extCache = context.externalCacheDir
+            if (extCache != null && extCache.exists()) {
+                deleteFolderContents(extCache)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return "0 B"
+        if (bytes < 1024L) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+        val mb = kb / 1024.0
+        if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
+        val gb = mb / 1024.0
+        return String.format(Locale.US, "%.2f GB", gb)
+    }
+
+    private fun getFolderSize(folder: File?): Long {
+        if (folder == null || !folder.exists()) return 0L
+        var length = 0L
+        val files = folder.listFiles() ?: return 0L
+        for (file in files) {
+            length += if (file.isDirectory) getFolderSize(file) else file.length()
+        }
+        return length
+    }
+
+    private fun deleteFolderContents(folder: File?): Boolean {
+        if (folder == null || !folder.exists()) return true
+        val files = folder.listFiles() ?: return true
+        var success = true
+        for (file in files) {
+            if (file.isDirectory) {
+                success = success && deleteFolderContents(file)
+            }
+            success = success && file.delete()
+        }
+        return success
+    }
+
+    companion object {
+        private const val KEY_USER_NAME = "key_user_name"
+        private const val KEY_APPEARANCE_MODE = "key_appearance_mode"
+        private const val KEY_SELECTED_ACCENT = "key_selected_accent"
+        private const val KEY_HOME_TABS_STYLE = "key_home_tabs_style"
+        private const val KEY_PLAYER_UI_STYLE = "key_player_ui_style"
+        private const val KEY_APPLY_PALETTE_TO_PLAYER = "key_apply_palette_to_player"
+        private const val KEY_SELECTED_LANGUAGE = "key_selected_language"
+        private const val KEY_AUTO_PLAY_NEXT = "key_auto_play_next"
+        private const val KEY_AUTO_SKIP_INTRO = "key_auto_skip_intro"
+        private const val KEY_AUTO_SKIP_CREDITS = "key_auto_skip_credits"
+        private const val KEY_PREFERRED_SUBTITLE_LANG = "key_preferred_subtitle_lang"
+        private const val KEY_PREFERRED_AUDIO_LANG = "key_preferred_audio_lang"
+        private const val KEY_SUBTITLES_BY_DEFAULT = "key_subtitles_by_default"
+        private const val KEY_DEFAULT_PLAYBACK_SPEED = "key_default_playback_speed"
+        private const val KEY_DOUBLE_TAP_SEEK_DURATION = "key_double_tap_seek_duration"
+        private const val KEY_BACKGROUND_PLAYBACK = "key_background_playback"
+        private const val KEY_HARDWARE_ACCELERATION = "key_hardware_acceleration"
+        private const val KEY_DOWNLOAD_QUALITY = "key_download_quality"
+        private const val KEY_AUTO_DELETE_WATCHED = "key_auto_delete_watched"
+        private const val KEY_WIFI_ONLY = "key_wifi_only"
+        private const val KEY_DEFAULT_PREFS_INITIALIZED = "key_default_prefs_initialized_v2"
+        private const val KEY_LAST_SIGNED_IN_UID = "key_last_signed_in_uid"
+        private const val KEY_LAST_CLOUD_SYNC_AT = "key_last_cloud_sync_at"
+        private const val KEY_PREFERENCES_UPDATED_AT = "key_preferences_updated_at"
+    }
+}

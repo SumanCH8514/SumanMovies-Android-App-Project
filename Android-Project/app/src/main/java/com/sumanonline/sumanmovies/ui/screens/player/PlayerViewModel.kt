@@ -183,11 +183,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            val isAnime = _uiState.value.mediaType == MediaType.ANIME ||
-                _uiState.value.mediaId.startsWith("reanime:") ||
-                _uiState.value.serverStreamsMap.containsKey(StreamingServer.REANIME) ||
-                com.sumanonline.sumanmovies.data.models.isAnimeCandidate(title, _uiState.value.mediaType, null, mediaId)
-            val targets = StreamingServer.getAvailableServers(isAnime, _uiState.value.serverStreamsMap.containsKey(StreamingServer.REANIME)).filter { it != currentServer }
+            val contentCategory = com.sumanonline.sumanmovies.data.models.resolvePlayerContentCategory(
+                title = title,
+                mediaType = _uiState.value.mediaType,
+                mediaId = mediaId,
+                selectedServer = currentServer,
+                drawerSelectedServer = _uiState.value.drawerSelectedServer,
+                serverStreamsMap = _uiState.value.serverStreamsMap
+            )
+            val targets = StreamingServer.getAvailableServers(
+                category = contentCategory,
+                hasReAnime = _uiState.value.serverStreamsMap.containsKey(StreamingServer.REANIME)
+            ).filter { it != currentServer }
             val absEp = calculateAbsoluteEpisode(seasonNum, epNum)
             targets.forEach { srv ->
                 launch(Dispatchers.IO) {
@@ -516,11 +523,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             playerManager.clearError()
             switchStream(nextStream, currentPos)
         } else {
-            val isAnime = s.mediaType == MediaType.ANIME ||
-                s.mediaId.startsWith("reanime:") ||
-                s.serverStreamsMap.containsKey(StreamingServer.REANIME) ||
-                com.sumanonline.sumanmovies.data.models.isAnimeCandidate(s.mediaTitle, s.mediaType, null, s.mediaId)
-            val otherServers = StreamingServer.getAvailableServers(isAnime, s.serverStreamsMap.containsKey(StreamingServer.REANIME)).filter { it != server }
+            val contentCategory = com.sumanonline.sumanmovies.data.models.resolvePlayerContentCategory(
+                title = s.mediaTitle,
+                mediaType = s.mediaType,
+                mediaId = s.mediaId,
+                selectedServer = server,
+                drawerSelectedServer = s.drawerSelectedServer,
+                serverStreamsMap = s.serverStreamsMap
+            )
+            val otherServers = StreamingServer.getAvailableServers(
+                category = contentCategory,
+                hasReAnime = s.serverStreamsMap.containsKey(StreamingServer.REANIME)
+            ).filter { it != server }
             var altServerStream: Pair<StreamingServer, StreamSource>? = null
             for (altSrv in otherServers) {
                 val altStreams = s.serverStreamsMap[altSrv]

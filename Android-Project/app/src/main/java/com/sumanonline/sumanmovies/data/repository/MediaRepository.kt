@@ -286,6 +286,10 @@ class MediaRepository(
         downloadManager.checkAndUpdateProgress()
     }
 
+    fun hasSavedServerSelection(mediaId: String): Boolean {
+        return serverSelectionManager.hasSavedSelection(mediaId)
+    }
+
     fun getSelectedServer(mediaId: String): StreamingServer {
         return serverSelectionManager.getSelectedServer(mediaId)
     }
@@ -341,10 +345,15 @@ class MediaRepository(
         episode: Int = 1,
         providerId: String? = null,
         releaseYear: String? = null,
-        isAnime: Boolean = false
+        isAnime: Boolean = false,
+        contentCategory: com.sumanonline.sumanmovies.data.models.ContentCategory? = null
     ): Map<StreamingServer, ServerState> = coroutineScope {
-        val effectiveIsAnime = isAnime || com.sumanonline.sumanmovies.data.models.isAnimeCandidate(title, null, null, providerId)
-        val servers = StreamingServer.getAvailableServers(effectiveIsAnime)
+        val effectiveCategory = contentCategory ?: com.sumanonline.sumanmovies.data.models.resolveContentCategory(
+            title = title,
+            mediaType = if (isAnime) MediaType.ANIME else null,
+            id = providerId
+        )
+        val servers = StreamingServer.getAvailableServers(effectiveCategory)
         val deferreds = servers.associateWith { server ->
             async { resolveServer(server, title, season, episode, providerId, releaseYear) }
         }

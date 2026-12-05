@@ -201,4 +201,10 @@ class GoogleAuthManager(context: Context) {
             isEmailVerified = isEmailVerified
         )
     }
+
+    suspend fun getIdToken(forceRefresh: Boolean = false): String? {
+        return runCatching {
+            firebaseAuth.currentUser?.getIdToken(forceRefresh)?.await()?.token
+        }.getOrNull()
+    }
 }

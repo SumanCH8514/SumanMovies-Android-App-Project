@@ -461,11 +461,15 @@ fun DetailsScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        val isAnime = state.details?.mediaType == MediaType.ANIME ||
-                            state.details?.genres?.any { it.contains("Anime", ignoreCase = true) || it.contains("Animation", ignoreCase = true) } == true ||
-                            state.details?.id?.startsWith("reanime:") == true ||
-                            com.sumanonline.sumanmovies.data.models.isAnimeCandidate(state.details?.title.orEmpty(), state.details?.mediaType, state.details?.genres, state.details?.id)
-                        val availableServers = StreamingServer.getAvailableServers(isAnime)
+                        val contentCategory = com.sumanonline.sumanmovies.data.models.resolveContentCategory(
+                            title = state.details?.title.orEmpty(),
+                            mediaType = state.details?.mediaType,
+                            genres = state.details?.genres,
+                            id = state.details?.id,
+                            originalLanguage = state.details?.originalLanguage,
+                            originCountry = state.details?.originCountry ?: emptyList()
+                        )
+                        val availableServers = StreamingServer.getAvailableServers(contentCategory)
                         val orderedServers = remember(availableServers, state.serverStates) {
                             availableServers.sortedByAvailability(state.serverStates)
                         }

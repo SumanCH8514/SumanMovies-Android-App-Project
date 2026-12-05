@@ -4,6 +4,7 @@ import { searchRouter } from "./routes/search";
 import { mediaRouter } from "./routes/media";
 import { streamsRouter } from "./routes/streams";
 import { tvRouter } from "./routes/tv";
+import { tvAuthRouter } from "./routes/tvAuth";
 import { reanimeRouter } from "./routes/reanime";
 import { iptvRouter } from "./routes/iptv";
 import { getApiDocsJson, renderApiDocsHtml } from "./docs/apiDocs";
@@ -321,6 +322,7 @@ app.route("/api/v1/search", searchRouter);
 app.route("/api/v1/media", mediaRouter);
 app.route("/api/v1/streams", streamsRouter);
 app.route("/api/v1/tv", tvRouter);
+app.route("/api/v1/tv-auth", tvAuthRouter);
 app.route("/api/v1/reanime", reanimeRouter);
 app.route("/api/v1/iptv", iptvRouter);
 

@@ -154,4 +154,29 @@ class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/
             emptyMap()
         }
     }
+
+    suspend fun lookupTvPairingSession(code: String, idToken: String): Result<TvPairLookupResponse> {
+        return runCatching {
+            api.lookupTvPairingSession(
+                bearerToken = "Bearer $idToken",
+                code = code.trim().uppercase()
+            )
+        }
+    }
+
+    suspend fun approveTvPairingSession(
+        sessionId: String?,
+        code: String?,
+        idToken: String
+    ): Result<TvPairApproveResponse> {
+        return runCatching {
+            api.approveTvPairingSession(
+                bearerToken = "Bearer $idToken",
+                request = TvPairApproveRequest(
+                    sessionId = sessionId?.takeIf { it.isNotBlank() },
+                    code = code?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+                )
+            )
+        }
+    }
 }
