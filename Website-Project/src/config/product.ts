@@ -404,6 +404,9 @@ export const repositoryChangelog: ChangelogEntry[] = [
       "Prioritizes Cloudflare R2 direct servers first when resolving and playing XPrimeHub streams.",
       "Cleans release metadata tags from provider titles and excludes explicit-provider playback from Home Continue Watching.",
     ],
+    fixed: [
+      "Fixed missing provider artwork and duplicate tag noise on XPrimeHub Details pages.",
+    ],
   },
   {
     version: "1.2.3",
