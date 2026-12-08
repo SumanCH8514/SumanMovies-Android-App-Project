@@ -50,7 +50,12 @@ export function SiteHeader() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 border-b border-border bg-bg-primary/90 backdrop-blur-md transition-colors duration-150">
+      <header
+        className={cn(
+          "sticky top-0 z-50 border-b border-border transition-colors duration-150",
+          mobileMenuOpen ? "bg-bg-primary" : "bg-bg-primary/90 backdrop-blur-md"
+        )}
+      >
         <Container className="flex h-16 items-center justify-between gap-4">
           <Link
             href="/"
@@ -140,13 +145,13 @@ export function SiteHeader() {
 
       <AnimatePresence>
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+          <div className="fixed inset-x-0 top-16 bottom-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+              className="fixed inset-x-0 top-16 bottom-0 bg-black/50 backdrop-blur-sm"
               onClick={() => setMobileMenuOpen(false)}
               aria-hidden="true"
             />
@@ -157,7 +162,7 @@ export function SiteHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-x-0 top-16 z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary p-5 shadow-lg"
+              className="relative z-10 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary p-5 shadow-lg"
             >
             <div className="flex flex-col gap-1.5">
               {headerNavLinks.map((link) => {
@@ -179,27 +184,28 @@ export function SiteHeader() {
                 );
               })}
 
-              <Link
-                href="/installation"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium text-text-secondary transition-colors duration-150 hover:bg-surface/60 hover:text-text-primary"
-              >
-                Installation Guide
-              </Link>
-              <Link
-                href="/about"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium text-text-secondary transition-colors duration-150 hover:bg-surface/60 hover:text-text-primary"
-              >
-                About
-              </Link>
-              <Link
-                href="/support"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium text-text-secondary transition-colors duration-150 hover:bg-surface/60 hover:text-text-primary"
-              >
-                Support
-              </Link>
+              {[
+                { href: "/installation", label: "Installation Guide" },
+                { href: "/about", label: "About" },
+                { href: "/support", label: "Support" },
+              ].map((link) => {
+                const isActive = pathname === link.href;
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium transition-colors duration-150",
+                      isActive
+                        ? "bg-surface text-text-primary"
+                        : "text-text-secondary hover:bg-surface/60 hover:text-text-primary"
+                    )}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </div>
 
             <div className="mt-5 flex flex-col gap-2.5 border-t border-border pt-5">

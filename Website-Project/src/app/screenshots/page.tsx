@@ -28,12 +28,8 @@ export default function ScreenshotsPage() {
             Application Screenshots
           </h1>
           <p className="mt-3 text-base leading-relaxed text-text-secondary sm:text-lg">
-            Organized preview slots mapped to the implemented screens in the SumanMovies Android
-            application. Device-captured WebP/AVIF screenshots drop directly into{" "}
-            <code className="rounded bg-surface px-1.5 py-0.5 text-sm">
-              public/screenshots/
-            </code>
-            .
+            Real device captures across SumanMovies Android—covering Home discovery, Content Details,
+            Media3 ExoPlayer, ReAnime &amp; Anikoto servers, Offline Downloads, Live TV, and Theme Customization.
           </p>
         </header>
 

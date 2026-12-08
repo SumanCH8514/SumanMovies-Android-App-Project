@@ -150,12 +150,12 @@ export function HeroShowcase({ releaseFeed }: { releaseFeed: ReleaseFeedResult }
                 <div className="mx-auto w-full max-w-[210px] overflow-hidden rounded-[10px] border border-border bg-surface sm:col-span-5 sm:max-w-none">
                   <div className="relative aspect-[9/16] w-full">
                     <Image
-                      src={withBasePath("/branding/splash-banner.png")}
-                      alt="SumanMovies official Android splash artwork"
+                      src={withBasePath("/screenshots/mobile/homepage.jpg")}
+                      alt="SumanMovies Android Home screen preview"
                       fill
                       priority
                       sizes="(max-width: 640px) 210px, 200px"
-                      className="object-cover"
+                      className="object-cover object-top"
                     />
                   </div>
                 </div>

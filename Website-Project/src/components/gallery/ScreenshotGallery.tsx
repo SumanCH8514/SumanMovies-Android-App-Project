@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, Expand, Monitor, Smartphone, X } from "lucide-react";
 import type { ScreenshotEntry } from "@/types";
-import { cn } from "@/lib/utils";
+import { cn, withBasePath } from "@/lib/utils";
 
 export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
   const categories = ["All", ...Array.from(new Set(entries.map((item) => item.category)))];
@@ -89,11 +89,14 @@ export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
             >
               {entry.imageSrc ? (
                 <Image
-                  src={entry.imageSrc}
+                  src={withBasePath(entry.imageSrc)}
                   alt={entry.alt}
                   fill
                   sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                  className="object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                  className={cn(
+                    "transition-transform duration-200 group-hover:scale-[1.02]",
+                    entry.aspectRatio === "portrait" ? "object-contain p-2" : "object-cover"
+                  )}
                 />
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
@@ -164,7 +167,7 @@ export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
             <div className="relative mt-5 flex aspect-video w-full items-center justify-center overflow-hidden rounded-[10px] border border-border bg-bg-secondary">
               {activeEntry.imageSrc ? (
                 <Image
-                  src={activeEntry.imageSrc}
+                  src={withBasePath(activeEntry.imageSrc)}
                   alt={activeEntry.alt}
                   fill
                   className="object-contain"
