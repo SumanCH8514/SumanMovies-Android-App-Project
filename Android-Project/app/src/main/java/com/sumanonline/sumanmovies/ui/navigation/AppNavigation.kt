@@ -71,6 +71,8 @@ import com.sumanonline.sumanmovies.ui.screens.fourkhdhub.FourKHdHubScreen
 import com.sumanonline.sumanmovies.ui.screens.fourkhdhub.FourKHdHubViewModel
 import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiScreen
 import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiViewModel
+import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamScreen
+import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UScreen
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UViewModel
@@ -277,35 +279,47 @@ fun AppNavigation(
                         },
                         onPlayClick = { item -> launchPlayer(context, item) },
                         onPlayContinueWatching = { entity ->
-                            val cleanBase = entity.title
-                                .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
-                                .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
-                                .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
-                                .trim()
-                                .ifBlank { entity.title }
-                            val isSeries = entity.mediaType.equals("SERIES", ignoreCase = true) ||
-                                    entity.mediaType.equals("ANIME", ignoreCase = true) ||
-                                    entity.mediaType.equals("DRAMA", ignoreCase = true)
-                            val formattedTitle = if (isSeries) "$cleanBase - S${entity.seasonNumber}E${entity.episodeNumber}" else entity.title
-                            val cachedItem = repository.getCachedItem(entity.mediaId)
-                            val media = MediaItem(
-                                id = entity.mediaId,
-                                title = formattedTitle,
-                                posterUrl = entity.posterUrl,
-                                year = cachedItem?.year,
-                                tmdbId = cachedItem?.tmdbId ?: entity.mediaId.toIntOrNull(),
-                                mediaType = try {
-                                    MediaType.valueOf(entity.mediaType)
-                                } catch (_: Exception) {
-                                    MediaType.MOVIE
+                            val savedStreamingServer = entity.providerName?.let { name ->
+                                StreamingServer.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                            }
+                            if (entity.mediaId.startsWith("reanime:", ignoreCase = true) && savedStreamingServer == null) {
+                                navController.navigate(Screen.ReAnimeDetails.createRoute(entity.mediaId))
+                            } else {
+                                val resolvedServer = savedStreamingServer ?: repository.getSelectedServer(entity.mediaId)
+                                if (savedStreamingServer != null) {
+                                    repository.setSelectedServer(entity.mediaId, savedStreamingServer)
                                 }
-                            )
-                            launchPlayer(
-                                context = context,
-                                item = media,
-                                season = entity.seasonNumber,
-                                episode = entity.episodeNumber
-                            )
+                                val cleanBase = entity.title
+                                    .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
+                                    .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
+                                    .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
+                                    .trim()
+                                    .ifBlank { entity.title }
+                                val isSeries = entity.mediaType.equals("SERIES", ignoreCase = true) ||
+                                        entity.mediaType.equals("ANIME", ignoreCase = true) ||
+                                        entity.mediaType.equals("DRAMA", ignoreCase = true)
+                                val formattedTitle = if (isSeries) "$cleanBase - S${entity.seasonNumber}E${entity.episodeNumber}" else entity.title
+                                val cachedItem = repository.getCachedItem(entity.mediaId)
+                                val media = MediaItem(
+                                    id = entity.mediaId,
+                                    title = formattedTitle,
+                                    posterUrl = entity.posterUrl,
+                                    year = cachedItem?.year,
+                                    tmdbId = cachedItem?.tmdbId ?: entity.mediaId.toIntOrNull(),
+                                    mediaType = try {
+                                        MediaType.valueOf(entity.mediaType)
+                                    } catch (_: Exception) {
+                                        MediaType.MOVIE
+                                    }
+                                )
+                                launchPlayer(
+                                    context = context,
+                                    item = media,
+                                    server = resolvedServer,
+                                    season = entity.seasonNumber,
+                                    episode = entity.episodeNumber
+                                )
+                            }
                         },
                         onSearchClick = { navController.navigate(Screen.Catalog.route) },
                         onSeeAllCategory = { catKey, title ->
@@ -362,6 +376,9 @@ fun AppNavigation(
                         },
                         onNavigateToDramachi = {
                             navController.navigate(Screen.Dramachi.route)
+                        },
+                        onNavigateToHiStream = {
+                            navController.navigate(Screen.HiStream.route)
                         },
                         onNavigateToLiveTv = {
                             navController.navigate(Screen.LiveTv.route)
@@ -656,6 +673,19 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.HiStream.route) {
+                    val hiStreamViewModel = remember(repository) { HiStreamViewModel(repository) }
+                    HiStreamScreen(
+                        viewModel = hiStreamViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.HISTREAM)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
                 composable(
                     route = Screen.ReAnimeDetails.route,
                     arguments = listOf(
@@ -686,6 +716,7 @@ fun AppNavigation(
                         onNavigateToHDHub4u = { navController.navigate(Screen.HDHub4u.route) },
                         onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },
                         onNavigateToDramachi = { navController.navigate(Screen.Dramachi.route) },
+                        onNavigateToHiStream = { navController.navigate(Screen.HiStream.route) },
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->
                             navController.navigate(Screen.CategoryMedia.createRoute(key, title))

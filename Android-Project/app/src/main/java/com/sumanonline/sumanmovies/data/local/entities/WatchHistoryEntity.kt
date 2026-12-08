@@ -17,5 +17,7 @@ data class WatchHistoryEntity(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isCompleted: Boolean = false,
-    val lastWatchedTimestamp: Long = System.currentTimeMillis()
+    val lastWatchedTimestamp: Long = System.currentTimeMillis(),
+    val providerName: String? = null,
+    val providerDataType: String? = null
 )

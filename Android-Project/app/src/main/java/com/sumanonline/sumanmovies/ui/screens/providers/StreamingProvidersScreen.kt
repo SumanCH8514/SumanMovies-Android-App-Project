@@ -89,6 +89,7 @@ fun StreamingProvidersScreen(
     onNavigateToHDHub4u: (() -> Unit)? = null,
     onNavigateToFourKHdHub: (() -> Unit)? = null,
     onNavigateToDramachi: (() -> Unit)? = null,
+    onNavigateToHiStream: (() -> Unit)? = null,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
     val accent = LocalAppAccent.current.color
@@ -206,6 +207,17 @@ fun StreamingProvidersScreen(
                 tags = listOf("Anime Series", "Continuous Episodes", "Japanese Sub", "English Dub"),
                 actionLabel = "Browse Anime",
                 onAction = { onNavigateToReAnime?.invoke() ?: onNavigateToPlay4U() }
+            ),
+            ProviderInfo(
+                id = "histream",
+                name = "HiStream",
+                badge = "Direct MKV / HD",
+                status = "Online • Direct CDN",
+                description = "High-speed Bollywood, Hollywood, OTT & Anime releases with direct R2 & Googleusercontent MKV links.",
+                icon = Icons.Default.CloudDownload,
+                tags = listOf("Direct MKV", "Multi-Audio", "Bollywood & Hollywood", "OTT Releases"),
+                actionLabel = "Explore HiStream",
+                onAction = { onNavigateToHiStream?.invoke() ?: onNavigateToPlay4U() }
             ),
             ProviderInfo(
                 id = "iptv",

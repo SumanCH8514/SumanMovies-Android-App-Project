@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.2",
-  repositoryVersionCode: 5,
+  repositoryVersionName: "1.2.3",
+  repositoryVersionCode: 6,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -11,7 +11,7 @@ export const androidAppSpecs = {
   compileSdk: 35,
   architectures: ["arm64-v8a", "armeabi-v7a", "x86_64"],
   media3Version: "1.5.0",
-  roomSchemaVersion: 5,
+  roomSchemaVersion: 6,
   kotlinVersion: "2.0.21",
   composeBom: "2024.11.00",
   tvSupport: {
@@ -279,6 +279,28 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.3",
+    date: "2026-12-08",
+    summary:
+      "Adds Anikoto (MegaPlay) streaming with automatic Dub-to-Sub and FlixCloud fallback on ReAnime, upgrades the Home hero with official title logos, remembers your exact server in Continue Watching, and introduces a neon-edged backdrop loading card in the video player.",
+    added: [
+      "Anikoto (MegaPlay) playback server in the ReAnime player with English Dub as the default and automatic fallback to Sub and FlixCloud.",
+      "Official movie and series title logos on the Home hero carousel with automatic text fallback when a logo is unavailable.",
+      "Backdrop Image toggle in Player Settings to show the title's backdrop poster while loading instead of a black screen.",
+      "Clockwise 4-edge neon perimeter chase loader and movie/series logo inside the player buffering card.",
+      "Continue Watching now remembers and resumes playback from the exact streaming server and audio type you were previously watching.",
+      "Quick Episodes selector icon in the player's top-right bar next to External Player for series, anime, and dramas.",
+    ],
+    changed: [
+      "Redesigned the ReAnime Streaming Servers panel with a Currently Playing banner at the top and clean grouped HD-1, HD-2, and Anikoto (Dub / Sub) sections.",
+      "Styled ReAnime subtitles with crisp white bold text and a black outline without dark background boxes.",
+    ],
+    fixed: [
+      "Fixed FlixCloud playback showing a 404 screen by framing embed requests properly.",
+      "Fixed ReAnime episode lists showing the same banner image instead of each episode's actual thumbnail.",
+    ],
+  },
   {
     version: "1.2.2 + TV 1.0.0",
     date: "2026-12-05",

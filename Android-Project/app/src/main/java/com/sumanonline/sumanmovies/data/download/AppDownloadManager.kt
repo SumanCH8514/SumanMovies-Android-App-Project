@@ -943,6 +943,7 @@ class AppDownloadManager(
                 providerName.contains("play4u", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.PLAY4U
                 providerName.contains("dramachi", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.DRAMACHI
                 providerName.contains("reanime", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.REANIME
+                providerName.contains("histream", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.HISTREAM
                 else -> com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIEBOX
             }
 

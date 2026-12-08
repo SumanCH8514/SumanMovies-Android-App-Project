@@ -91,6 +91,11 @@ class AppPreferencesManager(private val context: Context) {
     )
     val autoSkipCredits: StateFlow<Boolean> = _autoSkipCredits.asStateFlow()
 
+    private val _showPlayerBackdrop = MutableStateFlow(
+        prefs.getBoolean(KEY_SHOW_PLAYER_BACKDROP, true)
+    )
+    val showPlayerBackdrop: StateFlow<Boolean> = _showPlayerBackdrop.asStateFlow()
+
     private val _preferredSubtitleLanguage = MutableStateFlow(
         prefs.getString(KEY_PREFERRED_SUBTITLE_LANG, "English") ?: "English"
     )
@@ -140,6 +145,36 @@ class AppPreferencesManager(private val context: Context) {
         prefs.getBoolean(KEY_WIFI_ONLY, false)
     )
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    private val _subtitleFontSizeSp = MutableStateFlow(
+        prefs.getFloat(KEY_SUBTITLE_FONT_SIZE_SP, 18f)
+    )
+    val subtitleFontSizeSp: StateFlow<Float> = _subtitleFontSizeSp.asStateFlow()
+
+    private val _subtitleTextColor = MutableStateFlow(
+        prefs.getString(KEY_SUBTITLE_TEXT_COLOR, "WHITE") ?: "WHITE"
+    )
+    val subtitleTextColor: StateFlow<String> = _subtitleTextColor.asStateFlow()
+
+    private val _subtitleEdgeType = MutableStateFlow(
+        prefs.getString(KEY_SUBTITLE_EDGE_TYPE, "OUTLINE") ?: "OUTLINE"
+    )
+    val subtitleEdgeType: StateFlow<String> = _subtitleEdgeType.asStateFlow()
+
+    private val _subtitleEdgeColor = MutableStateFlow(
+        prefs.getString(KEY_SUBTITLE_EDGE_COLOR, "BLACK") ?: "BLACK"
+    )
+    val subtitleEdgeColor: StateFlow<String> = _subtitleEdgeColor.asStateFlow()
+
+    private val _subtitleBackgroundOpacity = MutableStateFlow(
+        prefs.getInt(KEY_SUBTITLE_BG_OPACITY, 0)
+    )
+    val subtitleBackgroundOpacity: StateFlow<Int> = _subtitleBackgroundOpacity.asStateFlow()
+
+    private val _subtitleBoldText = MutableStateFlow(
+        prefs.getBoolean(KEY_SUBTITLE_BOLD_TEXT, false)
+    )
+    val subtitleBoldText: StateFlow<Boolean> = _subtitleBoldText.asStateFlow()
 
     private val _lastCloudSyncAt = MutableStateFlow(
         prefs.getLong(KEY_LAST_CLOUD_SYNC_AT, 0L)
@@ -238,6 +273,12 @@ class AppPreferencesManager(private val context: Context) {
         notifyPreferencesChanged()
     }
 
+    fun setShowPlayerBackdrop(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_PLAYER_BACKDROP, enabled).apply()
+        _showPlayerBackdrop.value = enabled
+        notifyPreferencesChanged()
+    }
+
     fun setPreferredSubtitleLanguage(lang: String) {
         prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, lang).apply()
         _preferredSubtitleLanguage.value = lang
@@ -298,6 +339,62 @@ class AppPreferencesManager(private val context: Context) {
         notifyPreferencesChanged()
     }
 
+    fun setSubtitleFontSizeSp(sizeSp: Float) {
+        val clamped = sizeSp.coerceIn(12f, 32f)
+        prefs.edit().putFloat(KEY_SUBTITLE_FONT_SIZE_SP, clamped).apply()
+        _subtitleFontSizeSp.value = clamped
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitleTextColor(colorKey: String) {
+        prefs.edit().putString(KEY_SUBTITLE_TEXT_COLOR, colorKey).apply()
+        _subtitleTextColor.value = colorKey
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitleEdgeType(edgeType: String) {
+        prefs.edit().putString(KEY_SUBTITLE_EDGE_TYPE, edgeType).apply()
+        _subtitleEdgeType.value = edgeType
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitleEdgeColor(edgeColor: String) {
+        prefs.edit().putString(KEY_SUBTITLE_EDGE_COLOR, edgeColor).apply()
+        _subtitleEdgeColor.value = edgeColor
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitleBackgroundOpacity(opacity: Int) {
+        val clamped = opacity.coerceIn(0, 100)
+        prefs.edit().putInt(KEY_SUBTITLE_BG_OPACITY, clamped).apply()
+        _subtitleBackgroundOpacity.value = clamped
+        notifyPreferencesChanged()
+    }
+
+    fun setSubtitleBoldText(bold: Boolean) {
+        prefs.edit().putBoolean(KEY_SUBTITLE_BOLD_TEXT, bold).apply()
+        _subtitleBoldText.value = bold
+        notifyPreferencesChanged()
+    }
+
+    fun resetSubtitleStyle() {
+        prefs.edit()
+            .putFloat(KEY_SUBTITLE_FONT_SIZE_SP, 18f)
+            .putString(KEY_SUBTITLE_TEXT_COLOR, "WHITE")
+            .putString(KEY_SUBTITLE_EDGE_TYPE, "OUTLINE")
+            .putString(KEY_SUBTITLE_EDGE_COLOR, "BLACK")
+            .putInt(KEY_SUBTITLE_BG_OPACITY, 0)
+            .putBoolean(KEY_SUBTITLE_BOLD_TEXT, false)
+            .apply()
+        _subtitleFontSizeSp.value = 18f
+        _subtitleTextColor.value = "WHITE"
+        _subtitleEdgeType.value = "OUTLINE"
+        _subtitleEdgeColor.value = "BLACK"
+        _subtitleBackgroundOpacity.value = 0
+        _subtitleBoldText.value = false
+        notifyPreferencesChanged()
+    }
+
     fun getLastSignedInUid(): String? = prefs.getString(KEY_LAST_SIGNED_IN_UID, null)
 
     fun setLastSignedInUid(uid: String?) {
@@ -345,6 +442,7 @@ class AppPreferencesManager(private val context: Context) {
             "downloadQuality" to _downloadQuality.value,
             "autoDeleteWatchedDownloads" to _autoDeleteWatchedDownloads.value,
             "wifiOnly" to _wifiOnly.value,
+            "showPlayerBackdrop" to _showPlayerBackdrop.value,
             "updatedAt" to updatedAt
         )
     }
@@ -399,6 +497,10 @@ class AppPreferencesManager(private val context: Context) {
             (data["autoSkipCredits"] as? Boolean)?.let {
                 prefs.edit().putBoolean(KEY_AUTO_SKIP_CREDITS, it).apply()
                 _autoSkipCredits.value = it
+            }
+            (data["showPlayerBackdrop"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_SHOW_PLAYER_BACKDROP, it).apply()
+                _showPlayerBackdrop.value = it
             }
             (data["preferredSubtitleLanguage"] as? String)?.let {
                 prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, it).apply()
@@ -565,6 +667,7 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_AUTO_PLAY_NEXT = "key_auto_play_next"
         private const val KEY_AUTO_SKIP_INTRO = "key_auto_skip_intro"
         private const val KEY_AUTO_SKIP_CREDITS = "key_auto_skip_credits"
+        private const val KEY_SHOW_PLAYER_BACKDROP = "key_show_player_backdrop"
         private const val KEY_PREFERRED_SUBTITLE_LANG = "key_preferred_subtitle_lang"
         private const val KEY_PREFERRED_AUDIO_LANG = "key_preferred_audio_lang"
         private const val KEY_SUBTITLES_BY_DEFAULT = "key_subtitles_by_default"
@@ -575,6 +678,12 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_DOWNLOAD_QUALITY = "key_download_quality"
         private const val KEY_AUTO_DELETE_WATCHED = "key_auto_delete_watched"
         private const val KEY_WIFI_ONLY = "key_wifi_only"
+        private const val KEY_SUBTITLE_FONT_SIZE_SP = "key_subtitle_font_size_sp"
+        private const val KEY_SUBTITLE_TEXT_COLOR = "key_subtitle_text_color"
+        private const val KEY_SUBTITLE_EDGE_TYPE = "key_subtitle_edge_type"
+        private const val KEY_SUBTITLE_EDGE_COLOR = "key_subtitle_edge_color"
+        private const val KEY_SUBTITLE_BG_OPACITY = "key_subtitle_bg_opacity"
+        private const val KEY_SUBTITLE_BOLD_TEXT = "key_subtitle_bold_text"
         private const val KEY_DEFAULT_PREFS_INITIALIZED = "key_default_prefs_initialized_v2"
         private const val KEY_LAST_SIGNED_IN_UID = "key_last_signed_in_uid"
         private const val KEY_LAST_CLOUD_SYNC_AT = "key_last_cloud_sync_at"

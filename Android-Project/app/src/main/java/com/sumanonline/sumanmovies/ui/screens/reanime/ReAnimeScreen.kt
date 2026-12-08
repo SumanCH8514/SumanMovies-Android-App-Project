@@ -1,5 +1,11 @@
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,6 +61,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -387,6 +395,14 @@ fun ReAnimeScreen(
                 val genreName = state.selectedGenre?.name
                 val headerTitle = when {
                     state.query.isNotBlank() -> "Search Results"
+                    state.selectedTab == ReAnimeFilterTab.LATEST && state.isDubOnly && genreName != null ->
+                        "Dubbed Latest $genreName Episodes"
+                    state.selectedTab == ReAnimeFilterTab.LATEST && state.isDubOnly ->
+                        "Dubbed Latest Episodes"
+                    state.selectedTab == ReAnimeFilterTab.LATEST && genreName != null ->
+                        "Latest $genreName Episodes"
+                    state.selectedTab == ReAnimeFilterTab.LATEST ->
+                        "Latest Released Episodes"
                     state.isDubOnly && genreName != null && state.selectedTab != ReAnimeFilterTab.ALL ->
                         "Dubbed $genreName ${state.selectedTab.label}"
                     state.isDubOnly && genreName != null ->
@@ -428,26 +444,11 @@ fun ReAnimeScreen(
             }
 
             if (state.isSearching || (state.isLoading && state.items.isEmpty())) {
-                Box(
+                ReAnimeCatalogSkeletonGrid(
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(
-                            color = accent,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (state.isSearching) "Searching ReAnime..." else "Loading ReAnime titles...",
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+                        .weight(1f)
+                )
             } else if (state.errorMessage != null && state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -517,19 +518,11 @@ fun ReAnimeScreen(
                     }
 
                     if (state.isLoading && state.items.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                        items(3, key = { idx -> "reanime_page_skeleton_$idx" }) {
+                            ReAnimePosterSkeletonCard(
+                                brush = rememberReAnimeShimmerBrush(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -664,5 +657,85 @@ fun ReAnimeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun rememberReAnimeShimmerBrush(): Brush {
+    val transition = rememberInfiniteTransition(label = "reanime_skeleton_shimmer")
+    val progress = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "reanime_shimmer_offset"
+    )
+    val startOffset = (progress.value * 1200f) - 400f
+    val shimmerColors = listOf(
+        CardDark,
+        CardElevated,
+        BorderDark.copy(alpha = 0.7f),
+        CardElevated,
+        CardDark
+    )
+    return Brush.linearGradient(
+        colors = shimmerColors,
+        start = Offset(startOffset, startOffset * 0.4f),
+        end = Offset(startOffset + 420f, (startOffset + 420f) * 0.4f)
+    )
+}
+
+@Composable
+private fun ReAnimeCatalogSkeletonGrid(modifier: Modifier = Modifier) {
+    val shimmerBrush = rememberReAnimeShimmerBrush()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        userScrollEnabled = false
+    ) {
+        items(12, key = { index -> "reanime_skeleton_$index" }) {
+            ReAnimePosterSkeletonCard(
+                brush = shimmerBrush,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReAnimePosterSkeletonCard(
+    brush: Brush,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(165.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(brush)
+                .border(1.dp, BorderDark.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+        )
+        Spacer(modifier = Modifier.height(7.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .height(12.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(brush)
+        )
+        Spacer(modifier = Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.55f)
+                .height(10.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(brush)
+        )
     }
 }

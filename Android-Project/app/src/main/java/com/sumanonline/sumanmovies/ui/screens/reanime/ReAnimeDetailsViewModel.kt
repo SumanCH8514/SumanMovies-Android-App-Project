@@ -58,7 +58,9 @@ data class ReAnimeDetailsUiState(
     val autoSkipNotice: String? = null,
     val autoPlayNextEpisode: Boolean = true,
     val autoSkipIntro: Boolean = false,
-    val autoSkipCredits: Boolean = false
+    val autoSkipCredits: Boolean = false,
+    val downloadOptions: List<StreamSource> = emptyList(),
+    val isLoadingDownloadOptions: Boolean = false
 ) {
     val orderedEpisodes: List<ReAnimeEpisode>
         get() {
@@ -266,7 +268,11 @@ class ReAnimeDetailsViewModel(
                         ReAnimeEpisodeFilter.SUB -> "sub"
                         ReAnimeEpisodeFilter.ALL -> null
                     }
-                    val effectivePrefType = preferredServerType ?: filterHintType
+                    if (preferredServerName == null && !earlyProgress?.providerName.isNullOrBlank()) {
+                        preferredServerName = earlyProgress?.providerName
+                        preferredServerType = earlyProgress?.providerDataType
+                    }
+                    val effectivePrefType = preferredServerType ?: filterHintType ?: defaultPreferredDataType()
                     earlyPlaybackDeferred = async {
                         try {
                             repository.resolveReAnimePlayback(
@@ -299,6 +305,11 @@ class ReAnimeDetailsViewModel(
                     if (requestToken != detailsRequestToken) {
                         earlyPlaybackDeferred?.cancel()
                         return@launch
+                    }
+
+                    if (preferredServerName == null && !latestProgress?.providerName.isNullOrBlank()) {
+                        preferredServerName = latestProgress?.providerName
+                        preferredServerType = latestProgress?.providerDataType
                     }
 
                     val defaultEp = when {
@@ -429,7 +440,7 @@ class ReAnimeDetailsViewModel(
             ReAnimeEpisodeFilter.SUB -> "sub"
             ReAnimeEpisodeFilter.ALL -> null
         }
-        val effectivePrefType = preferredServerType ?: filterHintType
+        val effectivePrefType = preferredServerType ?: filterHintType ?: defaultPreferredDataType()
 
         _uiState.value = currentState.copy(
             currentlyPlayingEpisode = episodeNumber,
@@ -439,6 +450,8 @@ class ReAnimeDetailsViewModel(
             selectedStream = null,
             isLoadingPlayback = true,
             playbackError = null,
+            downloadOptions = emptyList(),
+            isLoadingDownloadOptions = false,
             resumePositionMs = 0L,
             savedPositionNotice = null,
             skipSegments = emptyList(),
@@ -557,7 +570,8 @@ class ReAnimeDetailsViewModel(
                 resumePositionMs = preservedPosition
             )
             try {
-                val direct = repository.resolveReAnimeDirectStreams(server)
+                val bundle = repository.resolveReAnimePlaybackBundle(server)
+                val direct = bundle.directStreams
                 if (requestToken != playbackRequestToken || _uiState.value.currentlyPlayingEpisode != targetEpisode) {
                     return@launch
                 }
@@ -574,7 +588,9 @@ class ReAnimeDetailsViewModel(
                     selectedServer = server,
                     embedUrl = server.embedUrl,
                     directStreams = direct,
-                    selectedStream = direct.firstOrNull()
+                    selectedStream = direct.firstOrNull(),
+                    subtitles = bundle.subtitles,
+                    thumbnailsVttUrl = bundle.thumbnailsVttUrl
                 )
                 val effectiveWebEmbed = if (direct.isEmpty() && server.embedUrl.isNotBlank()) {
                     true
@@ -695,6 +711,34 @@ class ReAnimeDetailsViewModel(
         _uiState.value = _uiState.value.copy(showFillerOnly = !_uiState.value.showFillerOnly)
     }
 
+    fun loadDownloadOptionsForCurrentEpisode() {
+        val current = _uiState.value
+        val epNum = current.currentlyPlayingEpisode
+        val servers = current.playbackInfo?.servers.orEmpty()
+        val anilistId = current.details?.anilistId
+        val title = current.details?.displayTitle
+        if (current.isLoadingDownloadOptions) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingDownloadOptions = true)
+            val resolved = try {
+                repository.resolveReAnimeDownloadOptions(
+                    servers = servers,
+                    anilistId = anilistId,
+                    title = title,
+                    episodeNumber = epNum
+                )
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (_uiState.value.currentlyPlayingEpisode == epNum) {
+                _uiState.value = _uiState.value.copy(
+                    downloadOptions = resolved,
+                    isLoadingDownloadOptions = false
+                )
+            }
+        }
+    }
+
     fun startDownload(
         details: ReAnimeAnimeDetails,
         episode: ReAnimeEpisode,
@@ -734,6 +778,19 @@ class ReAnimeDetailsViewModel(
     fun refresh() {
         val currentId = _uiState.value.selectedSeasonId ?: initialMediaId
         loadDetails(currentId, targetEpisodeNumber = _uiState.value.currentlyPlayingEpisode)
+    }
+
+    private fun defaultPreferredDataType(): String? {
+        val prefAudio = try {
+            SumanMoviesApp.get().preferencesManager.preferredAudioLanguage.value.trim().lowercase()
+        } catch (_: Exception) {
+            ""
+        }
+        return when {
+            prefAudio.contains("japan") || prefAudio == "ja" || prefAudio == "jpn" -> "sub"
+            prefAudio.contains("english") || prefAudio == "en" || prefAudio == "eng" -> "dub"
+            else -> null
+        }
     }
 
     fun updatePlaybackProgress(positionMs: Long, durationMs: Long) {
@@ -798,6 +855,10 @@ class ReAnimeDetailsViewModel(
         val mediaId = "reanime:$slug"
         val epObj = details.episodes.firstOrNull { it.episodeNumber == epNum }
 
+        val activeSrv = _uiState.value.selectedServer
+        val savedProvName = activeSrv?.serverName ?: preferredServerName
+        val savedProvType = activeSrv?.dataType ?: preferredServerType
+
         viewModelScope.launch {
             try {
                 repository.saveWatchProgress(
@@ -810,7 +871,9 @@ class ReAnimeDetailsViewModel(
                     positionMs = pos,
                     durationMs = dur,
                     backdropUrl = details.bannerUrl,
-                    stillUrl = epObj?.thumbnailUrl ?: details.bannerUrl
+                    stillUrl = epObj?.thumbnailUrl ?: details.bannerUrl,
+                    providerName = savedProvName,
+                    providerDataType = savedProvType
                 )
             } catch (_: Exception) {}
         }

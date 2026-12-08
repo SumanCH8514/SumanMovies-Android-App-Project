@@ -13,6 +13,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.os.Handler
 import android.util.Rational
 import android.view.ViewGroup
@@ -190,7 +192,9 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.sumanonline.sumanmovies.data.cache.PlayerCacheManager
@@ -635,13 +639,57 @@ fun ReAnimeDetailsScreen(
                     else -> null
                 }
 
+                val appPrefs = try {
+                    com.sumanonline.sumanmovies.SumanMoviesApp.get().preferencesManager
+                } catch (_: Exception) {
+                    null
+                }
+                val preferredAudio = appPrefs?.preferredAudioLanguage?.value
+                val audioLangCode = mapReAnimeLangToIso(preferredAudio)
+                val preferredSub = appPrefs?.preferredSubtitleLanguage?.value
+                val subLangCode = mapReAnimeLangToIso(preferredSub)
+                val subtitlesByDefault = appPrefs?.subtitlesByDefault?.value ?: true
+                val defaultSpeed = appPrefs?.defaultPlaybackSpeed?.value ?: 1.0f
+
+                val trackParamsBuilder = exoPlayer.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesByDefault)
+                if (!audioLangCode.isNullOrBlank() && audioLangCode != "none") {
+                    trackParamsBuilder.setPreferredAudioLanguage(audioLangCode)
+                }
+                if (subtitlesByDefault && !subLangCode.isNullOrBlank() && subLangCode != "none") {
+                    trackParamsBuilder.setPreferredTextLanguage(subLangCode)
+                }
+                exoPlayer.trackSelectionParameters = trackParamsBuilder.build()
+                if (defaultSpeed > 0f) {
+                    exoPlayer.setPlaybackSpeed(defaultSpeed)
+                }
+
+                val defaultSubCode = subLangCode?.takeIf { it.isNotBlank() && it != "none" } ?: "en"
                 val uri = streamUrl.toUri()
                 val customCacheKey = PlayerCacheManager.generateCacheKey(uri)
+                val subtitleConfigs = state.playbackInfo?.subtitles.orEmpty().map { sub ->
+                    val subMime = when {
+                        sub.format.equals("ass", ignoreCase = true) || sub.url.contains(".ass", ignoreCase = true) -> MimeTypes.TEXT_SSA
+                        sub.format.equals("srt", ignoreCase = true) || sub.url.contains(".srt", ignoreCase = true) -> MimeTypes.APPLICATION_SUBRIP
+                        else -> MimeTypes.TEXT_VTT
+                    }
+                    val isDefaultPref = (sub.language.equals(defaultSubCode, ignoreCase = true) ||
+                        (!preferredSub.isNullOrBlank() && sub.label.contains(preferredSub, ignoreCase = true))) &&
+                        !sub.label.contains("Forced", ignoreCase = true)
+                    MediaItem.SubtitleConfiguration.Builder(sub.url.toUri())
+                        .setMimeType(subMime)
+                        .setLanguage(sub.language)
+                        .setLabel(sub.label)
+                        .setSelectionFlags(if (isDefaultPref) C.SELECTION_FLAG_DEFAULT else 0)
+                        .build()
+                }
                 val mediaItem = MediaItem.Builder()
                     .setUri(uri)
                     .setCustomCacheKey(customCacheKey)
                     .apply {
                         if (mimeType != null) setMimeType(mimeType)
+                        if (subtitleConfigs.isNotEmpty()) setSubtitleConfigurations(subtitleConfigs)
                     }
                     .build()
 
@@ -749,6 +797,9 @@ fun ReAnimeDetailsScreen(
                     onNextEpisode = { viewModel.playNextEpisode() },
                     onDownloadEpisode = { ep, st ->
                         viewModel.startDownload(details, ep, st)
+                    },
+                    onPrepareDownloadOptions = {
+                        viewModel.loadDownloadOptionsForCurrentEpisode()
                     },
                     onUpdateProgress = { pos, dur ->
                         viewModel.updatePlaybackProgress(pos, dur)
@@ -967,6 +1018,7 @@ private fun EmbeddedAnimePlayer(
     onPreviousEpisode: () -> Unit,
     onNextEpisode: () -> Unit,
     onDownloadEpisode: (ReAnimeEpisode, StreamSource) -> Unit,
+    onPrepareDownloadOptions: () -> Unit,
     onUpdateProgress: (positionMs: Long, durationMs: Long) -> Unit,
     onDismissSkipSegment: () -> Unit,
     onShowAutoSkipNotice: (String) -> Unit,
@@ -1453,18 +1505,40 @@ private fun EmbeddedAnimePlayer(
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val u = request?.url?.toString() ?: ""
-                                    if (u.startsWith("https://flixcloud.cc") || u.startsWith("https://reanime.wtf")) {
+                                    if (u.startsWith("https://flixcloud.cc") || u.startsWith("https://reanime.wtf") || u.startsWith("https://megaplay.buzz")) {
                                         return false
                                     }
                                     return true
                                 }
                             }
-                            loadUrl(embedUrl, mapOf("Referer" to "https://reanime.wtf/"))
+                            tag = embedUrl
+                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else "https://reanime.wtf/"
+                            val framedHtml = """
+                                <!DOCTYPE html>
+                                <html>
+                                <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                                <body style="margin:0;padding:0;background:#000;overflow:hidden;">
+                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media" allowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
+                                </body>
+                                </html>
+                            """.trimIndent()
+                            loadDataWithBaseURL(baseReferer, framedHtml, "text/html", "utf-8", null)
                         }
                     },
                     update = { wv ->
-                        if (wv.url != embedUrl) {
-                            wv.loadUrl(embedUrl, mapOf("Referer" to "https://reanime.wtf/"))
+                        if (wv.tag != embedUrl) {
+                            wv.tag = embedUrl
+                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else "https://reanime.wtf/"
+                            val framedHtml = """
+                                <!DOCTYPE html>
+                                <html>
+                                <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                                <body style="margin:0;padding:0;background:#000;overflow:hidden;">
+                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media" allowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
+                                </body>
+                                </html>
+                            """.trimIndent()
+                            wv.loadDataWithBaseURL(baseReferer, framedHtml, "text/html", "utf-8", null)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -1484,7 +1558,22 @@ private fun EmbeddedAnimePlayer(
                         useController = false
                         resizeMode = targetResizeMode
                         tag = targetSubtitlePad
-                        subtitleView?.setBottomPaddingFraction(targetSubtitlePad)
+                        subtitleView?.apply {
+                            setApplyEmbeddedStyles(false)
+                            setApplyEmbeddedFontSizes(false)
+                            setStyle(
+                                CaptionStyleCompat(
+                                    AndroidColor.WHITE,
+                                    AndroidColor.TRANSPARENT,
+                                    AndroidColor.TRANSPARENT,
+                                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                                    AndroidColor.BLACK,
+                                    Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                                )
+                            )
+                            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.08f)
+                            setBottomPaddingFraction(targetSubtitlePad)
+                        }
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1723,6 +1812,7 @@ private fun EmbeddedAnimePlayer(
                 },
                 onOpenDownload = {
                     closeAllOverlays()
+                    onPrepareDownloadOptions()
                     showDownloadDrawer = true
                 },
                 onOpenQuality = {
@@ -3089,5 +3179,24 @@ private fun EpisodeListItem(
                 }
             }
         }
+    }
+}
+
+private fun mapReAnimeLangToIso(lang: String?): String? {
+    val clean = lang?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
+    return when (clean) {
+        "english" -> "en"
+        "hindi" -> "hi"
+        "spanish" -> "es"
+        "french" -> "fr"
+        "arabic" -> "ar"
+        "german" -> "de"
+        "japanese" -> "ja"
+        "korean" -> "ko"
+        "chinese" -> "zh"
+        "tamil" -> "ta"
+        "telugu" -> "te"
+        "bengali" -> "bn"
+        else -> clean
     }
 }

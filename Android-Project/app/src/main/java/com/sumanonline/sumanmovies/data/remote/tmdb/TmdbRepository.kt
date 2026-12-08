@@ -25,6 +25,7 @@ class TmdbRepository(
     private val backdropBaseUrl = "${normalizedBaseUrl}t/p/original"
     private val fastPosterBaseUrl = "${normalizedBaseUrl}t/p/w342"
     private val fastBackdropBaseUrl = "${normalizedBaseUrl}t/p/w780"
+    private val logoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private val authInterceptor = Interceptor { chain ->
         val original = chain.request()
@@ -601,6 +602,23 @@ class TmdbRepository(
             } catch (_: Exception) {}
         }
         return Pair(null, null)
+    }
+
+    suspend fun getLogoUrl(tmdbId: Int, mediaType: MediaType): String? {
+        if (tmdbId <= 0) return null
+        val isTv = mediaType == MediaType.SERIES || mediaType == MediaType.DRAMA || mediaType == MediaType.ANIME
+        val key = "${if (isTv) "tv" else "movie"}:$tmdbId"
+        logoCache[key]?.let { cached ->
+            return cached.takeIf { it.isNotEmpty() }
+        }
+        val fetched = try {
+            val imagesDto = if (isTv) api.getTvImages(tmdbId) else api.getMovieImages(tmdbId)
+            extractLogoUrl(imagesDto)
+        } catch (_: Exception) {
+            null
+        }
+        logoCache[key] = fetched ?: ""
+        return fetched
     }
 
     private fun extractLogoUrl(images: TmdbImagesDto?): String? {

@@ -75,6 +75,7 @@ data class PlayerUiState(
     val releaseYear: String? = null,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
+    val logoUrl: String? = null,
     val episodeStillUrl: String? = null,
     val episodeTitle: String? = null,
     val serverName: String? = null,
@@ -297,7 +298,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             positionMs = pState.durationMs,
                             durationMs = pState.durationMs,
                             backdropUrl = s.backdropUrl,
-                            stillUrl = still
+                            stillUrl = still,
+                            providerName = s.selectedServer.name
                         )
                     }
                     playNextEpisode()
@@ -472,6 +474,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun triggerAutoFallback(failedStream: StreamSource, reason: String) {
+        if (failedStream.provider == "reanime" && failedStream.mirrorName?.startsWith("FlixCloud-HLS:") == true) {
+            val accessId = failedStream.mirrorName.removePrefix("FlixCloud-HLS:")
+            com.sumanonline.sumanmovies.data.remote.reanime.FlixCloudHlsResolver.invalidateCache(accessId)
+        }
         val s = _uiState.value
         val streamKey = "${failedStream.url}#${failedStream.quality}#${failedStream.format}"
         val failed = s.failedStreamUrls.toMutableSet()
@@ -615,7 +621,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 positionMs = current.currentPositionMs,
                                 durationMs = current.durationMs,
                                 backdropUrl = s.backdropUrl,
-                                stillUrl = still
+                                stillUrl = still,
+                                providerName = s.selectedServer.name
                             )
                         }
 
@@ -756,7 +763,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastSkipSegmentsTmdbId = null
         autoSkipNoticeJob?.cancel()
         _seasonEpisodesCache.clear()
-        val resolvedInitialTmdbId = initialTmdbId ?: mediaId.toIntOrNull() ?: repository.getCachedItem(mediaId)?.tmdbId
+        val cachedItem = repository.getCachedItem(mediaId)
+        val resolvedInitialTmdbId = initialTmdbId ?: mediaId.toIntOrNull() ?: cachedItem?.tmdbId
+        val resolvedInitialBackdrop = backdropUrl?.takeIf { it.isNotBlank() } ?: cachedItem?.backdropUrl
+        val resolvedInitialLogo = cachedItem?.logoUrl?.takeIf { it.isNotBlank() }
         _uiState.value = _uiState.value.copy(
             mediaId = mediaId,
             tmdbId = resolvedInitialTmdbId,
@@ -764,7 +774,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mediaType = mediaType,
             releaseYear = releaseYear,
             posterUrl = posterUrl,
-            backdropUrl = backdropUrl,
+            backdropUrl = resolvedInitialBackdrop,
+            logoUrl = resolvedInitialLogo,
             episodeTitle = initialEpisodeTitle,
             serverName = serverEnum.name,
             serverDisplayName = resolvedServerDisplay,
@@ -779,6 +790,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
         loadSkipSegments(mediaId, title, mediaType, releaseYear, seasonNumber, episodeNumber, resolvedInitialTmdbId)
 
+        if (resolvedInitialLogo.isNullOrBlank() && resolvedInitialTmdbId != null && resolvedInitialTmdbId > 0 && mediaType != MediaType.TV_CHANNEL) {
+            viewModelScope.launch {
+                try {
+                    val logo = repository.getHeroLogoUrl(
+                        com.sumanonline.sumanmovies.data.models.MediaItem(
+                            id = mediaId,
+                            tmdbId = resolvedInitialTmdbId,
+                            title = title,
+                            mediaType = mediaType
+                        )
+                    )
+                    if (!logo.isNullOrBlank() && _uiState.value.mediaId == mediaId && _uiState.value.logoUrl.isNullOrBlank()) {
+                        _uiState.value = _uiState.value.copy(logoUrl = logo)
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
         if (isSeries) {
             loadSeriesMetadata(mediaId, title, mediaType, seasonNumber, episodeNumber, initialEpisodeTitle)
         } else if (mediaType != MediaType.TV_CHANNEL) {
@@ -792,6 +821,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.value = _uiState.value.copy(
                         releaseYear = effectiveYear,
                         backdropUrl = if (_uiState.value.backdropUrl.isNullOrBlank() && !bd.isNullOrBlank()) bd else _uiState.value.backdropUrl,
+                        logoUrl = if (_uiState.value.logoUrl.isNullOrBlank() && !details?.logoUrl.isNullOrBlank()) details?.logoUrl else _uiState.value.logoUrl,
                         tmdbId = resolvedTmdb ?: _uiState.value.tmdbId
                     )
                     if (resolvedTmdb != null && resolvedTmdb != lastSkipSegmentsTmdbId && _uiState.value.mediaId == mediaId) {
@@ -1041,6 +1071,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (!details?.backdropUrl.isNullOrBlank()) {
                     _uiState.value = _uiState.value.copy(backdropUrl = details?.backdropUrl)
                 }
+                if (!details?.logoUrl.isNullOrBlank() && _uiState.value.logoUrl.isNullOrBlank()) {
+                    _uiState.value = _uiState.value.copy(logoUrl = details?.logoUrl)
+                }
                 if (resolvedTmdbId != null) {
                     _uiState.value = _uiState.value.copy(tmdbId = resolvedTmdbId)
                     val curState = _uiState.value
@@ -1177,7 +1210,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     positionMs = oldPos,
                     durationMs = oldDur,
                     backdropUrl = oldState.backdropUrl,
-                    stillUrl = still
+                    stillUrl = still,
+                    providerName = oldState.selectedServer.name
                 )
             }
         }
@@ -1590,7 +1624,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             positionMs = duration,
                             durationMs = duration,
                             backdropUrl = s.backdropUrl,
-                            stillUrl = still
+                            stillUrl = still,
+                            providerName = s.selectedServer.name
                         )
                     }
                 }
@@ -1702,25 +1737,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         thumbnailPreviewManager.cancelAll()
         thumbnailRepository.releaseSession()
         val currentPos = overridePositionMs ?: playerManager.playbackState.value.currentPositionMs
+        val isFlixDirectNeedsRefresh = stream.provider == "reanime" &&
+            stream.directFile &&
+            stream.mirrorName?.startsWith("FlixCloud:") == true &&
+            isFlixDirectUrlExpiringSoon(stream.url)
         val isLocker = stream.isLockerUrl || repository.isLockerUrl(stream.url)
-        if (isLocker) {
+        if (isLocker || isFlixDirectNeedsRefresh) {
             viewModelScope.launch {
                 _uiState.value = _uiState.value.copy(
                     resolvingStreamUrl = stream.url,
-                    loadingStageText = "Checking Host..."
+                    loadingStageText = if (isFlixDirectNeedsRefresh) "Refreshing Stream..." else "Checking Host..."
                 )
-                val resolved = repository.resolveLockerUrl(stream.url)
-                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
-                val finalStream = if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
-                    stream.copy(
-                        url = resolved.url,
-                        headers = resolved.headers,
-                        format = resolved.format,
-                        codec = resolved.codec,
-                        isLockerUrl = false
-                    )
+                val finalStream = if (isFlixDirectNeedsRefresh) {
+                    val accessId = stream.mirrorName?.removePrefix("FlixCloud:").orEmpty()
+                    val freshUrl = repository.refreshReAnimeDirectUrl(accessId)
+                    _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
+                    if (!freshUrl.isNullOrBlank()) stream.copy(url = freshUrl) else stream
                 } else {
-                    null
+                    val resolved = repository.resolveLockerUrl(stream.url)
+                    _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
+                    if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
+                        stream.copy(
+                            url = resolved.url,
+                            headers = resolved.headers,
+                            format = resolved.format,
+                            codec = resolved.codec,
+                            isLockerUrl = false
+                        )
+                    } else {
+                        null
+                    }
                 }
                 if (finalStream == null) {
                     triggerAutoFallback(stream, "Direct playback link unavailable")
@@ -1751,11 +1797,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             _uiState.value = _uiState.value.copy(loadingStageText = "Loading Video...")
             val updated = _uiState.value.availableStreams.map {
-                if (it.url == stream.url || (it.title != null && it.title == stream.title)) stream else it
+                if (it.url == stream.url) stream else it
             }
             val currentMap = _uiState.value.serverStreamsMap.toMutableMap()
             val currentServerList = currentMap[_uiState.value.selectedServer]?.map {
-                if (it.url == stream.url || (it.title != null && it.title == stream.title)) stream else it
+                if (it.url == stream.url) stream else it
             }
             if (currentServerList != null) {
                 currentMap[_uiState.value.selectedServer] = currentServerList
@@ -1772,6 +1818,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 playerManager.prepareStream(stream, _serverSubtitles.value, currentPos)
             }
         }
+    }
+
+    private fun isFlixDirectUrlExpiringSoon(url: String): Boolean {
+        val expMatch = Regex("""[?&]exp=(\d+)""").find(url) ?: return false
+        val expSec = expMatch.groupValues[1].toLongOrNull() ?: return false
+        val nowSec = System.currentTimeMillis() / 1000L
+        return (expSec - nowSec) <= 60L
     }
 
     fun downloadCurrentPlayingStream(context: Context) {
@@ -1929,6 +1982,78 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isSubtitlesEnabled = false,
             isSubtitlesModalOpen = false
         )
+    }
+
+    val preferencesManager get() = app.preferencesManager
+
+    fun updatePreferredAudioLanguage(lang: String) {
+        app.preferencesManager.setPreferredAudioLanguage(lang)
+        val tracks = _uiState.value.availableAudioTracks
+        val match = tracks.firstOrNull { t ->
+            t.displayName.contains(lang, ignoreCase = true) ||
+                t.label?.contains(lang, ignoreCase = true) == true ||
+                matchesLanguageCode(lang, t.language)
+        }
+        if (match != null) {
+            hasUserSelectedAudio = false
+            hasAttemptedInitialAudio = true
+            playerManager.selectAudioTrack(match)
+            _uiState.value = _uiState.value.copy(selectedAudioTrack = match)
+        }
+    }
+
+    fun updatePreferredSubtitleLanguage(lang: String) {
+        app.preferencesManager.setPreferredSubtitleLanguage(lang)
+        if (lang.equals("None", ignoreCase = true)) {
+            playerManager.disableSubtitles()
+            _uiState.value = _uiState.value.copy(
+                selectedSubtitleTrack = null,
+                isSubtitlesEnabled = false
+            )
+            return
+        }
+        val tracks = _uiState.value.availableSubtitleTracks
+        val match = tracks.firstOrNull { t ->
+            t.displayName.contains(lang, ignoreCase = true) ||
+                t.label.contains(lang, ignoreCase = true) ||
+                matchesLanguageCode(lang, t.language)
+        }
+        if (match != null && app.preferencesManager.subtitlesByDefault.value) {
+            hasUserSelectedSubtitle = false
+            hasAttemptedInitialSubtitle = true
+            playerManager.selectSubtitleTrack(match)
+            _uiState.value = _uiState.value.copy(
+                selectedSubtitleTrack = match,
+                isSubtitlesEnabled = true
+            )
+        }
+    }
+
+    fun updateSubtitlesByDefault(enabled: Boolean) {
+        app.preferencesManager.setSubtitlesByDefault(enabled)
+        playerManager.setSubtitlesEnabled(enabled)
+        _uiState.value = _uiState.value.copy(isSubtitlesEnabled = enabled)
+    }
+
+    fun updateDefaultPlaybackSpeed(speed: Float) {
+        app.preferencesManager.setDefaultPlaybackSpeed(speed)
+        playerManager.setSpeed(speed)
+    }
+
+    fun updateAutoPlayNextEpisode(enabled: Boolean) {
+        app.preferencesManager.setAutoPlayNextEpisode(enabled)
+    }
+
+    fun updateAutoSkipIntro(enabled: Boolean) {
+        app.preferencesManager.setAutoSkipIntro(enabled)
+    }
+
+    fun updateAutoSkipCredits(enabled: Boolean) {
+        app.preferencesManager.setAutoSkipCredits(enabled)
+    }
+
+    fun updateShowPlayerBackdrop(enabled: Boolean) {
+        app.preferencesManager.setShowPlayerBackdrop(enabled)
     }
 
     fun openExternalPlayer(context: Context) {

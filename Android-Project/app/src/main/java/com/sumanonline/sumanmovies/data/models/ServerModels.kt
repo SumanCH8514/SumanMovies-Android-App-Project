@@ -15,6 +15,7 @@ enum class StreamingServer(
     MOVIESLEECH("moviesleech", "MoviesLeech", "1080p / 4K"),
     MOVIESMOD("moviesmod", "MoviesMod", "Dual Audio"),
     ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
+    HISTREAM("histream", "HiStream", "Direct MKV / HD"),
     NXSHA("nxsha", "Nxsha", "Direct DL");
 
     companion object {
@@ -38,6 +39,7 @@ enum class StreamingServer(
                     PLAY4U,
                     HDHUB4U,
                     FOURKHDHUB,
+                    HISTREAM,
                     KMDL,
                     MOVIESLEECH,
                     MOVIESMOD,
@@ -49,6 +51,7 @@ enum class StreamingServer(
                         KMDL,
                         MOVIEBOX,
                         DRAMACHI,
+                        HISTREAM,
                         HDHUB4U,
                         FOURKHDHUB,
                         MOVIESLEECH,
@@ -60,6 +63,7 @@ enum class StreamingServer(
                     val base = listOf(
                         PLAY4U,
                         MOVIEBOX,
+                        HISTREAM,
                         HDHUB4U,
                         FOURKHDHUB,
                         MOVIESLEECH,

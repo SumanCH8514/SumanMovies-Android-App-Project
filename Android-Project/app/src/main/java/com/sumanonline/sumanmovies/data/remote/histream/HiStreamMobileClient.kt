@@ -1,0 +1,594 @@
+package com.sumanonline.sumanmovies.data.remote.histream
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.sumanonline.sumanmovies.data.models.Episode
+import com.sumanonline.sumanmovies.data.models.MediaDetails
+import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.data.models.MediaType
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
+import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
+import com.sumanonline.sumanmovies.data.models.Season
+import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.util.MediaMatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+class HiStreamMobileClient {
+
+    private val baseUrl = "https://histream.lol"
+    private val gateReferer = "https://histream.app/"
+    private val mobileUserAgent =
+        "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    private val cookieStore = ConcurrentHashMap<String, MutableList<Cookie>>()
+    private val sessionMutex = Mutex()
+
+    @Volatile
+    private var lastSessionAt: Long = 0L
+
+    private val cookieJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val host = url.host
+            val list = cookieStore.getOrPut(host) { mutableListOf() }
+            synchronized(list) {
+                for (c in cookies) {
+                    list.removeAll { it.name == c.name }
+                    list.add(c)
+                }
+            }
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> {
+            val now = System.currentTimeMillis()
+            val result = mutableListOf<Cookie>()
+            for ((domain, list) in cookieStore) {
+                if (url.host == domain || url.host.endsWith(".$domain")) {
+                    synchronized(list) {
+                        list.removeAll { it.expiresAt < now }
+                        result.addAll(list)
+                    }
+                }
+            }
+            return result
+        }
+    }
+
+    private val client = OkHttpClient.Builder()
+        .cookieJar(cookieJar)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val redirectClient = OkHttpClient.Builder()
+        .cookieJar(cookieJar)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(6, 5, TimeUnit.MINUTES))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    fun getGenres(): List<ProviderCatalogGenre> = listOf(
+        ProviderCatalogGenre("Hollywood Latest", "list:v:latest"),
+        ProviderCatalogGenre("Bollywood Latest", "list:r:latest"),
+        ProviderCatalogGenre("Netflix", "list:v:netflix"),
+        ProviderCatalogGenre("Prime Video", "list:v:prime"),
+        ProviderCatalogGenre("JioHotstar", "list:v:hotstar"),
+        ProviderCatalogGenre("Anime", "list:v:anime"),
+        ProviderCatalogGenre("K-Drama", "list:v:korean"),
+        ProviderCatalogGenre("MX Player", "list:r:mx")
+    )
+
+    private suspend fun ensureSession(forceRefresh: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val hasPassCookie = cookieStore.values.any { list ->
+            synchronized(list) { list.any { it.name == "hs_pass" && it.expiresAt > now } }
+        }
+        if (!forceRefresh && hasPassCookie && (now - lastSessionAt) < 25 * 60 * 1000L) {
+            return
+        }
+        sessionMutex.withLock {
+            val innerNow = System.currentTimeMillis()
+            val innerHasCookie = cookieStore.values.any { list ->
+                synchronized(list) { list.any { it.name == "hs_pass" && it.expiresAt > innerNow } }
+            }
+            if (!forceRefresh && innerHasCookie && (innerNow - lastSessionAt) < 25 * 60 * 1000L) {
+                return
+            }
+            withContext(Dispatchers.IO) {
+                try {
+                    val req = Request.Builder()
+                        .url("$baseUrl/enter")
+                        .header("User-Agent", mobileUserAgent)
+                        .header("Referer", gateReferer)
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        resp.body?.close()
+                        if (resp.isSuccessful) {
+                            lastSessionAt = System.currentTimeMillis()
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private suspend fun fetchJsonObject(
+        pathAndQuery: String,
+        referer: String = "$baseUrl/",
+        probeTracker: ProviderProbeTracker? = null,
+        isSearch: Boolean = false,
+        timeoutMs: Long? = null
+    ): JsonObject? = withContext(Dispatchers.IO) {
+        ensureSession(false)
+        val activeClient = if (timeoutMs != null) {
+            client.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+        } else {
+            client
+        }
+        for (attempt in 0..1) {
+            try {
+                val req = Request.Builder()
+                    .url("$baseUrl$pathAndQuery")
+                    .header("User-Agent", mobileUserAgent)
+                    .header("Referer", referer)
+                    .build()
+                val result = activeClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string()
+                    if (isSearch) {
+                        probeTracker?.recordSearchResponse(resp.code, body, "histream.lol")
+                    }
+                    if ((resp.code == 401 || resp.code == 403) && attempt == 0) {
+                        return@use null to true
+                    }
+                    if (!resp.isSuccessful || body.isNullOrBlank()) {
+                        return@use null to false
+                    }
+                    val obj = JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
+                    obj to false
+                }
+                if (result.second) {
+                    ensureSession(forceRefresh = true)
+                    continue
+                }
+                return@withContext result.first
+            } catch (e: Exception) {
+                if (isSearch) probeTracker?.recordSearchException(e)
+                if (attempt == 1) return@withContext null
+            }
+        }
+        null
+    }
+
+    suspend fun getCatalog(
+        tabId: String = "all",
+        genre: ProviderCatalogGenre? = null,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): Pair<List<MediaItem>, Boolean> = withContext(Dispatchers.IO) {
+        val filterKey = genre?.filterValue ?: tabId
+        val path = if (filterKey.startsWith("list:")) {
+            val parts = filterKey.split(":")
+            val src = parts.getOrNull(1) ?: "v"
+            val cat = parts.getOrNull(2) ?: "latest"
+            "/sapi/list?src=${URLEncoder.encode(src, "UTF-8")}&cat=${URLEncoder.encode(cat, "UTF-8")}&page=$page"
+        } else {
+            "/sapi/browse?page=$page"
+        }
+
+        val root = fetchJsonObject(path, probeTracker = probeTracker) ?: return@withContext Pair(emptyList(), false)
+        val arr = root.getAsJsonArray("items") ?: return@withContext Pair(emptyList(), false)
+        val list = mutableListOf<MediaItem>()
+        for (elem in arr) {
+            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            parseCatalogItem(obj)?.let { list.add(it) }
+        }
+        val hasMore = list.size >= 15
+        Pair(list, hasMore)
+    }
+
+    suspend fun search(
+        query: String,
+        page: Int = 1,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        val clean = query.trim()
+        if (clean.isBlank()) return@withContext emptyList()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        val root = fetchJsonObject("/sapi/search?q=$encoded&page=$page", probeTracker = probeTracker, isSearch = true)
+            ?: return@withContext emptyList()
+        val arr = root.getAsJsonArray("items") ?: return@withContext emptyList()
+        val list = mutableListOf<MediaItem>()
+        for (elem in arr) {
+            val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            parseCatalogItem(obj)?.let { list.add(it) }
+        }
+        list
+    }
+
+    private fun parseCatalogItem(obj: JsonObject): MediaItem? {
+        val rawId = obj.get("id")?.takeIf { !it.isJsonNull }?.asString?.trim() ?: return null
+        val title = obj.get("title")?.takeIf { !it.isJsonNull }?.asString?.trim() ?: return null
+        val full = obj.get("full")?.takeIf { !it.isJsonNull }?.asString?.trim()
+        val yearInt = obj.get("year")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt
+        val kind = obj.get("kind")?.takeIf { !it.isJsonNull }?.asString?.lowercase() ?: "movie"
+        val poster = obj.get("poster")?.takeIf { !it.isJsonNull }?.asString?.trim()
+        val latest = obj.get("latest")?.takeIf { !it.isJsonNull }?.asString?.trim()
+
+        val mediaType = if (kind == "series") MediaType.SERIES else MediaType.MOVIE
+        return MediaItem(
+            id = "histream:$rawId",
+            title = title,
+            overview = full ?: latest ?: "",
+            posterUrl = poster,
+            backdropUrl = poster,
+            year = yearInt?.toString(),
+            mediaType = mediaType,
+            provider = "histream"
+        )
+    }
+
+    suspend fun getDetails(idOrCode: String): MediaDetails? = withContext(Dispatchers.IO) {
+        val code = idOrCode.removePrefix("histream:").trim()
+        if (code.isBlank()) return@withContext null
+
+        val root = fetchJsonObject("/sapi/t?c=${URLEncoder.encode(code, "UTF-8")}", referer = "$baseUrl/title/$code")
+            ?: return@withContext null
+
+        val title = root.get("title")?.takeIf { !it.isJsonNull }?.asString?.trim() ?: "HiStream Title"
+        val full = root.get("full")?.takeIf { !it.isJsonNull }?.asString?.trim() ?: ""
+        val kind = root.get("kind")?.takeIf { !it.isJsonNull }?.asString?.lowercase() ?: "movie"
+        val yearStr = root.get("year")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt?.toString()
+        val metaObj = root.get("meta")?.takeIf { it.isJsonObject }?.asJsonObject
+
+        val poster = metaObj?.get("poster")?.takeIf { !it.isJsonNull }?.asString
+        val backdrop = metaObj?.get("background")?.takeIf { !it.isJsonNull }?.asString ?: poster
+        val description = metaObj?.get("description")?.takeIf { !it.isJsonNull }?.asString ?: full
+        val rating = metaObj?.get("rating")?.takeIf { !it.isJsonNull }?.asString?.toFloatOrNull()
+        val runtime = metaObj?.get("runtime")?.takeIf { !it.isJsonNull }?.asString
+            ?.replace(Regex("[^0-9]"), "")?.toIntOrNull()
+
+        val genres = mutableListOf<String>()
+        metaObj?.getAsJsonArray("genres")?.forEach { g ->
+            g.takeIf { it.isJsonPrimitive }?.asString?.let { genres.add(it) }
+        }
+
+        val seasonsList = mutableListOf<Season>()
+        if (kind == "series") {
+            val groups = root.getAsJsonArray("groups")
+            val seasonMap = LinkedHashMap<Int, MutableList<Episode>>()
+            if (groups != null) {
+                for (gElem in groups) {
+                    val gObj = gElem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                    val gKey = gObj.get("k")?.takeIf { !it.isJsonNull }?.asString ?: continue
+                    val seasonNum = gObj.get("season")?.takeIf { !it.isJsonNull }?.asString
+                        ?.replace(Regex("[^0-9]"), "")?.toIntOrNull() ?: 1
+                    val gRoot = fetchJsonObject("/sapi/g?k=${URLEncoder.encode(gKey, "UTF-8")}", referer = "$baseUrl/title/$code")
+                    val items = gRoot?.getAsJsonArray("items")
+                    if (items != null) {
+                        val epList = seasonMap.getOrPut(seasonNum) { mutableListOf() }
+                        for (itemElem in items) {
+                            val iObj = itemElem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+                            val epNum = iObj.get("ep")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt ?: continue
+                            if (epList.none { it.episodeNumber == epNum }) {
+                                epList.add(
+                                    Episode(
+                                        id = "histream:$code-S${seasonNum}E$epNum",
+                                        seasonNumber = seasonNum,
+                                        episodeNumber = epNum,
+                                        title = "Episode $epNum",
+                                        overview = full,
+                                        stillUrl = backdrop
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (seasonMap[seasonNum]?.isNotEmpty() == true) break
+                }
+            }
+            if (seasonMap.isEmpty()) {
+                seasonsList.add(
+                    Season(
+                        seasonNumber = 1,
+                        name = "Season 1",
+                        episodeCount = 1,
+                        episodes = listOf(Episode("histream:$code-S1E1", 1, 1, "Episode 1", full, backdrop))
+                    )
+                )
+            } else {
+                for ((sNum, eps) in seasonMap) {
+                    val sortedEps = eps.sortedBy { it.episodeNumber }
+                    seasonsList.add(
+                        Season(
+                            seasonNumber = sNum,
+                            name = "Season $sNum",
+                            episodeCount = sortedEps.size,
+                            episodes = sortedEps
+                        )
+                    )
+                }
+            }
+        }
+
+        MediaDetails(
+            id = "histream:$code",
+            title = title,
+            overview = description,
+            posterUrl = poster,
+            backdropUrl = backdrop,
+            year = yearStr,
+            rating = rating,
+            mediaType = if (kind == "series") MediaType.SERIES else MediaType.MOVIE,
+            provider = "histream",
+            genres = genres,
+            runtimeMinutes = runtime,
+            seasons = seasonsList
+        )
+    }
+
+    suspend fun resolveStreams(
+        idOrSlug: String,
+        season: Int = 1,
+        episode: Int = 1,
+        title: String? = null,
+        releaseYear: String? = null,
+        isMovie: Boolean = false,
+        probeTracker: ProviderProbeTracker? = null
+    ): List<StreamSource> = withContext(Dispatchers.IO) {
+        val cleanId = idOrSlug.removePrefix("histream:").trim()
+        val isDirectHiStreamCode = idOrSlug.startsWith("histream:", ignoreCase = true) ||
+            cleanId.matches(Regex("^[0-9a-f]{12,24}$"))
+
+        val resolvedCode = if (isDirectHiStreamCode && cleanId.isNotBlank()) {
+            cleanId
+        } else {
+            val cleanTitle = (title ?: "").trim()
+            if (cleanTitle.isBlank()) return@withContext emptyList()
+            val queries = MediaMatcher.buildSearchQueries(cleanTitle)
+            val candidates = mutableListOf<MediaItem>()
+            for (q in queries) {
+                val res = search(q, 1, probeTracker)
+                if (res.isNotEmpty()) {
+                    candidates.addAll(res)
+                    break
+                }
+            }
+            val filtered = if (isMovie) {
+                candidates.filter { it.mediaType == MediaType.MOVIE }
+            } else {
+                candidates.filter { it.mediaType != MediaType.MOVIE }
+            }.ifEmpty { candidates }
+            val match = MediaMatcher.findBestMatch(
+                filtered,
+                targetTitle = cleanTitle,
+                targetYear = releaseYear,
+                season = season,
+                isSeries = !isMovie
+            ) ?: return@withContext emptyList()
+            match.id.removePrefix("histream:").trim()
+        }
+
+        if (resolvedCode.isBlank()) return@withContext emptyList()
+        probeTracker?.markContentMatched()
+
+        val titleReferer = "$baseUrl/title/$resolvedCode"
+        val titleJson = fetchJsonObject("/sapi/t?c=${URLEncoder.encode(resolvedCode, "UTF-8")}", referer = titleReferer)
+            ?: return@withContext emptyList()
+
+        val groupsArr = titleJson.getAsJsonArray("groups") ?: return@withContext emptyList()
+        val candidateGroups = mutableListOf<JsonObject>()
+        for (elem in groupsArr) {
+            val gObj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            if (!isMovie && season > 0) {
+                val sStr = gObj.get("season")?.takeIf { !it.isJsonNull }?.asString?.trim()
+                if (!sStr.isNullOrBlank()) {
+                    val sInt = sStr.toIntOrNull()
+                    if (sInt != null && sInt != season) continue
+                }
+            }
+            candidateGroups.add(gObj)
+        }
+        val groupsToResolve = if (candidateGroups.isNotEmpty()) candidateGroups else groupsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+
+        val allStreams = coroutineScope {
+            groupsToResolve.map { gObj ->
+                async {
+                    resolveGroupStreams(gObj, isMovie, episode, titleReferer, probeTracker)
+                }
+            }.awaitAll().flatten()
+        }
+
+        if (allStreams.isNotEmpty()) {
+            probeTracker?.recordRawStreamsFound(allStreams.size)
+        }
+        allStreams
+    }
+
+    private suspend fun resolveGroupStreams(
+        gObj: JsonObject,
+        isMovie: Boolean,
+        episode: Int,
+        titleReferer: String,
+        probeTracker: ProviderProbeTracker?
+    ): List<StreamSource> {
+        val gKey = gObj.get("k")?.takeIf { !it.isJsonNull }?.asString ?: return emptyList()
+        val groupHead = gObj.get("head")?.takeIf { !it.isJsonNull }?.asString ?: ""
+        val rawQuality = gObj.get("quality")?.takeIf { !it.isJsonNull }?.asString ?: "1080p"
+        val rawSize = gObj.get("size")?.takeIf { !it.isJsonNull }?.asString
+
+        val gJson = fetchJsonObject("/sapi/g?k=${URLEncoder.encode(gKey, "UTF-8")}", referer = titleReferer)
+            ?: return emptyList()
+        val items = gJson.getAsJsonArray("items") ?: return emptyList()
+        var targetItem: JsonObject? = null
+        for (elem in items) {
+            val iObj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val epVal = iObj.get("ep")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt
+            if (isMovie) {
+                if (epVal == null) {
+                    targetItem = iObj
+                    break
+                }
+            } else if (epVal == episode) {
+                targetItem = iObj
+                break
+            }
+        }
+        if (targetItem == null && isMovie && items.size() > 0) {
+            targetItem = items[0].takeIf { it.isJsonObject }?.asJsonObject
+        }
+        val hostsArr = targetItem?.getAsJsonArray("hosts") ?: return emptyList()
+        val preferredHosts = hostsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+            .filter {
+                val hid = it.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase()
+                hid == "vcloud" || hid == "gdirect"
+            }
+
+        return coroutineScope {
+            preferredHosts.map { hostObj ->
+                async {
+                    resolveHostStreams(hostObj, rawQuality, rawSize, groupHead, titleReferer, probeTracker)
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    private suspend fun resolveHostStreams(
+        hostObj: JsonObject,
+        fallbackQuality: String,
+        fallbackSize: String?,
+        groupHead: String,
+        titleReferer: String,
+        probeTracker: ProviderProbeTracker?
+    ): List<StreamSource> {
+        val hostId = hostObj.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "vcloud"
+        val hostName = hostObj.get("name")?.takeIf { !it.isJsonNull }?.asString ?: hostId
+        val hostKey = hostObj.get("k")?.takeIf { !it.isJsonNull }?.asString ?: return emptyList()
+
+        val dlJson = fetchJsonObject(
+            "/sapi/dl?k=${URLEncoder.encode(hostKey, "UTF-8")}",
+            referer = titleReferer,
+            probeTracker = probeTracker,
+            timeoutMs = 35000L
+        ) ?: return emptyList()
+
+        val file = dlJson.get("file")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+        val size = dlJson.get("size")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() } ?: fallbackSize
+        val optionsArr = dlJson.getAsJsonArray("options") ?: return emptyList()
+
+        val directOptions = optionsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+            .filter {
+                val kind = it.get("kind")?.takeIf { !it.isJsonNull }?.asString
+                kind == "direct"
+            }
+            .sortedBy { opt ->
+                when (opt.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase()) {
+                    "fsl" -> 0
+                    "fsl2" -> 1
+                    "ten" -> 2
+                    "gdirect" -> 3
+                    "server1" -> 4
+                    else -> 5
+                }
+            }
+
+        val qualityLabel = normalizeQuality(fallbackQuality, file ?: groupHead)
+        val isMp4 = (file ?: "").endsWith(".mp4", ignoreCase = true)
+        val format = if (isMp4) "MP4" else "MKV"
+
+        val results = coroutineScope {
+            directOptions.take(3).map { opt ->
+                async {
+                    val optId = opt.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "direct"
+                    val optName = opt.get("name")?.takeIf { !it.isJsonNull }?.asString ?: optId
+                    val goKey = opt.get("k")?.takeIf { !it.isJsonNull }?.asString
+                    val streamKey = opt.get("ks")?.takeIf { !it.isJsonNull }?.asString
+
+                    val directUrl = if (!goKey.isNullOrBlank()) {
+                        resolveGoRedirect(goKey, titleReferer)
+                    } else null
+
+                    val finalUrl = directUrl ?: if (!streamKey.isNullOrBlank()) {
+                        resolveRelayStreamUrl(streamKey, titleReferer)
+                    } else null
+
+                    if (finalUrl.isNullOrBlank()) return@async null
+
+                    val sizeTag = if (!size.isNullOrBlank()) " [$size]" else ""
+                    StreamSource(
+                        quality = qualityLabel,
+                        format = format,
+                        url = finalUrl,
+                        headers = mapOf("User-Agent" to mobileUserAgent),
+                        directFile = true,
+                        label = "[$qualityLabel] $optName$sizeTag",
+                        provider = "histream",
+                        title = file ?: groupHead.ifBlank { null },
+                        sizeFormatted = size,
+                        mirrorName = "$hostName • $optName"
+                    )
+                }
+            }.awaitAll().filterNotNull()
+        }
+
+        return results
+    }
+
+    private suspend fun resolveGoRedirect(goKey: String, titleReferer: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/sapi/go?k=${URLEncoder.encode(goKey, "UTF-8")}&m=d")
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", titleReferer)
+                .build()
+            redirectClient.newCall(req).execute().use { resp ->
+                if (resp.code in 300..399) {
+                    val loc = resp.header("Location")?.trim()?.takeIf { it.isNotBlank() } ?: return@use null
+                    resp.request.url.resolve(loc)?.toString() ?: loc
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun resolveRelayStreamUrl(streamKey: String, titleReferer: String): String? {
+        val json = fetchJsonObject("/sapi/stream?k=${URLEncoder.encode(streamKey, "UTF-8")}", referer = titleReferer)
+            ?: return null
+        val gw = json.get("gw")?.takeIf { !it.isJsonNull }?.asString?.trimEnd('/') ?: return null
+        val t = json.get("t")?.takeIf { !it.isJsonNull }?.asString ?: return null
+        return "$gw/?t=${URLEncoder.encode(t, "UTF-8")}"
+    }
+
+    private fun normalizeQuality(rawQuality: String, textHint: String): String {
+        val combined = "$rawQuality $textHint".lowercase()
+        return when {
+            combined.contains("2160") || combined.contains("4k") -> "4K"
+            combined.contains("1080") -> "1080p"
+            combined.contains("720") -> "720p"
+            combined.contains("480") -> "480p"
+            combined.contains("360") -> "360p"
+            else -> rawQuality.ifBlank { "1080p" }
+        }
+    }
+}

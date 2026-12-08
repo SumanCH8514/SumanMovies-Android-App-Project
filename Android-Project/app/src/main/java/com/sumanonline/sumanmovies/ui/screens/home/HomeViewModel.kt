@@ -21,6 +21,7 @@ import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -167,12 +168,38 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
             heroItems = currentItems,
             isHeroBookmarked = first?.let { _uiState.value.bookmarkedIds.contains(it.id) } ?: false
         )
+        enrichHeroLogos(currentItems, cat)
 
         when (cat) {
             "Series" -> if (_uiState.value.trendingTv.isEmpty()) loadSeriesData()
             "Anime" -> if (_uiState.value.trendingAnime.isEmpty()) loadAnimeData()
             "Drama" -> if (_uiState.value.popularDramas.isEmpty() && _uiState.value.kDrama.isEmpty()) loadDramaData()
             "Movies" -> if (_uiState.value.trendingMovies.isEmpty()) loadMoviesData()
+        }
+    }
+
+    private var heroLogoJob: kotlinx.coroutines.Job? = null
+
+    private fun enrichHeroLogos(items: List<MediaItem>, category: String) {
+        if (items.isEmpty()) return
+        heroLogoJob?.cancel()
+        heroLogoJob = viewModelScope.launch {
+            val enriched = coroutineScope {
+                items.map { item ->
+                    async(Dispatchers.IO) {
+                        val logo = repository.getHeroLogoUrl(item)
+                        if (!logo.isNullOrBlank()) item.copy(logoUrl = logo) else item
+                    }
+                }.awaitAll()
+            }
+            if (_uiState.value.selectedCategory == category &&
+                _uiState.value.heroItems.map { it.id } == items.map { it.id }
+            ) {
+                _uiState.value = _uiState.value.copy(
+                    heroItems = enriched,
+                    heroItem = enriched.firstOrNull() ?: _uiState.value.heroItem
+                )
+            }
         }
     }
 
@@ -682,6 +709,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                     isHeroBookmarked = activeHero?.let { _uiState.value.bookmarkedIds.contains(it.id) } ?: false,
                     isLoading = false
                 )
+                enrichHeroLogos(heroMovies, "Movies")
 
                 coroutineScope {
                     val indianDef = async(Dispatchers.IO) { repository.getIndianMovies() }
@@ -806,6 +834,9 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                         airingToday = airingToday,
                         isLoading = if (isSeriesActive) false else _uiState.value.isLoading
                     )
+                    if (isSeriesActive) {
+                        enrichHeroLogos(finalHeroItems, "Series")
+                    }
                 }
             } catch (_: Exception) {
                 if (_uiState.value.selectedCategory == "Series") {
@@ -849,6 +880,9 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                         chineseAnime = chineseAnime,
                         isLoading = if (isAnimeActive) false else _uiState.value.isLoading
                     )
+                    if (isAnimeActive) {
+                        enrichHeroLogos(finalHeroItems, "Anime")
+                    }
                 }
             } catch (_: Exception) {
                 if (_uiState.value.selectedCategory == "Anime") {
@@ -895,6 +929,9 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                         popularDramas = popularDramas,
                         isLoading = if (isDramaActive) false else _uiState.value.isLoading
                     )
+                    if (isDramaActive) {
+                        enrichHeroLogos(finalHeroItems, "Drama")
+                    }
                 }
             } catch (_: Exception) {
                 if (_uiState.value.selectedCategory == "Drama") {

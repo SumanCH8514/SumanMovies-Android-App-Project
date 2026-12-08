@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 
 enum class ReAnimeFilterTab(val label: String, val categoryPath: String?) {
     ALL("All", "all"),
+    LATEST("Latest", "latest"),
     MOVIES("Movies", "movies"),
     SERIES("Series", "series")
 }

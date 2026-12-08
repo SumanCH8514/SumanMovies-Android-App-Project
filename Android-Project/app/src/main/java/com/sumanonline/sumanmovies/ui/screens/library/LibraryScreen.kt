@@ -913,6 +913,7 @@ private fun extractDownloadProvider(headersJson: String?, mediaId: String, strea
         lowerUrl.contains("4khdhub") || lowerUrl.contains("hubcloud") || lowerUrl.contains("streamwish") -> "4KHDHub"
         lowerUrl.contains("hdhub4u") -> "HDHub4u"
         lowerUrl.contains("dramachi") -> "Dramachi"
+        lowerUrl.contains("histream") -> "HiStream"
         lowerUrl.contains("moviebox") || lowerUrl.contains("mbcdn") || lowerUrl.contains("fshvd") -> "MovieBox"
         else -> "MovieBox"
     }
@@ -926,6 +927,7 @@ private fun normalizeProviderName(raw: String): String {
         lower == "fourkhdhub" || lower == "4khdhub" || lower.contains("4khd") -> "4KHDHub"
         lower == "hdhub4u" || lower.contains("hdhub") -> "HDHub4u"
         lower == "dramachi" || lower.contains("dramachi") -> "Dramachi"
+        lower == "histream" || lower.contains("histream") -> "HiStream"
         lower == "tv" -> "Live TV"
         lower == "offline" -> "Offline"
         else -> raw.trim().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }

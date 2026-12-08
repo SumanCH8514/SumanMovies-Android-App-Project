@@ -5,6 +5,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.sumanonline.sumanmovies.SumanMoviesApp
 import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaDetails
 import com.sumanonline.sumanmovies.data.models.MediaItem
@@ -19,6 +20,7 @@ import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.Season
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.remote.megaplay.MegaPlayAnikotoClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -54,6 +56,8 @@ class ReAnimeMobileClient {
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
+
+    private val megaPlayClient = MegaPlayAnikotoClient(client)
 
     private val redirectClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -203,6 +207,7 @@ class ReAnimeMobileClient {
         when (category?.lowercase()) {
             "movies", "movie" -> params.add("format=MOVIE")
             "series", "tv" -> params.add("format=TV")
+            "latest" -> params.add("status=RELEASING")
         }
         if (!genre.isNullOrBlank()) {
             val trimmedGenre = genre.trim()
@@ -237,6 +242,48 @@ class ReAnimeMobileClient {
                 audio = audio,
                 page = page
             )
+
+            if (category.equals("latest", ignoreCase = true) && page == 1) {
+                val dubOnly = audio.equals("dub", ignoreCase = true)
+                val (latestHome, releasingPage1) = coroutineScope {
+                    val latestDeferred = async {
+                        raceMirrors(catalogMirrors) { mirror ->
+                            val request = Request.Builder()
+                                .url("$mirror/__data.json")
+                                .header("User-Agent", mobileUserAgent)
+                                .header("Accept", "application/json")
+                                .build()
+                            executeCancellable(client, request).use { resp ->
+                                if (!resp.isSuccessful) return@use null
+                                val body = resp.body?.string() ?: return@use null
+                                parseLatestAiredDataJson(body, dubOnly = dubOnly, genreFilter = genre)
+                            }
+                        }
+                    }
+                    val releasingDeferred = async {
+                        raceMirrors(catalogMirrors) { mirror ->
+                            val request = Request.Builder()
+                                .url("$mirror/search/__data.json?$queryString")
+                                .header("User-Agent", mobileUserAgent)
+                                .header("Accept", "application/json")
+                                .build()
+                            executeCancellable(client, request).use { resp ->
+                                if (!resp.isSuccessful) return@use null
+                                val body = resp.body?.string() ?: return@use null
+                                parseSearchDataJson(body)
+                            }
+                        }
+                    }
+                    latestDeferred.await() to releasingDeferred.await()
+                }
+                val topItems = latestHome?.first.orEmpty()
+                val moreItems = releasingPage1?.first.orEmpty()
+                val combined = (topItems + moreItems).distinctBy { it.id }
+                val total = maxOf(releasingPage1?.second ?: 0, combined.size)
+                if (combined.isNotEmpty()) {
+                    return@withContext Pair(combined, total)
+                }
+            }
             val jsonResult = raceMirrors(catalogMirrors) { mirror ->
                 val request = Request.Builder()
                     .url("$mirror/search/__data.json?$queryString")
@@ -408,7 +455,8 @@ class ReAnimeMobileClient {
         }
 
         val watchEpisodes = meta?.episodes ?: emptyList()
-        val foundTmdbId = meta?.tmdbId
+        var foundTmdbId = meta?.tmdbId
+        var foundTmdbSeason = meta?.tmdbSeason ?: 1
         if (anilistId == null && meta?.anilistId != null) {
             anilistId = meta.anilistId
         }
@@ -517,7 +565,12 @@ class ReAnimeMobileClient {
             val queriedSlug = findReAnimeSlugByAnilistId(anilistId)
             if (!queriedSlug.isNullOrBlank()) {
                 slug = queriedSlug
-                reanimeEpisodes = fetchReAnimeWatchEpisodes(slug)
+                val queriedMeta = fetchReAnimeWatchMeta(slug)
+                reanimeEpisodes = queriedMeta.episodes
+                if (foundTmdbId == null && queriedMeta.tmdbId != null) {
+                    foundTmdbId = queriedMeta.tmdbId
+                    foundTmdbSeason = queriedMeta.tmdbSeason
+                }
             }
         }
 
@@ -566,6 +619,7 @@ class ReAnimeMobileClient {
             id = idOrSlug,
             anilistId = anilistId,
             tmdbId = foundTmdbId,
+            tmdbSeason = foundTmdbSeason,
             slug = slug,
             titleEnglish = effectiveTitleEng,
             titleRomaji = effectiveTitleRom,
@@ -681,6 +735,7 @@ class ReAnimeMobileClient {
     private data class ReAnimeWatchMeta(
         val anilistId: Int? = null,
         val tmdbId: Int? = null,
+        val tmdbSeason: Int = 1,
         val episodes: List<ReAnimeEpisode> = emptyList()
     )
 
@@ -701,6 +756,7 @@ class ReAnimeMobileClient {
                 val list = mutableListOf<ReAnimeEpisode>()
                 var foundAnilistId: Int? = null
                 var foundTmdbId: Int? = null
+                var foundTmdbSeason = 1
 
                 for (nodeElem in nodes) {
                     if (!nodeElem.isJsonObject) continue
@@ -727,6 +783,19 @@ class ReAnimeMobileClient {
                                     val candidate = dataArr.get(tmdbIdx).takeIf { it.isJsonPrimitive }?.asInt
                                     if (candidate != null && candidate > 0) {
                                         foundTmdbId = candidate
+                                    }
+                                }
+                            }
+                            if (obj.has("external_seasons")) {
+                                val extIdx = obj.get("external_seasons")?.takeIf { it.isJsonPrimitive }?.asInt
+                                if (extIdx != null && extIdx in 0 until dataArr.size()) {
+                                    val extObj = dataArr.get(extIdx).takeIf { it.isJsonObject }?.asJsonObject
+                                    val tmdbSeasonIdx = extObj?.get("tmdb")?.takeIf { it.isJsonPrimitive }?.asInt
+                                    if (tmdbSeasonIdx != null && tmdbSeasonIdx in 0 until dataArr.size()) {
+                                        val sCandidate = dataArr.get(tmdbSeasonIdx).takeIf { it.isJsonPrimitive }?.asInt
+                                        if (sCandidate != null && sCandidate > 0) {
+                                            foundTmdbSeason = sCandidate
+                                        }
                                     }
                                 }
                             }
@@ -773,10 +842,17 @@ class ReAnimeMobileClient {
                                         dataArr.get(airedIdx).takeIf { it.isJsonPrimitive }?.asString
                                     } else null
 
+                                    val thumbIdx = epObj.get("thumbnail")?.takeIf { it.isJsonPrimitive }?.asInt
+                                        ?: epObj.get("still")?.takeIf { it.isJsonPrimitive }?.asInt
+                                    val thumbStr = if (thumbIdx != null && thumbIdx in 0 until dataArr.size()) {
+                                        dataArr.get(thumbIdx).takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+                                    } else null
+
                                     list.add(
                                         ReAnimeEpisode(
                                             episodeNumber = num,
                                             title = t,
+                                            thumbnailUrl = thumbStr,
                                             isFiller = isFiller,
                                             isSubbed = isSubbed,
                                             isDubbed = isDubbed,
@@ -789,7 +865,7 @@ class ReAnimeMobileClient {
                     }
                 }
                 if (list.isNotEmpty() || foundAnilistId != null) {
-                    ReAnimeWatchMeta(foundAnilistId, foundTmdbId, list)
+                    ReAnimeWatchMeta(foundAnilistId, foundTmdbId, foundTmdbSeason, list)
                 } else null
             }
         } ?: ReAnimeWatchMeta()
@@ -807,20 +883,29 @@ class ReAnimeMobileClient {
         preferredDataType: String? = null
     ): ReAnimePlaybackInfo = withContext(Dispatchers.IO) {
         var resolvedAnilistId = anilistId
+        val cleanTitle = slug
+            ?.replace(Regex("""-[a-z0-9]{5,8}$"""), "")
+            ?.replace("-", " ")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+
         if (resolvedAnilistId == null && !slug.isNullOrBlank()) {
             val meta = fetchReAnimeWatchMeta(slug)
             resolvedAnilistId = meta.anilistId
-            if (resolvedAnilistId == null) {
-                val cleanTitle = slug.replace(Regex("""-[a-z0-9]{5,8}$"""), "").replace("-", " ")
+            if (resolvedAnilistId == null && !cleanTitle.isNullOrBlank()) {
                 resolvedAnilistId = resolveAniListId(cleanTitle, null, 1, false)
             }
         }
 
-        if (resolvedAnilistId == null) {
+        if (resolvedAnilistId == null && cleanTitle.isNullOrBlank()) {
             return@withContext ReAnimePlaybackInfo(episodeNumber = episodeNumber)
         }
 
-        val flixServers = fetchFlixServers(resolvedAnilistId, episodeNumber)
+        val flixServers = if (resolvedAnilistId != null) {
+            fetchFlixServers(resolvedAnilistId, episodeNumber)
+        } else {
+            emptyList()
+        }
         val serverOptions = mutableListOf<ReAnimeServerOption>()
         for (srv in flixServers) {
             val link = srv.dataLink ?: continue
@@ -830,12 +915,31 @@ class ReAnimeMobileClient {
                 link.substringBefore("?")
             }
             if (accessId.isBlank()) continue
+            val normalizedEmbed = "https://flixcloud.cc/e/$accessId?v=2&autoplay=true"
             serverOptions.add(
                 ReAnimeServerOption(
                     serverName = srv.serverName ?: "HD-1",
                     dataType = srv.dataType ?: "sub",
-                    embedUrl = link,
+                    embedUrl = normalizedEmbed,
                     accessId = accessId
+                )
+            )
+        }
+
+        val aniIdForMegaPlay = resolvedAnilistId ?: 0
+        val titleHint = cleanTitle.orEmpty()
+        for (langType in listOf("dub", "sub")) {
+            val embedLink = if (aniIdForMegaPlay > 0) {
+                "https://megaplay.buzz/stream/ani/$aniIdForMegaPlay/$episodeNumber/$langType"
+            } else {
+                ""
+            }
+            serverOptions.add(
+                ReAnimeServerOption(
+                    serverName = "Anikoto",
+                    dataType = langType,
+                    embedUrl = embedLink,
+                    accessId = "megaplay:$aniIdForMegaPlay:$episodeNumber:$langType:$titleHint"
                 )
             )
         }
@@ -849,35 +953,65 @@ class ReAnimeMobileClient {
             } else null
         ) ?: (
             if (!preferredDataType.isNullOrBlank()) {
-                serverOptions.firstOrNull { it.dataType.equals(preferredDataType, ignoreCase = true) }
+                serverOptions.firstOrNull {
+                    it.dataType.equals(preferredDataType, ignoreCase = true) &&
+                        it.serverName.equals("Anikoto", ignoreCase = true)
+                } ?: serverOptions.firstOrNull {
+                    it.dataType.equals(preferredDataType, ignoreCase = true) &&
+                        it.serverName.equals("HD-2", ignoreCase = true)
+                } ?: serverOptions.firstOrNull { it.dataType.equals(preferredDataType, ignoreCase = true) }
             } else null
         ) ?: (
             if (!preferredServerName.isNullOrBlank()) {
-                serverOptions.firstOrNull { it.serverName.equals(preferredServerName, ignoreCase = true) }
+                serverOptions.firstOrNull {
+                    it.serverName.equals(preferredServerName, ignoreCase = true) &&
+                        it.dataType.equals("dub", ignoreCase = true)
+                } ?: serverOptions.firstOrNull { it.serverName.equals(preferredServerName, ignoreCase = true) }
             } else null
-        ) ?: serverOptions.firstOrNull { it.dataType.equals("sub", ignoreCase = true) }
+        ) ?: serverOptions.firstOrNull { it.serverName.equals("Anikoto", ignoreCase = true) && it.dataType.equals("dub", ignoreCase = true) }
+            ?: serverOptions.firstOrNull { it.serverName.equals("Anikoto", ignoreCase = true) && it.dataType.equals("sub", ignoreCase = true) }
+            ?: serverOptions.firstOrNull { it.dataType.equals("dub", ignoreCase = true) }
+            ?: serverOptions.firstOrNull { it.dataType.equals("sub", ignoreCase = true) && it.serverName.equals("HD-2", ignoreCase = true) }
+            ?: serverOptions.firstOrNull { it.dataType.equals("sub", ignoreCase = true) }
             ?: serverOptions.firstOrNull()
 
         var chosenServer = primaryServer
         val directStreams = mutableListOf<StreamSource>()
+        val collectedSubtitles = mutableListOf<SubtitleTrack>()
+        var resolvedThumbVtt: String? = null
         if (primaryServer != null) {
-            val primaryStreams = resolveFlixDirectMkv(
-                primaryServer.accessId,
-                primaryServer.dataType.equals("dub", ignoreCase = true)
-            )
-            if (primaryStreams.isNotEmpty()) {
-                directStreams.addAll(primaryStreams)
+            val primaryBundle = resolveServerOptionBundle(primaryServer)
+            if (primaryBundle.streams.isNotEmpty()) {
+                directStreams.addAll(primaryBundle.streams)
+                collectedSubtitles.addAll(primaryBundle.subtitles)
+                resolvedThumbVtt = primaryBundle.thumbnailsVttUrl
             } else {
+                val anikotoSubFallback = if (
+                    primaryServer.serverName.equals("Anikoto", ignoreCase = true) &&
+                    primaryServer.dataType.equals("dub", ignoreCase = true)
+                ) {
+                    serverOptions.firstOrNull {
+                        it.serverName.equals("Anikoto", ignoreCase = true) &&
+                            it.dataType.equals("sub", ignoreCase = true)
+                    }
+                } else null
+
                 val backups = buildList {
+                    if (anikotoSubFallback != null) {
+                        add(anikotoSubFallback)
+                    }
                     addAll(
                         serverOptions.filter {
-                            it != primaryServer && it.dataType.equals(primaryServer.dataType, ignoreCase = true)
+                            it != primaryServer &&
+                                it != anikotoSubFallback &&
+                                it.dataType.equals(primaryServer.dataType, ignoreCase = true)
                         }
                     )
                     if (preferredDataType.isNullOrBlank()) {
                         addAll(
                             serverOptions.filter {
-                                !it.dataType.equals(primaryServer.dataType, ignoreCase = true)
+                                it != anikotoSubFallback &&
+                                    !it.dataType.equals(primaryServer.dataType, ignoreCase = true)
                             }
                         )
                     }
@@ -886,17 +1020,16 @@ class ReAnimeMobileClient {
                     val probed = coroutineScope {
                         backups.map { candidate ->
                             async {
-                                candidate to resolveFlixDirectMkv(
-                                    candidate.accessId,
-                                    candidate.dataType.equals("dub", ignoreCase = true)
-                                )
+                                candidate to resolveServerOptionBundle(candidate)
                             }
                         }.awaitAll()
                     }
-                    val firstWorking = probed.firstOrNull { it.second.isNotEmpty() }
+                    val firstWorking = probed.firstOrNull { it.second.streams.isNotEmpty() }
                     if (firstWorking != null) {
                         chosenServer = firstWorking.first
-                        directStreams.addAll(firstWorking.second)
+                        directStreams.addAll(firstWorking.second.streams)
+                        collectedSubtitles.addAll(firstWorking.second.subtitles)
+                        resolvedThumbVtt = firstWorking.second.thumbnailsVttUrl
                     }
                 }
             }
@@ -908,13 +1041,50 @@ class ReAnimeMobileClient {
             selectedServer = chosenServer,
             embedUrl = chosenServer?.embedUrl,
             directStreams = directStreams,
-            selectedStream = directStreams.firstOrNull()
+            selectedStream = directStreams.firstOrNull(),
+            subtitles = collectedSubtitles,
+            thumbnailsVttUrl = resolvedThumbVtt
         )
     }
 
     suspend fun resolveDirectStreamsForServer(server: ReAnimeServerOption): List<StreamSource> = withContext(Dispatchers.IO) {
+        resolveServerOptionBundle(server).streams
+    }
+
+    suspend fun resolvePlaybackBundleForServer(server: ReAnimeServerOption): ReAnimePlaybackInfo = withContext(Dispatchers.IO) {
+        val bundle = resolveServerOptionBundle(server)
+        ReAnimePlaybackInfo(
+            episodeNumber = 1,
+            selectedServer = server,
+            embedUrl = bundle.streams.firstOrNull()?.let { server.embedUrl } ?: server.embedUrl,
+            directStreams = bundle.streams,
+            selectedStream = bundle.streams.firstOrNull(),
+            subtitles = bundle.subtitles,
+            thumbnailsVttUrl = bundle.thumbnailsVttUrl
+        )
+    }
+
+    private suspend fun resolveServerOptionBundle(server: ReAnimeServerOption): FlixPlaybackBundle {
         val isDub = server.dataType.equals("dub", ignoreCase = true)
-        resolveFlixDirectMkv(server.accessId, isDub)
+        if (server.accessId.startsWith("megaplay:")) {
+            val parts = server.accessId.split(":", limit = 5)
+            val aniId = parts.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
+            val epNum = parts.getOrNull(2)?.toIntOrNull() ?: 1
+            val typeDub = parts.getOrNull(3)?.equals("dub", ignoreCase = true) ?: isDub
+            val titleHint = parts.getOrNull(4)?.takeIf { it.isNotBlank() }
+            val bundle = megaPlayClient.resolveEpisodePlayback(
+                anilistId = aniId,
+                title = titleHint,
+                episodeNumber = epNum,
+                isDub = typeDub
+            )
+            return FlixPlaybackBundle(
+                streams = bundle.streams,
+                subtitles = bundle.subtitles,
+                thumbnailsVttUrl = bundle.thumbnailsVttUrl
+            )
+        }
+        return resolveFlixPlaybackBundle(server.accessId, isDub)
     }
 
     private fun findReAnimeSlugByAnilistId(anilistId: Int): String? {
@@ -996,6 +1166,45 @@ class ReAnimeMobileClient {
         return results.distinctBy { it.id }
     }
 
+    private fun parseLatestAiredDataJson(
+        body: String,
+        dubOnly: Boolean = false,
+        genreFilter: String? = null
+    ): Pair<List<MediaItem>, Int>? {
+        val trimmed = body.trim()
+        if (!trimmed.startsWith("{")) return null
+        return try {
+            val root = JsonParser.parseString(trimmed).takeIf { it.isJsonObject }?.asJsonObject ?: return null
+            val nodes = root.getAsJsonArray("nodes") ?: return null
+            var targetData: JsonArray? = null
+            var summaryObj: JsonObject? = null
+            for (nodeElem in nodes) {
+                if (!nodeElem.isJsonObject) continue
+                val dataArr = nodeElem.asJsonObject.getAsJsonArray("data") ?: continue
+                for (entry in dataArr) {
+                    if (entry.isJsonObject) {
+                        val obj = entry.asJsonObject
+                        if (obj.has("latestAired")) {
+                            targetData = dataArr
+                            summaryObj = obj
+                            break
+                        }
+                    }
+                }
+                if (summaryObj != null) break
+            }
+            val dataArr = targetData ?: return null
+            val summary = summaryObj ?: return null
+            val latestRef = summary.get("latestAired")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: return null
+            if (latestRef < 0 || latestRef >= dataArr.size()) return null
+            val refsArr = dataArr.get(latestRef).takeIf { it.isJsonArray }?.asJsonArray ?: return null
+            val items = parseDevalueAnimeItems(dataArr, refsArr, dubOnly = dubOnly, genreFilter = genreFilter)
+            Pair(items, items.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun parseSearchDataJson(body: String): Pair<List<MediaItem>, Int>? {
         val trimmed = body.trim()
         if (!trimmed.startsWith("{")) return null
@@ -1022,100 +1231,122 @@ class ReAnimeMobileClient {
             val dataArr = targetData ?: return null
             val summary = summaryObj ?: return null
 
-            fun resolveElement(ref: JsonElement?): JsonElement? {
-                if (ref == null || !ref.isJsonPrimitive) return null
-                val prim = ref.asJsonPrimitive
-                if (!prim.isNumber) return null
-                val idx = prim.asInt
-                if (idx < 0 || idx >= dataArr.size()) return null
-                return dataArr.get(idx)
-            }
-
-            fun resolveString(ref: JsonElement?): String? {
-                val elem = resolveElement(ref) ?: return null
-                return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isString) elem.asString else null
-            }
-
-            fun resolveInt(ref: JsonElement?): Int? {
-                val elem = resolveElement(ref) ?: return null
-                return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isNumber) elem.asInt else null
-            }
-
-            fun resolveObject(ref: JsonElement?): JsonObject? {
-                val elem = resolveElement(ref) ?: return null
-                return if (elem.isJsonObject) elem.asJsonObject else null
-            }
-
-            fun resolveArray(ref: JsonElement?): JsonArray? {
-                val elem = resolveElement(ref) ?: return null
-                return if (elem.isJsonArray) elem.asJsonArray else null
-            }
-
-            val total = resolveInt(summary.get("total")) ?: 0
-            val resultsArr = resolveArray(summary.get("results")) ?: return Pair(emptyList(), total)
-            val items = mutableListOf<MediaItem>()
-
-            for (itemRef in resultsArr) {
-                val itemObj = resolveObject(itemRef) ?: continue
-                val slug = resolveString(itemObj.get("anime_id"))?.takeIf { it.isNotBlank() } ?: continue
-                val anilistId = resolveInt(itemObj.get("anilist_id"))
-
-                val titleObj = resolveObject(itemObj.get("title"))
-                val engTitle = resolveString(titleObj?.get("english"))
-                val romajiTitle = resolveString(titleObj?.get("romaji"))
-                val nativeTitle = resolveString(titleObj?.get("native"))
-                val title = engTitle?.takeIf { it.isNotBlank() }
-                    ?: romajiTitle?.takeIf { it.isNotBlank() }
-                    ?: nativeTitle?.takeIf { it.isNotBlank() }
-                    ?: slug.replace("-", " ")
-
-                val coverObj = resolveObject(itemObj.get("cover_image"))
-                val poster = resolveString(coverObj?.get("extra_large"))?.takeIf { it.isNotBlank() }
-                    ?: resolveString(coverObj?.get("large"))?.takeIf { it.isNotBlank() }
-                    ?: resolveString(coverObj?.get("medium"))?.takeIf { it.isNotBlank() }
-
-                val fmt = resolveString(itemObj.get("format"))?.takeIf { it.isNotBlank() } ?: "TV"
-                val isMovie = fmt.equals("MOVIE", ignoreCase = true)
-                val mediaType = if (isMovie) MediaType.MOVIE else MediaType.SERIES
-
-                val year = resolveInt(itemObj.get("season_year"))?.takeIf { it > 0 }?.toString()
-                val rating = resolveInt(itemObj.get("average_score"))?.takeIf { it > 0 }?.let { it / 10f }
-                val subbed = resolveInt(itemObj.get("subbed")) ?: 0
-                val dubbed = resolveInt(itemObj.get("dubbed")) ?: 0
-
-                val genresArr = resolveArray(itemObj.get("genres"))
-                val genres = genresArr?.mapNotNull { resolveString(it)?.takeIf { g -> g.isNotBlank() } }
-                    ?.ifEmpty { null }
-                    ?: listOf(if (isMovie) "Anime Movie" else "Anime Series")
-
-                val overview = buildList {
-                    add("ReAnime")
-                    add(if (isMovie) "Movie" else fmt)
-                    if (dubbed > 0) add("Dub")
-                    if (subbed > 0) add("Sub")
-                }.joinToString(" • ")
-
-                val effectiveId = "reanime:${anilistId?.toString() ?: ""}:$slug"
-                items.add(
-                    MediaItem(
-                        id = effectiveId,
-                        title = title,
-                        mediaType = mediaType,
-                        year = year,
-                        rating = rating,
-                        posterUrl = poster,
-                        backdropUrl = null,
-                        overview = overview,
-                        genres = genres,
-                        provider = "reanime"
-                    )
-                )
-            }
-
-            Pair(items.distinctBy { it.id }, total)
+            val totalRef = summary.get("total")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt
+            val total = if (totalRef != null && totalRef in 0 until dataArr.size()) {
+                dataArr.get(totalRef).takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: 0
+            } else 0
+            val resRef = summary.get("results")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asInt ?: return Pair(emptyList(), total)
+            if (resRef < 0 || resRef >= dataArr.size()) return Pair(emptyList(), total)
+            val resultsArr = dataArr.get(resRef).takeIf { it.isJsonArray }?.asJsonArray ?: return Pair(emptyList(), total)
+            val items = parseDevalueAnimeItems(dataArr, resultsArr)
+            Pair(items, total)
         } catch (_: Exception) {
             null
         }
+    }
+
+    private fun parseDevalueAnimeItems(
+        dataArr: JsonArray,
+        refsArr: JsonArray,
+        dubOnly: Boolean = false,
+        genreFilter: String? = null
+    ): List<MediaItem> {
+        fun resolveElement(ref: JsonElement?): JsonElement? {
+            if (ref == null || !ref.isJsonPrimitive) return null
+            val prim = ref.asJsonPrimitive
+            if (!prim.isNumber) return null
+            val idx = prim.asInt
+            if (idx < 0 || idx >= dataArr.size()) return null
+            return dataArr.get(idx)
+        }
+
+        fun resolveString(ref: JsonElement?): String? {
+            val elem = resolveElement(ref) ?: return null
+            return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isString) elem.asString else null
+        }
+
+        fun resolveInt(ref: JsonElement?): Int? {
+            val elem = resolveElement(ref) ?: return null
+            return if (elem.isJsonPrimitive && elem.asJsonPrimitive.isNumber) elem.asInt else null
+        }
+
+        fun resolveObject(ref: JsonElement?): JsonObject? {
+            val elem = resolveElement(ref) ?: return null
+            return if (elem.isJsonObject) elem.asJsonObject else null
+        }
+
+        fun resolveArray(ref: JsonElement?): JsonArray? {
+            val elem = resolveElement(ref) ?: return null
+            return if (elem.isJsonArray) elem.asJsonArray else null
+        }
+
+        val items = mutableListOf<MediaItem>()
+        val cleanGenre = genreFilter?.trim()?.lowercase()
+
+        for (itemRef in refsArr) {
+            val itemObj = resolveObject(itemRef) ?: continue
+            val slug = resolveString(itemObj.get("anime_id"))?.takeIf { it.isNotBlank() } ?: continue
+            val anilistId = resolveInt(itemObj.get("anilist_id"))
+
+            val titleObj = resolveObject(itemObj.get("title"))
+            val engTitle = resolveString(titleObj?.get("english"))
+            val romajiTitle = resolveString(titleObj?.get("romaji"))
+            val nativeTitle = resolveString(titleObj?.get("native"))
+            val title = engTitle?.takeIf { it.isNotBlank() }
+                ?: romajiTitle?.takeIf { it.isNotBlank() }
+                ?: nativeTitle?.takeIf { it.isNotBlank() }
+                ?: slug.replace("-", " ")
+
+            val coverObj = resolveObject(itemObj.get("cover_image"))
+            val poster = resolveString(coverObj?.get("extra_large"))?.takeIf { it.isNotBlank() }
+                ?: resolveString(coverObj?.get("large"))?.takeIf { it.isNotBlank() }
+                ?: resolveString(coverObj?.get("medium"))?.takeIf { it.isNotBlank() }
+
+            val fmt = resolveString(itemObj.get("format"))?.takeIf { it.isNotBlank() } ?: "TV"
+            val isMovie = fmt.equals("MOVIE", ignoreCase = true)
+            val mediaType = if (isMovie) MediaType.MOVIE else MediaType.SERIES
+
+            val year = resolveInt(itemObj.get("season_year"))?.takeIf { it > 0 }?.toString()
+            val rating = resolveInt(itemObj.get("average_score"))?.takeIf { it > 0 }?.let { it / 10f }
+            val subbed = resolveInt(itemObj.get("subbed")) ?: 0
+            val dubbed = resolveInt(itemObj.get("dubbed")) ?: 0
+
+            if (dubOnly && dubbed <= 0) continue
+
+            val genresArr = resolveArray(itemObj.get("genres"))
+            val genres = genresArr?.mapNotNull { resolveString(it)?.takeIf { g -> g.isNotBlank() } }
+                ?.ifEmpty { null }
+                ?: listOf(if (isMovie) "Anime Movie" else "Anime Series")
+
+            if (!cleanGenre.isNullOrBlank() && genres.none { it.equals(cleanGenre, ignoreCase = true) || it.lowercase().contains(cleanGenre) }) {
+                continue
+            }
+
+            val overview = buildList {
+                add("ReAnime")
+                add(if (isMovie) "Movie" else fmt)
+                if (dubbed > 0) add("Dub")
+                if (subbed > 0) add("Sub")
+            }.joinToString(" • ")
+
+            val effectiveId = "reanime:${anilistId?.toString() ?: ""}:$slug"
+            items.add(
+                MediaItem(
+                    id = effectiveId,
+                    title = title,
+                    mediaType = mediaType,
+                    year = year,
+                    rating = rating,
+                    posterUrl = poster,
+                    backdropUrl = null,
+                    overview = overview,
+                    genres = genres,
+                    provider = "reanime"
+                )
+            )
+        }
+
+        return items.distinctBy { it.id }
     }
 
     private suspend fun searchReAnimeWebsite(
@@ -1544,44 +1775,152 @@ class ReAnimeMobileClient {
             }
         }
 
-        if (serverItems.isEmpty() || targetAnilistId == null) {
-            return@withContext Pair(emptyList(), emptyList())
+        val targetEp = if (isMovie) 1 else (absoluteEpisode ?: episode.coerceAtLeast(1))
+        val effectiveAniId = targetAnilistId ?: baseId
+        val titleHint = cleanTitle.ifBlank { title }
+
+        val (anikotoDubBundle, anikotoSubBundle, flixBundles) = coroutineScope {
+            val dubDeferred = async {
+                try {
+                    megaPlayClient.resolveEpisodePlayback(
+                        anilistId = effectiveAniId,
+                        title = titleHint,
+                        episodeNumber = targetEp,
+                        isDub = true
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val subDeferred = async {
+                try {
+                    megaPlayClient.resolveEpisodePlayback(
+                        anilistId = effectiveAniId,
+                        title = titleHint,
+                        episodeNumber = targetEp,
+                        isDub = false
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val flixDeferred = async {
+                val bundles = mutableListOf<FlixPlaybackBundle>()
+                val groupedByAccessId = LinkedHashMap<String, MutableList<FlixServerItem>>()
+                for (srv in serverItems) {
+                    val link = srv.dataLink ?: continue
+                    val accessId = if (link.contains("/e/")) {
+                        link.substringAfter("/e/").substringBefore("?")
+                    } else {
+                        link.substringBefore("?")
+                    }
+                    if (accessId.isBlank()) continue
+                    groupedByAccessId.getOrPut(accessId) { mutableListOf() }.add(srv)
+                }
+                for ((accessId, group) in groupedByAccessId) {
+                    val hasDub = group.any { (it.dataType ?: "").equals("dub", ignoreCase = true) }
+                    val hasSub = group.any { !(it.dataType ?: "").equals("dub", ignoreCase = true) }
+                    val resolvedAudioLabel = when {
+                        hasDub && hasSub -> "Dual Audio (Dub/Sub)"
+                        hasDub -> "English Dub"
+                        else -> "Japanese Sub"
+                    }
+                    val bundle = resolveFlixPlaybackBundle(accessId, hasDub, probeTracker)
+                    val updatedStreams = bundle.streams.map { st ->
+                        st.copy(audioLangs = resolvedAudioLabel)
+                    }
+                    bundles.add(bundle.copy(streams = updatedStreams))
+                }
+                bundles
+            }
+            Triple(dubDeferred.await(), subDeferred.await(), flixDeferred.await())
         }
 
         val streams = mutableListOf<StreamSource>()
+        val subtitles = mutableListOf<SubtitleTrack>()
         val seenUrls = mutableSetOf<String>()
-        val seenAccessKeys = mutableSetOf<String>()
+        val seenSubUrls = mutableSetOf<String>()
 
-        val dubServers = serverItems.filter { (it.dataType ?: "").equals("dub", ignoreCase = true) }
-        val subServers = serverItems.filter { !(it.dataType ?: "").equals("dub", ignoreCase = true) }
-        val prioritized = dubServers + subServers
-
-        for (srv in prioritized) {
-            val link = srv.dataLink ?: continue
-            val accessId = if (link.contains("/e/")) {
-                link.substringAfter("/e/").substringBefore("?")
-            } else {
-                link.substringBefore("?")
+        fun addStreamIfUnique(st: StreamSource) {
+            val dedupeKey = "${st.url}#${st.quality}#${st.audioLangs}"
+            if (seenUrls.add(dedupeKey)) {
+                streams.add(st)
             }
-            if (accessId.isBlank()) continue
+        }
 
-            val isDub = (srv.dataType ?: "").equals("dub", ignoreCase = true)
-            val accessKey = "$accessId:$isDub"
-            if (!seenAccessKeys.add(accessKey)) continue
-
-            val directStreams = resolveFlixDirectMkv(accessId, isDub, probeTracker)
-            for (st in directStreams) {
-                val dedupeKey = "${st.url}#${st.quality}#${st.audioLangs}"
-                if (seenUrls.add(dedupeKey)) {
-                    streams.add(st)
+        fun addSubtitlesIfUnique(list: List<SubtitleTrack>) {
+            for (sub in list) {
+                if (seenSubUrls.add(sub.url)) {
+                    subtitles.add(sub)
                 }
             }
         }
 
+        val prefAudio = try {
+            SumanMoviesApp.get().preferencesManager.preferredAudioLanguage.value.trim().lowercase()
+        } catch (_: Exception) {
+            ""
+        }
+        val preferSubFirst = prefAudio.contains("japan") || prefAudio == "ja" || prefAudio == "jpn"
+        val orderedAnikoto = if (preferSubFirst) {
+            listOfNotNull(anikotoSubBundle, anikotoDubBundle)
+        } else {
+            listOfNotNull(anikotoDubBundle, anikotoSubBundle)
+        }
+        for (bundle in orderedAnikoto) {
+            bundle.streams.forEach { addStreamIfUnique(it.copy(provider = "reanime")) }
+            addSubtitlesIfUnique(bundle.subtitles)
+        }
+
+        val flixPreferredStreams = mutableListOf<StreamSource>()
+        for (bundle in flixBundles) {
+            val preferred = bundle.streams.firstOrNull { it.directFile }
+                ?: bundle.streams.firstOrNull()
+            if (preferred != null) {
+                flixPreferredStreams.add(preferred)
+            }
+            addSubtitlesIfUnique(bundle.subtitles)
+        }
+        flixPreferredStreams.forEach { addStreamIfUnique(it) }
+
+        val prefSubRaw = try {
+            SumanMoviesApp.get().preferencesManager.preferredSubtitleLanguage.value.trim()
+        } catch (_: Exception) {
+            ""
+        }
+        val prefSubCode = when (prefSubRaw.lowercase()) {
+            "english" -> "en"
+            "hindi" -> "hi"
+            "spanish" -> "es"
+            "french" -> "fr"
+            "arabic" -> "ar"
+            "german" -> "de"
+            "japanese" -> "ja"
+            "korean" -> "ko"
+            "chinese" -> "zh"
+            "tamil" -> "ta"
+            "telugu" -> "te"
+            "bengali" -> "bn"
+            else -> prefSubRaw.lowercase().takeIf { it.isNotBlank() && it != "none" } ?: "en"
+        }
+
+        val sortedSubtitles = subtitles.sortedWith(
+            compareByDescending<SubtitleTrack> {
+                (it.language.equals(prefSubCode, ignoreCase = true) ||
+                    (prefSubRaw.isNotBlank() && it.label.contains(prefSubRaw, ignoreCase = true))) &&
+                    !it.label.contains("Forced", ignoreCase = true)
+            }.thenByDescending {
+                it.language.equals(prefSubCode, ignoreCase = true) ||
+                    (prefSubRaw.isNotBlank() && it.label.contains(prefSubRaw, ignoreCase = true))
+            }.thenByDescending {
+                it.language.equals("en", ignoreCase = true) && !it.label.contains("Forced", ignoreCase = true)
+            }
+        )
+
         if (streams.isNotEmpty()) {
             probeTracker?.recordRawStreamsFound(streams.size)
         }
-        Pair(streams, emptyList())
+        Pair(streams, sortedSubtitles)
     }
 
     private data class FlixServerItem(
@@ -1633,179 +1972,263 @@ class ReAnimeMobileClient {
         } ?: emptyList()
     }
 
-    private fun resolveFlixDirectMkv(
-        accessId: String,
-        isDub: Boolean,
-        probeTracker: ProviderProbeTracker? = null
-    ): List<StreamSource> {
-        val metaUrl = "https://flixcloud.cc/d/$accessId/__data.json"
-        val request = Request.Builder()
-            .url(metaUrl)
-            .header("Referer", "https://flixcloud.cc/d/$accessId")
-            .header("User-Agent", mobileUserAgent)
-            .build()
+    private data class FlixPlaybackBundle(
+        val streams: List<StreamSource> = emptyList(),
+        val subtitles: List<SubtitleTrack> = emptyList(),
+        val thumbnailsVttUrl: String? = null
+    )
 
-        return try {
-            client.newCall(request).execute().use { resp ->
-                val str = resp.body?.string()
-                probeTracker?.recordStreamResponse(resp.code, str, "flixcloud.cc")
-                if (!resp.isSuccessful || str == null) return emptyList()
-                val root = JsonParser.parseString(str).asJsonObject
-                val nodes = root.getAsJsonArray("nodes") ?: return emptyList()
-                if (nodes.size() < 2) return emptyList()
-                val node1 = nodes[1].takeIf { it.isJsonObject }?.asJsonObject ?: return emptyList()
-                val dataArr = node1.getAsJsonArray("data") ?: return emptyList()
+    suspend fun refreshFlixDirectUrl(accessId: String): String? = withContext(Dispatchers.IO) {
+        FlixCloudHlsResolver.resolveFreshDirectDownloadUrl(
+            client = client,
+            redirectClient = redirectClient,
+            accessId = accessId,
+            userAgent = mobileUserAgent
+        )
+    }
 
-                var baseHost: String? = null
-                var token: String? = null
-                var fileId: String? = null
-                var filename: String? = null
-                var resolution = "1080p"
-                var sizeHuman = ""
+    suspend fun resolveDownloadOptionsForEpisode(
+        servers: List<ReAnimeServerOption>,
+        anilistId: Int?,
+        title: String?,
+        episodeNumber: Int
+    ): List<StreamSource> = withContext(Dispatchers.IO) {
+        val flixGrouped = LinkedHashMap<String, MutableList<ReAnimeServerOption>>()
+        for (srv in servers) {
+            if (srv.accessId.startsWith("megaplay:")) continue
+            val aid = srv.accessId.trim()
+            if (aid.isBlank()) continue
+            flixGrouped.getOrPut(aid) { mutableListOf() }.add(srv)
+        }
 
-                for (elem in dataArr) {
-                    if (elem.isJsonObject) {
-                        val obj = elem.asJsonObject
-                        if (obj.has("base") && obj.has("token")) {
-                            val baseIdx = obj.get("base").asInt
-                            val tokenIdx = obj.get("token").asInt
-                            if (baseIdx < dataArr.size() && tokenIdx < dataArr.size()) {
-                                baseHost = dataArr[baseIdx].takeIf { it.isJsonPrimitive }?.asString
-                                token = dataArr[tokenIdx].takeIf { it.isJsonPrimitive }?.asString
-                            }
-                        }
-                        if (obj.has("fileId") && obj.has("filename")) {
-                            val fileIdIdx = obj.get("fileId").asInt
-                            val fnIdx = obj.get("filename").asInt
-                            if (fileIdIdx < dataArr.size() && fnIdx < dataArr.size()) {
-                                fileId = dataArr[fileIdIdx].takeIf { it.isJsonPrimitive }?.asString
-                                filename = dataArr[fnIdx].takeIf { it.isJsonPrimitive }?.asString
-                            }
-                            if (obj.has("resolution")) {
-                                val resIdx = obj.get("resolution").asInt
-                                if (resIdx < dataArr.size()) {
-                                    resolution = dataArr[resIdx].takeIf { it.isJsonPrimitive }?.asString ?: "1080p"
-                                }
-                            }
-                            if (obj.has("sizeHuman")) {
-                                val sizeIdx = obj.get("sizeHuman").asInt
-                                if (sizeIdx < dataArr.size()) {
-                                    sizeHuman = dataArr[sizeIdx].takeIf { it.isJsonPrimitive }?.asString ?: ""
-                                }
-                            }
-                            if (sizeHuman.isBlank() && obj.has("size")) {
-                                val sizeIdx = obj.get("size").asInt
-                                if (sizeIdx < dataArr.size()) {
-                                    sizeHuman = dataArr[sizeIdx].takeIf { it.isJsonPrimitive }?.asString ?: ""
-                                }
-                            }
-                        }
+        val hasMegaPlay = servers.any { it.accessId.startsWith("megaplay:") }
+
+        coroutineScope {
+            val flixDeferred = flixGrouped.entries.map { (accessId, group) ->
+                async {
+                    val hasDub = group.any { it.dataType.equals("dub", ignoreCase = true) }
+                    val hasSub = group.any { !it.dataType.equals("dub", ignoreCase = true) }
+                    val langTitle = when {
+                        hasDub && hasSub -> "Dual Audio (Dub/Sub)"
+                        hasDub -> "English Dub"
+                        else -> "Japanese Sub"
                     }
-                }
+                    val serverTag = group.map { it.serverName }.distinct().joinToString("/")
+                    val meta = FlixCloudHlsResolver.fetchMetadataV2(client, accessId, mobileUserAgent)
+                    val directUrl = if (meta != null) {
+                        FlixCloudHlsResolver.resolveDirectDownloadUrl(
+                            redirectClient = redirectClient,
+                            accessId = accessId,
+                            meta = meta,
+                            userAgent = mobileUserAgent
+                        )
+                    } else null
 
-                if (baseHost == null || token == null || fileId == null) {
-                    for (elem in dataArr) {
-                        if (!elem.isJsonPrimitive) continue
-                        val v = elem.asString
-                        if (baseHost == null && v.startsWith("https://") && !v.contains("/thumbnail") && !v.contains("/e/")) {
-                            baseHost = v.trimEnd('/')
-                        }
-                        if (token == null && v.startsWith("eyJ") && v.contains(".")) {
-                            token = v
-                        }
-                        if (fileId == null && v.matches(Regex("^[0-9a-fA-F-]{36}$"))) {
-                            fileId = v
-                        }
-                        if (filename == null && (v.endsWith(".mkv", ignoreCase = true) || v.endsWith(".mp4", ignoreCase = true))) {
-                            filename = v
-                        }
+                    if (directUrl.isNullOrBlank()) return@async null
+
+                    val filename = meta?.filename
+                    val isMkv = (filename?.endsWith(".mp4", ignoreCase = true) != true)
+                    val format = if (isMkv) "MKV" else "MP4"
+                    val resolution = meta?.resolution?.takeIf { it.isNotBlank() } ?: "1080p"
+
+                    var sizeHuman = meta?.sizeHuman?.takeIf { it.isNotBlank() }
+                    var sizeBytes: Long? = null
+                    if (sizeHuman == null) {
+                        val (probedBytes, probedHuman) = probeDirectContentSize(directUrl, "https://flixcloud.cc/")
+                        sizeBytes = probedBytes
+                        sizeHuman = probedHuman
                     }
-                }
 
-                if (sizeHuman.isBlank()) {
-                    for (elem in dataArr) {
-                        if (!elem.isJsonPrimitive) continue
-                        val v = elem.asString.trim()
-                        if (v.matches(Regex("""^\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB)$""", RegexOption.IGNORE_CASE))) {
-                            sizeHuman = v.uppercase()
-                            break
-                        }
-                    }
-                }
-
-                if (baseHost.isNullOrBlank() || token.isNullOrBlank() || fileId.isNullOrBlank()) {
-                    return emptyList()
-                }
-
-                val downloadUrl = "$baseHost/download/$fileId?token=${URLEncoder.encode(token, "UTF-8")}"
-                val dlRequest = Request.Builder()
-                    .url(downloadUrl)
-                    .header("Referer", "https://flixcloud.cc/d/$accessId")
-                    .header("User-Agent", mobileUserAgent)
-                    .header("Range", "bytes=0-0")
-                    .build()
-
-                val directCdnUrl = redirectClient.newCall(dlRequest).execute().use { dlResp ->
-                    when (dlResp.code) {
-                        in 300..399 -> dlResp.header("Location")
-                        200, 206 -> downloadUrl
-                        else -> null
-                    }
-                }
-
-                if (directCdnUrl.isNullOrBlank()) {
-                    return emptyList()
-                }
-
-                val langTitle = if (isDub) "English Dub" else "Japanese Sub"
-                val tag = if (isDub) "DUB" else "SUB"
-                val sizeLabel = if (sizeHuman.isNotBlank()) " [$sizeHuman]" else ""
-                val isMkv = (filename?.endsWith(".mp4", ignoreCase = true) != true)
-
-                val results = mutableListOf<StreamSource>()
-                results.add(
+                    val sizeLabel = if (!sizeHuman.isNullOrBlank()) " [$sizeHuman]" else ""
                     StreamSource(
                         quality = resolution,
-                        format = if (isMkv) "MKV" else "MP4",
-                        url = directCdnUrl,
+                        format = format,
+                        url = directUrl,
                         headers = mapOf(
                             "Referer" to "https://flixcloud.cc/",
                             "User-Agent" to mobileUserAgent
                         ),
                         directFile = true,
-                        label = "[$tag] $resolution Direct$sizeLabel",
+                        label = filename?.takeIf { it.isNotBlank() } ?: "ReAnime $resolution Direct$sizeLabel",
                         provider = "reanime",
                         audioLangs = langTitle,
                         title = filename,
-                        sizeFormatted = sizeHuman.ifBlank { null }
-                    )
-                )
-
-                if (resolution.contains("1080")) {
-                    results.add(
-                        StreamSource(
-                            quality = "720p",
-                            format = if (isMkv) "MKV" else "MP4",
-                            url = directCdnUrl,
-                            headers = mapOf(
-                                "Referer" to "https://flixcloud.cc/",
-                                "User-Agent" to mobileUserAgent
-                            ),
-                            directFile = true,
-                            label = "[$tag] 720p Optimized$sizeLabel",
-                            provider = "reanime",
-                            audioLangs = langTitle,
-                            title = filename,
-                            sizeFormatted = sizeHuman.ifBlank { null }
-                        )
+                        sizeBytes = sizeBytes,
+                        sizeFormatted = sizeHuman,
+                        mirrorName = if (serverTag.isNotBlank()) "FlixCloud ($serverTag)" else "FlixCloud"
                     )
                 }
-
-                results
             }
-        } catch (e: Exception) {
-            probeTracker?.recordStreamException(e)
-            emptyList()
+
+            val anikotoDubDeferred = async {
+                if (!hasMegaPlay && anilistId == null && title.isNullOrBlank()) return@async emptyList()
+                try {
+                    megaPlayClient.resolveEpisodePlayback(
+                        anilistId = anilistId,
+                        title = title,
+                        episodeNumber = episodeNumber,
+                        isDub = true
+                    ).streams.map { it.copy(provider = "reanime", mirrorName = "Anikoto") }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+
+            val anikotoSubDeferred = async {
+                if (!hasMegaPlay && anilistId == null && title.isNullOrBlank()) return@async emptyList()
+                try {
+                    megaPlayClient.resolveEpisodePlayback(
+                        anilistId = anilistId,
+                        title = title,
+                        episodeNumber = episodeNumber,
+                        isDub = false
+                    ).streams.map { it.copy(provider = "reanime", mirrorName = "Anikoto") }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+
+            val flixResults = flixDeferred.awaitAll().filterNotNull()
+            val anikotoResults = anikotoDubDeferred.await() + anikotoSubDeferred.await()
+            val combined = (flixResults + anikotoResults).distinctBy { "${it.url}#${it.audioLangs}" }
+            combined.sortedByDescending { it.directFile }
         }
+    }
+
+    private fun probeDirectContentSize(url: String, referer: String): Pair<Long?, String?> {
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", referer)
+                .header("Range", "bytes=0-0")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) return@use Pair(null, null)
+                val contentRange = resp.header("Content-Range")
+                val totalFromRange = contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                val contentLength = resp.header("Content-Length")?.trim()?.toLongOrNull()
+                val totalBytes = totalFromRange ?: if (resp.code == 200) contentLength else null
+                if (totalBytes != null && totalBytes > 0L) {
+                    val mb = totalBytes / (1024.0 * 1024.0)
+                    val formatted = if (mb >= 1024.0) {
+                        String.format(java.util.Locale.US, "%.2f GB", mb / 1024.0)
+                    } else {
+                        String.format(java.util.Locale.US, "%.0f MB", mb)
+                    }
+                    Pair(totalBytes, formatted)
+                } else {
+                    Pair(null, null)
+                }
+            }
+        } catch (_: Exception) {
+            Pair(null, null)
+        }
+    }
+
+    private suspend fun resolveFlixPlaybackBundle(
+        accessId: String,
+        isDub: Boolean,
+        probeTracker: ProviderProbeTracker? = null
+    ): FlixPlaybackBundle = withContext(Dispatchers.IO) {
+        val (meta, subsAndVtt) = coroutineScope {
+            val metaDeferred = async {
+                FlixCloudHlsResolver.fetchMetadataV2(client, accessId, mobileUserAgent, probeTracker)
+            }
+            val subsDeferred = async {
+                FlixCloudHlsResolver.parseEmbedSubtitlesAndVtt(client, accessId, mobileUserAgent)
+            }
+            metaDeferred.await() to subsDeferred.await()
+        }
+
+        val langTitle = if (isDub) "English Dub" else "Japanese Sub"
+        val tag = if (isDub) "DUB" else "SUB"
+        val resolution = meta?.resolution ?: "1080p"
+        val sizeHuman = meta?.sizeHuman ?: ""
+        val sizeLabel = if (sizeHuman.isNotBlank()) " [$sizeHuman]" else ""
+        val filename = meta?.filename
+        val isMkv = (filename?.endsWith(".mp4", ignoreCase = true) != true)
+
+        val (directCdnUrl, hlsResult) = coroutineScope {
+            val directDeferred = async {
+                if (meta != null) {
+                    FlixCloudHlsResolver.resolveDirectDownloadUrl(
+                        redirectClient = redirectClient,
+                        accessId = accessId,
+                        meta = meta,
+                        userAgent = mobileUserAgent
+                    )
+                } else {
+                    null
+                }
+            }
+            val hlsDeferred = async {
+                FlixCloudHlsResolver.resolveHlsPlayback(
+                    client = client,
+                    accessId = accessId,
+                    userAgent = mobileUserAgent,
+                    preParsedSubsAndVtt = subsAndVtt
+                )
+            }
+            directDeferred.await() to hlsDeferred.await()
+        }
+
+        val streams = mutableListOf<StreamSource>()
+
+        if (hlsResult != null) {
+            val hlsHeaders = hlsResult.headers.ifEmpty {
+                mapOf(
+                    "Referer" to "https://flixcloud.cc/",
+                    "Origin" to "https://flixcloud.cc",
+                    "User-Agent" to mobileUserAgent
+                )
+            }
+            streams.add(
+                StreamSource(
+                    quality = resolution,
+                    format = "HLS",
+                    url = hlsResult.masterM3u8Url,
+                    headers = hlsHeaders,
+                    directFile = false,
+                    label = "[$tag] $resolution HLS$sizeLabel",
+                    provider = "reanime",
+                    audioLangs = langTitle,
+                    title = filename,
+                    sizeFormatted = sizeHuman.ifBlank { null },
+                    mirrorName = "FlixCloud-HLS:$accessId"
+                )
+            )
+        }
+
+        if (!directCdnUrl.isNullOrBlank()) {
+            streams.add(
+                StreamSource(
+                    quality = resolution,
+                    format = if (isMkv) "MKV" else "MP4",
+                    url = directCdnUrl,
+                    headers = mapOf(
+                        "Referer" to "https://flixcloud.cc/",
+                        "User-Agent" to mobileUserAgent
+                    ),
+                    directFile = true,
+                    label = "[$tag] $resolution Direct$sizeLabel",
+                    provider = "reanime",
+                    audioLangs = langTitle,
+                    title = filename,
+                    sizeFormatted = sizeHuman.ifBlank { null },
+                    mirrorName = "FlixCloud:$accessId"
+                )
+            )
+        }
+
+        if (streams.isEmpty()) {
+            return@withContext FlixPlaybackBundle()
+        }
+
+        FlixPlaybackBundle(
+            streams = streams,
+            subtitles = hlsResult?.subtitles ?: subsAndVtt.first,
+            thumbnailsVttUrl = hlsResult?.thumbnailsVttUrl ?: subsAndVtt.second
+        )
     }
 }

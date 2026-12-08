@@ -22,7 +22,8 @@ data class MediaItem(
     val backdropUrl: String? = null,
     val overview: String? = null,
     val genres: List<String> = emptyList(),
-    val provider: String = "tmdb"
+    val provider: String = "tmdb",
+    val logoUrl: String? = null
 )
 
 data class ProviderCatalogGenre(

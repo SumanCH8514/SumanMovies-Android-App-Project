@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.3] - 2026-12-08
+
+### Overview
+Brings **Anikoto (MegaPlay)** streaming with automatic **English Dub → Sub → FlixCloud** fallback to the ReAnime player, replaces Home hero titles with official movie & series logos, remembers your active provider in **Continue Watching**, and upgrades the player loading card with a **Backdrop Image** toggle, title logo, and clockwise 4-edge neon perimeter chase animation.
+
+### Added
+- **Anikoto Playback Server on ReAnime**: Stream directly from Anikoto with English Dub prioritized by default and automatic fallback to Japanese Sub and FlixCloud.
+- **Home Hero Title Logos**: Displays official movie and series logos on the Home hero carousel with automatic text fallback.
+- **Backdrop Image Player Setting**: Toggle **Backdrop Image** in Player Settings to display the title's backdrop poster while loading instead of a black screen.
+- **Neon Edge Buffer Card & Title Logo**: Replaced the round spinner in the buffering card with the movie/series logo and a clockwise 4-edge neon perimeter chase loader.
+- **Continue Watching Provider Memory**: Clicking any item in Continue Watching resumes from the exact streaming server and audio preference you were previously watching.
+- **Top-Right Episode Selector**: Added an Episodes shortcut icon before the External Player button in the top-right bar for series, anime, and dramas.
+
+### Changed
+- **Grouped ReAnime Server Modal**: Shows the **Currently Playing** server at the top alongside grouped **HD-1**, **HD-2**, and **Anikoto** (`Dub` / `Sub`) sections.
+- **Clean Anime Subtitles**: Styled ReAnime subtitles with crisp white bold text and a black outline without dark background boxes.
+
+### Fixed
+- Fixed **FlixCloud** returning a `404` page by properly framing embed requests.
+- Fixed **ReAnime** episode lists showing a single fallback banner instead of per-episode thumbnails.
+
+---
+
 ## [1.2.2 + TV 1.0.0] - 2026-12-05
 
 ### Overview

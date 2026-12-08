@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -280,17 +285,31 @@ private fun HeroSlide(
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Text(
-                text = item.title,
-                color = TextPrimary,
-                fontWeight = FontWeight.Black,
-                fontSize = 26.sp,
-                lineHeight = 32.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            var isLogoError by remember(item.logoUrl) { mutableStateOf(false) }
+            if (!item.logoUrl.isNullOrBlank() && !isLogoError) {
+                AsyncImage(
+                    model = item.logoUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                    modifier = Modifier
+                        .widthIn(max = 260.dp)
+                        .heightIn(min = 36.dp, max = 72.dp),
+                    onError = { isLogoError = true }
+                )
+            } else {
+                Text(
+                    text = item.title,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 26.sp,
+                    lineHeight = 32.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 

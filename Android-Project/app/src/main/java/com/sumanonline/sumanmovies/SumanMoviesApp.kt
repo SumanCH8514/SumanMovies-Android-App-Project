@@ -1,7 +1,10 @@
 package com.sumanonline.sumanmovies
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.os.Bundle
+import java.lang.ref.WeakReference
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.sumanonline.sumanmovies.data.auth.GoogleAuthManager
@@ -13,6 +16,7 @@ import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
+import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClient
@@ -70,6 +74,9 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
     lateinit var animeXinClient: AnimeXinMobileClient
         private set
 
+    lateinit var hiStreamClient: HiStreamMobileClient
+        private set
+
     lateinit var downloadManager: AppDownloadManager
         private set
 
@@ -89,10 +96,33 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var currentActivityRef: WeakReference<Activity>? = null
+
+    fun getCurrentActivity(): Activity? = currentActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                currentActivityRef = WeakReference(activity)
+            }
+            override fun onActivityStarted(activity: Activity) {
+                currentActivityRef = WeakReference(activity)
+            }
+            override fun onActivityResumed(activity: Activity) {
+                currentActivityRef = WeakReference(activity)
+            }
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {
+                if (currentActivityRef?.get() == activity) {
+                    currentActivityRef = null
+                }
+            }
+        })
 
         database = AppDatabase.getInstance(this)
         preferencesManager = AppPreferencesManager(this)
@@ -107,6 +137,7 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         moviesLeechClient = MoviesLeechMobileClient()
         moviesModClient = MoviesModMobileClient()
         animeXinClient = AnimeXinMobileClient()
+        hiStreamClient = HiStreamMobileClient()
         downloadManager = AppDownloadManager(this, database.downloadDao(), preferencesManager)
         serverSelectionManager = ServerSelectionManager(this)
         val searchHistoryManager = com.sumanonline.sumanmovies.data.repository.SearchHistoryManager(this)
@@ -131,7 +162,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             kmdlClient = kmdlClient,
             moviesLeechClient = moviesLeechClient,
             moviesModClient = moviesModClient,
-            animeXinClient = animeXinClient
+            animeXinClient = animeXinClient,
+            hiStreamClient = hiStreamClient
         )
         mediaRepository = MediaRepository(
             database = database,
@@ -149,6 +181,7 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             moviesLeechClient = moviesLeechClient,
             moviesModClient = moviesModClient,
             animeXinClient = animeXinClient,
+            hiStreamClient = hiStreamClient,
             userSyncManager = userSyncManager
         )
     }

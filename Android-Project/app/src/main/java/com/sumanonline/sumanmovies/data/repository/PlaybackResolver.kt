@@ -12,7 +12,9 @@ import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
+import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
+import com.sumanonline.sumanmovies.data.remote.megaplay.MegaPlayAnikotoClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
@@ -37,9 +39,11 @@ class PlaybackResolver(
     private val kmdlClient: KMDLMobileClient = KMDLMobileClient(),
     private val moviesLeechClient: MoviesLeechMobileClient = MoviesLeechMobileClient(),
     private val moviesModClient: MoviesModMobileClient = MoviesModMobileClient(),
-    private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient()
+    private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient(),
+    private val hiStreamClient: HiStreamMobileClient = HiStreamMobileClient()
 ) {
     private val dramachiClient = DramachiMobileClient()
+    private val megaPlayClient = MegaPlayAnikotoClient()
     private val serverCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServerState>>()
     private val cacheTtlMs = 15 * 60 * 1000L
 
@@ -81,7 +85,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -94,6 +98,7 @@ class PlaybackResolver(
                     StreamingServer.MOVIESLEECH -> resolveMoviesLeech(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.MOVIESMOD -> resolveMoviesMod(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.HISTREAM -> resolveHiStream(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.NXSHA -> emptyList<StreamSource>() to emptyList<SubtitleTrack>()
                 }
 
@@ -745,6 +750,30 @@ class PlaybackResolver(
             }
         }
 
+        val targetEp = if (isMovie) 1 else (absoluteEpisode ?: episode)
+        val aniInt = resolvedAniListId?.toIntOrNull()
+        val fallbackTitle = cleanAnimeTitle.ifBlank { title }
+        val dubBundle = megaPlayClient.resolveEpisodePlayback(
+            anilistId = aniInt,
+            title = fallbackTitle,
+            episodeNumber = targetEp,
+            isDub = true
+        )
+        if (dubBundle.streams.isNotEmpty()) {
+            tracker.markContentMatched()
+            return Pair(dubBundle.streams, dubBundle.subtitles)
+        }
+        val subBundle = megaPlayClient.resolveEpisodePlayback(
+            anilistId = aniInt,
+            title = fallbackTitle,
+            episodeNumber = targetEp,
+            isDub = false
+        )
+        if (subBundle.streams.isNotEmpty()) {
+            tracker.markContentMatched()
+            return Pair(subBundle.streams, subBundle.subtitles)
+        }
+
         return Pair(emptyList(), emptyList())
     }
 
@@ -1032,6 +1061,27 @@ class PlaybackResolver(
                 stream.copy(url = verifiedMainUrl, mirrors = filteredMirrors)
             }
         }.awaitAll().filterNotNull()
+    }
+
+    private suspend fun resolveHiStream(
+        title: String,
+        season: Int,
+        episode: Int,
+        providerId: String?,
+        releaseYear: String? = null,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val isMovie = (season == 0)
+        val streams = hiStreamClient.resolveStreams(
+            idOrSlug = providerId.orEmpty(),
+            season = season,
+            episode = episode,
+            title = title,
+            releaseYear = releaseYear,
+            isMovie = isMovie,
+            probeTracker = tracker
+        )
+        return streams to emptyList()
     }
 
     private fun determineBestQuality(streams: List<StreamSource>): String {

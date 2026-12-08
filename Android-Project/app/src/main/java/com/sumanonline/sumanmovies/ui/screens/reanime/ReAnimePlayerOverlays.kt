@@ -61,6 +61,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -2081,13 +2082,13 @@ internal fun ReAnimeFullscreenQualityDrawer(
                 ) {
                     Column {
                         Text(
-                            text = "Quality & Servers",
+                            text = "Streaming Servers",
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Select streaming server, audio & quality",
+                            text = "Select streaming server & audio language",
                             color = Color(0xFF94A3B8),
                             fontSize = 11.sp
                         )
@@ -2114,181 +2115,160 @@ internal fun ReAnimeFullscreenQualityDrawer(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val srvList = state.playbackInfo?.servers.orEmpty()
-                    if (srvList.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "STREAMING SERVERS",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        items(srvList) { srv ->
-                            val currentServer = state.selectedServer
-                            val isSel = currentServer != null &&
-                                srv.serverName == currentServer.serverName &&
-                                srv.dataType.equals(currentServer.dataType, ignoreCase = true)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) GoldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D))
-                                    .border(
-                                        BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF1F1F27)),
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        onSwitchServer(srv)
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (isSel) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF22C55E))
+                    item {
+                        ReAnimeServerSectionsContent(
+                            state = state,
+                            onSwitchServer = onSwitchServer,
+                            onDismiss = onDismiss
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReAnimeServerSectionsContent(
+    state: ReAnimeDetailsUiState,
+    onSwitchServer: (ReAnimeServerOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val currentServer = state.selectedServer
+    val srvList = state.playbackInfo?.servers.orEmpty()
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (currentServer != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "CURRENTLY PLAYING",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(GoldenAccent.copy(alpha = 0.16f))
+                        .border(BorderStroke(1.dp, GoldenAccent), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = currentServer.serverName,
+                            color = GoldenAccent,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("•", color = GoldenAccent.copy(alpha = 0.7f), fontSize = 11.sp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (currentServer.dataType.equals("dub", ignoreCase = true)) "English Dub" else "Japanese Sub",
+                            color = GoldenAccent.copy(alpha = 0.92f),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Text(
+                        text = "ACTIVE",
+                        color = Color(0xFF22C55E),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp
+                    )
+                }
+            }
+        }
+
+        if (srvList.isNotEmpty()) {
+            val priorityOrder = listOf("HD-1", "HD-2", "Anikoto")
+            val grouped = srvList.groupBy { it.serverName.trim().ifBlank { "Server" } }
+            val orderedNames = buildList {
+                for (name in priorityOrder) {
+                    grouped.keys.firstOrNull { it.equals(name, ignoreCase = true) }?.let { add(it) }
+                }
+                for (name in grouped.keys) {
+                    if (none { it.equals(name, ignoreCase = true) }) {
+                        add(name)
+                    }
+                }
+            }
+
+            orderedNames.forEach { groupName ->
+                val options = grouped[groupName].orEmpty()
+                    .distinctBy { it.dataType.lowercase() }
+                    .sortedBy { if (it.dataType.equals("dub", ignoreCase = true)) 0 else 1 }
+
+                if (options.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = groupName.uppercase(),
+                            color = Color(0xFF94A3B8),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            options.forEach { srv ->
+                                val isSel = currentServer != null &&
+                                    srv.serverName.equals(currentServer.serverName, ignoreCase = true) &&
+                                    srv.dataType.equals(currentServer.dataType, ignoreCase = true)
+                                val isDub = srv.dataType.equals("dub", ignoreCase = true)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSel) GoldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D))
+                                        .border(
+                                            BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF1F1F27)),
+                                            RoundedCornerShape(10.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        .clickable {
+                                            onSwitchServer(srv)
+                                            onDismiss()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (isDub) "Dub" else "Sub",
+                                            color = if (isSel) GoldenAccent else Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = if (isDub) "English Dub" else "Japanese Sub",
+                                            color = if (isSel) GoldenAccent.copy(alpha = 0.85f) else Color(0xFF94A3B8),
+                                            fontSize = 10.5.sp
+                                        )
                                     }
-                                    Text(
-                                        text = srv.serverName,
-                                        color = if (isSel) GoldenAccent else Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("•", color = TextMuted, fontSize = 11.sp)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (srv.dataType.equals("dub", ignoreCase = true)) "English Dub" else "Japanese Sub",
-                                        color = if (isSel) GoldenAccent.copy(alpha = 0.9f) else Color(0xFF94A3B8),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                if (isSel) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = GoldenAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val directStreams = state.playbackInfo?.directStreams.orEmpty()
-                    if (directStreams.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "AVAILABLE RESOLUTIONS",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        items(directStreams) { st ->
-                            val selectedStream = state.selectedStream
-                            val isSel = !state.isWebEmbedMode &&
-                                selectedStream != null &&
-                                selectedStream.url == st.url &&
-                                selectedStream.quality == st.quality
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) GoldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D))
-                                    .border(
-                                        BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF1F1F27)),
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        if (state.isWebEmbedMode) onTogglePlayerMode()
-                                        onSelectStream(st)
-                                        onDismiss()
+                                    if (isSel) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = GoldenAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = st.label.ifBlank { "${st.quality} (${st.format})" },
-                                        color = if (isSel) GoldenAccent else Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "${st.format} · ${st.audioLangs ?: "Direct Stream"}",
-                                        color = Color(0xFF94A3B8),
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                if (isSel) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = GoldenAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (!state.playbackInfo?.embedUrl.isNullOrBlank()) {
-                        item {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (state.isWebEmbedMode) GoldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D))
-                                    .border(
-                                        BorderStroke(1.dp, if (state.isWebEmbedMode) GoldenAccent else Color(0xFF1F1F27)),
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        onTogglePlayerMode()
-                                        onDismiss()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = if (state.isWebEmbedMode) "Switch to Native Player" else "Use Web Embed Backup",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = if (state.isWebEmbedMode) "Currently using WebView embed" else "Fallback if native playback has codec issues",
-                                        color = Color(0xFF94A3B8),
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                if (state.isWebEmbedMode) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Active",
-                                        tint = GoldenAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
                                 }
                             }
                         }
@@ -3217,7 +3197,7 @@ internal fun ReAnimeQualityBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Quality & Servers",
+                    text = "Streaming Servers",
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
@@ -3237,143 +3217,11 @@ internal fun ReAnimeQualityBottomSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Text(
-                text = "STREAMING SERVERS",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+            ReAnimeServerSectionsContent(
+                state = state,
+                onSwitchServer = onSwitchServer,
+                onDismiss = onDismiss
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val srvList = state.playbackInfo?.servers ?: emptyList()
-            if (srvList.isNotEmpty()) {
-                srvList.forEach { srv ->
-                    val currentServer = state.selectedServer
-                    val isSel = currentServer != null &&
-                        srv.serverName == currentServer.serverName &&
-                        srv.dataType.equals(currentServer.dataType, ignoreCase = true)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSel) GoldenAccent.copy(alpha = 0.14f) else Color(0xFF1E1E24))
-                            .border(
-                                BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF2A2A32)),
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                onSwitchServer(srv)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = srv.serverName,
-                                color = if (isSel) GoldenAccent else Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("•", color = TextMuted, fontSize = 11.sp)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (srv.dataType.equals("dub", ignoreCase = true)) "English Dub" else "Japanese Sub",
-                                color = if (isSel) GoldenAccent.copy(alpha = 0.9f) else TextSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        if (isSel) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "Selected",
-                                tint = GoldenAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-            }
-
-            val directStreams = state.playbackInfo?.directStreams.orEmpty()
-            if (directStreams.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("RESOLUTIONS", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                directStreams.forEach { st ->
-                    val selectedStream = state.selectedStream
-                    val isSel = !state.isWebEmbedMode &&
-                        selectedStream != null &&
-                        selectedStream.url == st.url &&
-                        selectedStream.quality == st.quality
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSel) GoldenAccent.copy(alpha = 0.14f) else Color(0xFF1E1E24))
-                            .border(BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF2A2A32)), RoundedCornerShape(10.dp))
-                            .clickable {
-                                if (state.isWebEmbedMode) onTogglePlayerMode()
-                                onSelectStream(st)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = st.label.ifBlank { "${st.quality} (${st.format})" },
-                            color = if (isSel) GoldenAccent else Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                        )
-                        if (isSel) {
-                            Icon(Icons.Default.Check, contentDescription = "Selected", tint = GoldenAccent, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
-            }
-
-            if (!state.playbackInfo?.embedUrl.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (state.isWebEmbedMode) GoldenAccent.copy(alpha = 0.14f) else Color(0xFF1E1E24))
-                        .border(BorderStroke(1.dp, if (state.isWebEmbedMode) GoldenAccent else Color(0xFF2A2A32)), RoundedCornerShape(10.dp))
-                        .clickable {
-                            onTogglePlayerMode()
-                            onDismiss()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = if (state.isWebEmbedMode) "Switch to Native Player" else "Use Web Embed Backup",
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (state.isWebEmbedMode) "Currently using WebView embed" else "Fallback if native playback has issues",
-                            color = TextMuted,
-                            fontSize = 11.sp
-                        )
-                    }
-                    if (state.isWebEmbedMode) {
-                        Icon(Icons.Default.Check, contentDescription = "Active", tint = GoldenAccent, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
         }
     }
 }
@@ -3505,11 +3353,34 @@ internal fun ReAnimeDownloadBottomSheet(
                 title = "Episode ${state.currentlyPlayingEpisode}"
             )
 
-            val availableStreams = state.playbackInfo?.directStreams ?: emptyList()
+            val availableStreams = state.downloadOptions
+                .ifEmpty { state.playbackInfo?.directStreams ?: emptyList() }
+                .sortedByDescending { it.directFile }
+
+            if (state.isLoadingDownloadOptions && state.downloadOptions.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = GoldenAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Fetching ReAnime download servers & file sizes...",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
 
             if (availableStreams.isNotEmpty()) {
                 Text(
-                    text = "SELECT DOWNLOAD QUALITY",
+                    text = "REANIME DOWNLOAD SERVERS",
                     color = TextMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
@@ -3517,6 +3388,12 @@ internal fun ReAnimeDownloadBottomSheet(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 availableStreams.forEach { st ->
+                    val formatTag = st.format.ifBlank { if (st.directFile) "MKV" else "HLS" }.uppercase()
+                    val qualityTag = st.quality.ifBlank { "1080p" }
+                    val sizeTag = st.sizeFormatted?.takeIf { it.isNotBlank() }
+                    val serverTag = st.mirrorName?.takeIf { it.isNotBlank() } ?: if (st.directFile) "FlixCloud" else "ReAnime"
+                    val langTag = st.audioLangs?.takeIf { it.isNotBlank() } ?: "Multi Audio"
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3532,15 +3409,75 @@ internal fun ReAnimeDownloadBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(if (st.directFile) Color(0xFF16A34A).copy(alpha = 0.22f) else Color(0xFF2563EB).copy(alpha = 0.22f))
+                                        .border(
+                                            BorderStroke(
+                                                1.dp,
+                                                if (st.directFile) Color(0xFF4ADE80).copy(alpha = 0.45f) else Color(0xFF60A5FA).copy(alpha = 0.45f)
+                                            ),
+                                            RoundedCornerShape(4.dp)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = formatTag,
+                                        color = if (st.directFile) Color(0xFF4ADE80) else Color(0xFF93C5FD),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF27272A))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = qualityTag,
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (sizeTag != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(GoldenAccent.copy(alpha = 0.18f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = sizeTag,
+                                            color = GoldenAccent,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                             Text(
-                                text = st.label.ifBlank { "${st.quality} (${st.format})" },
+                                text = st.title?.takeIf { it.isNotBlank() } ?: st.label.ifBlank { "$qualityTag ($formatTag)" },
                                 color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = st.audioLangs ?: "Lossless direct stream",
+                                text = "$serverTag • $langTag",
                                 color = TextMuted,
                                 fontSize = 11.sp
                             )

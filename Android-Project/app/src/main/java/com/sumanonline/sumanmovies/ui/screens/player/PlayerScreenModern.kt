@@ -52,16 +52,19 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +84,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -92,6 +96,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -106,10 +112,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,6 +133,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.data.models.Episode
@@ -513,6 +530,7 @@ fun MoviePlayerScreen(
     var sliderPosition by remember { mutableFloatStateOf(0f) }
     var isMuted by remember { mutableStateOf(false) }
     var isSpeedDialogOpen by remember { mutableStateOf(false) }
+    var isPlayerSettingsOpen by remember { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -521,6 +539,26 @@ fun MoviePlayerScreen(
     )
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val subFontSizeSp by viewModel.preferencesManager.subtitleFontSizeSp.collectAsState()
+    val subTextColor by viewModel.preferencesManager.subtitleTextColor.collectAsState()
+    val subEdgeType by viewModel.preferencesManager.subtitleEdgeType.collectAsState()
+    val subEdgeColor by viewModel.preferencesManager.subtitleEdgeColor.collectAsState()
+    val subBgOpacity by viewModel.preferencesManager.subtitleBackgroundOpacity.collectAsState()
+    val subBoldText by viewModel.preferencesManager.subtitleBoldText.collectAsState()
+    val showPlayerBackdrop by viewModel.preferencesManager.showPlayerBackdrop.collectAsState()
+
+    LaunchedEffect(playerViewRef, subFontSizeSp, subTextColor, subEdgeType, subEdgeColor, subBgOpacity, subBoldText) {
+        applyPlayerSubtitleStyle(
+            playerView = playerViewRef,
+            fontSizeSp = subFontSizeSp,
+            textColorKey = subTextColor,
+            edgeTypeKey = subEdgeType,
+            edgeColorKey = subEdgeColor,
+            bgOpacity = subBgOpacity,
+            isBold = subBoldText
+        )
+    }
+
     val isInPipMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         (context as? Activity)?.isInPictureInPictureMode == true
     } else {
@@ -529,7 +567,8 @@ fun MoviePlayerScreen(
     val hasOpenOverlay = uiState.isStreamsDrawerOpen ||
         uiState.isAudioTracksModalOpen ||
         uiState.isSubtitlesModalOpen ||
-        isSpeedDialogOpen
+        isSpeedDialogOpen ||
+        isPlayerSettingsOpen
     val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
 
     LaunchedEffect(resizeModeIndex) {
@@ -643,7 +682,8 @@ fun MoviePlayerScreen(
 
         ModernPlayerLoader(
             uiState = uiState,
-            playbackState = playbackState
+            playbackState = playbackState,
+            showBackdrop = showPlayerBackdrop
         )
 
         ModernEmptyStreamsOverlay(
@@ -746,7 +786,53 @@ fun MoviePlayerScreen(
                         }
                     }
 
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isEpisodicMedia = uiState.mediaType == MediaType.SERIES ||
+                            uiState.mediaType == MediaType.ANIME ||
+                            uiState.mediaType == MediaType.DRAMA
+                        if (isEpisodicMedia) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                    .clickable {
+                                        viewModel.toggleEpisodesDrawer()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FormatListBulleted,
+                                    contentDescription = "Episodes",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
 
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                .clickable {
+                                    viewModel.openExternalPlayer(context)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = "Open in External Player",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (!playbackState.isBuffering) {
@@ -882,12 +968,16 @@ fun MoviePlayerScreen(
                                 )
                             }
 
-                            val providerName = uiState.serverDisplayName?.takeIf { it.isNotBlank() }
-                                ?: uiState.currentStream?.provider?.let { p ->
-                                    StreamingServer.entries.firstOrNull { it.id.equals(p, ignoreCase = true) }?.displayName
-                                        ?: p.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-                                }
-                                ?: uiState.selectedServer.displayName
+                            val providerName = if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
+                                "Anikoto"
+                            } else {
+                                uiState.serverDisplayName?.takeIf { it.isNotBlank() }
+                                    ?: uiState.currentStream?.provider?.let { p ->
+                                        StreamingServer.entries.firstOrNull { it.id.equals(p, ignoreCase = true) }?.displayName
+                                            ?: p.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                                    }
+                                    ?: uiState.selectedServer.displayName
+                            }
 
                             PlayerProviderBadge(
                                 providerName = providerName,
@@ -1045,12 +1135,12 @@ fun MoviePlayerScreen(
                             }
 
                             IconButton(
-                                onClick = { viewModel.openExternalPlayer(context) },
+                                onClick = { isPlayerSettingsOpen = true },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = "Open in External Player",
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Player Settings",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1067,7 +1157,8 @@ fun MoviePlayerScreen(
                 !uiState.isStreamsDrawerOpen &&
                 !uiState.isAudioTracksModalOpen &&
                 !uiState.isSubtitlesModalOpen &&
-                !isSpeedDialogOpen,
+                !isSpeedDialogOpen &&
+                !isPlayerSettingsOpen,
             enter = fadeIn(tween(200)) + slideInHorizontally(tween(200)) { it / 2 },
             exit = fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 2 },
             modifier = Modifier
@@ -1113,7 +1204,13 @@ fun MoviePlayerScreen(
 
         GestureFeedbackOverlay(state = gestureHolder.uiState)
 
-        DrawersAndDialogs(viewModel, isSpeedDialogOpen, onDismissSpeedDialog = { isSpeedDialogOpen = false })
+        DrawersAndDialogs(
+            viewModel = viewModel,
+            isSpeedDialogOpen = isSpeedDialogOpen,
+            onDismissSpeedDialog = { isSpeedDialogOpen = false },
+            isPlayerSettingsOpen = isPlayerSettingsOpen,
+            onDismissPlayerSettings = { isPlayerSettingsOpen = false }
+        )
     }
 }
 
@@ -1144,6 +1241,7 @@ fun SeriesPlayerScreen(
     var sliderPosition by remember { mutableFloatStateOf(0f) }
     var isMuted by remember { mutableStateOf(false) }
     var isSpeedDialogOpen by remember { mutableStateOf(false) }
+    var isPlayerSettingsOpen by remember { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
     val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -1152,6 +1250,26 @@ fun SeriesPlayerScreen(
     )
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val subFontSizeSp by viewModel.preferencesManager.subtitleFontSizeSp.collectAsState()
+    val subTextColor by viewModel.preferencesManager.subtitleTextColor.collectAsState()
+    val subEdgeType by viewModel.preferencesManager.subtitleEdgeType.collectAsState()
+    val subEdgeColor by viewModel.preferencesManager.subtitleEdgeColor.collectAsState()
+    val subBgOpacity by viewModel.preferencesManager.subtitleBackgroundOpacity.collectAsState()
+    val subBoldText by viewModel.preferencesManager.subtitleBoldText.collectAsState()
+    val showPlayerBackdrop by viewModel.preferencesManager.showPlayerBackdrop.collectAsState()
+
+    LaunchedEffect(playerViewRef, subFontSizeSp, subTextColor, subEdgeType, subEdgeColor, subBgOpacity, subBoldText) {
+        applyPlayerSubtitleStyle(
+            playerView = playerViewRef,
+            fontSizeSp = subFontSizeSp,
+            textColorKey = subTextColor,
+            edgeTypeKey = subEdgeType,
+            edgeColorKey = subEdgeColor,
+            bgOpacity = subBgOpacity,
+            isBold = subBoldText
+        )
+    }
+
     val isInPipMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         (context as? Activity)?.isInPictureInPictureMode == true
     } else {
@@ -1161,7 +1279,8 @@ fun SeriesPlayerScreen(
         uiState.isStreamsDrawerOpen ||
         uiState.isAudioTracksModalOpen ||
         uiState.isSubtitlesModalOpen ||
-        isSpeedDialogOpen
+        isSpeedDialogOpen ||
+        isPlayerSettingsOpen
     val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
     val episodesListState = rememberLazyListState()
 
@@ -1310,7 +1429,8 @@ fun SeriesPlayerScreen(
 
         ModernPlayerLoader(
             uiState = uiState,
-            playbackState = playbackState
+            playbackState = playbackState,
+            showBackdrop = showPlayerBackdrop
         )
 
         ModernEmptyStreamsOverlay(
@@ -1415,23 +1535,52 @@ fun SeriesPlayerScreen(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.5f))
-                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
-                            .clickable {
-                                viewModel.toggleEpisodesDrawer()
-                            },
-                        contentAlignment = Alignment.Center
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.FormatListBulleted,
-                            contentDescription = "Episodes",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        val isEpisodicMedia = uiState.mediaType == MediaType.SERIES ||
+                            uiState.mediaType == MediaType.ANIME ||
+                            uiState.mediaType == MediaType.DRAMA
+                        if (isEpisodicMedia) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                    .clickable {
+                                        viewModel.toggleEpisodesDrawer()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FormatListBulleted,
+                                    contentDescription = "Episodes",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                .clickable {
+                                    viewModel.openExternalPlayer(context)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = "Open in External Player",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1659,12 +1808,16 @@ fun SeriesPlayerScreen(
                                 )
                             }
 
-                            val providerName = uiState.serverDisplayName?.takeIf { it.isNotBlank() }
-                                ?: uiState.currentStream?.provider?.let { p ->
-                                    StreamingServer.entries.firstOrNull { it.id.equals(p, ignoreCase = true) }?.displayName
-                                        ?: p.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-                                }
-                                ?: uiState.selectedServer.displayName
+                            val providerName = if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
+                                "Anikoto"
+                            } else {
+                                uiState.serverDisplayName?.takeIf { it.isNotBlank() }
+                                    ?: uiState.currentStream?.provider?.let { p ->
+                                        StreamingServer.entries.firstOrNull { it.id.equals(p, ignoreCase = true) }?.displayName
+                                            ?: p.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                                    }
+                                    ?: uiState.selectedServer.displayName
+                            }
 
                             PlayerProviderBadge(
                                 providerName = providerName,
@@ -1844,12 +1997,12 @@ fun SeriesPlayerScreen(
                             }
 
                             IconButton(
-                                onClick = { viewModel.openExternalPlayer(context) },
+                                onClick = { isPlayerSettingsOpen = true },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = "Open in External Player",
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Player Settings",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1867,7 +2020,8 @@ fun SeriesPlayerScreen(
                 !uiState.isStreamsDrawerOpen &&
                 !uiState.isAudioTracksModalOpen &&
                 !uiState.isSubtitlesModalOpen &&
-                !isSpeedDialogOpen,
+                !isSpeedDialogOpen &&
+                !isPlayerSettingsOpen,
             enter = fadeIn(tween(200)) + slideInHorizontally(tween(200)) { it / 2 },
             exit = fadeOut(tween(180)) + slideOutHorizontally(tween(180)) { it / 2 },
             modifier = Modifier
@@ -2275,7 +2429,13 @@ fun SeriesPlayerScreen(
 
         GestureFeedbackOverlay(state = gestureHolder.uiState)
 
-        DrawersAndDialogs(viewModel, isSpeedDialogOpen, onDismissSpeedDialog = { isSpeedDialogOpen = false })
+        DrawersAndDialogs(
+            viewModel = viewModel,
+            isSpeedDialogOpen = isSpeedDialogOpen,
+            onDismissSpeedDialog = { isSpeedDialogOpen = false },
+            isPlayerSettingsOpen = isPlayerSettingsOpen,
+            onDismissPlayerSettings = { isPlayerSettingsOpen = false }
+        )
     }
 }
 
@@ -2283,11 +2443,20 @@ fun SeriesPlayerScreen(
 private fun DrawersAndDialogs(
     viewModel: PlayerViewModel,
     isSpeedDialogOpen: Boolean,
-    onDismissSpeedDialog: () -> Unit
+    onDismissSpeedDialog: () -> Unit,
+    isPlayerSettingsOpen: Boolean,
+    onDismissPlayerSettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
+
+    if (isPlayerSettingsOpen) {
+        ModernPlayerSettingsModal(
+            viewModel = viewModel,
+            onDismiss = onDismissPlayerSettings
+        )
+    }
 
     if (uiState.isAudioTracksModalOpen) {
         Box(
@@ -3135,6 +3304,32 @@ private fun DrawersAndDialogs(
                                                             }
                                                         }
 
+                                                        val domainBadge = extractStreamDomainBadge(stream.url)
+                                                        if (!domainBadge.isNullOrBlank()) {
+                                                            val isR2 = domainBadge == "R2"
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                    .background(
+                                                                        if (isR2) Color(0xFFF97316).copy(alpha = 0.18f)
+                                                                        else Color(0xFF1F1F27)
+                                                                    )
+                                                                    .then(
+                                                                        if (isR2) Modifier.border(1.dp, Color(0xFFF97316).copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                                                        else Modifier
+                                                                    )
+                                                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = domainBadge,
+                                                                    color = if (isR2) Color(0xFFFDBA74) else Color(0xFFC4B5FD),
+                                                                    fontSize = 9.5.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
+                                                        }
+
                                                         if (!stream.codec.isNullOrBlank()) {
                                                             Box(
                                                                 modifier = Modifier
@@ -3641,6 +3836,7 @@ private fun PlayerProviderBadge(
 private fun ModernPlayerLoader(
     uiState: PlayerUiState,
     playbackState: PlayerPlaybackState,
+    showBackdrop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val hasActiveStream = uiState.currentStream != null
@@ -3667,23 +3863,14 @@ private fun ModernPlayerLoader(
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "playerLoaderPulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
+    val borderProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "pulseScale"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 0.32f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
+        label = "borderProgress"
     )
 
     val serverTitle = uiState.serverDisplayName ?: uiState.serverName ?: "Server"
@@ -3738,41 +3925,135 @@ private fun ModernPlayerLoader(
         else -> Pair("Loading...", "Please wait a moment")
     }
 
+    val backdropImage = uiState.backdropUrl?.takeIf { it.isNotBlank() }
+        ?: uiState.episodeStillUrl?.takeIf { it.isNotBlank() }
+        ?: uiState.posterUrl?.takeIf { it.isNotBlank() }
+    val shouldShowBackdrop = showBackdrop && !backdropImage.isNullOrBlank() && !isReadyOrPaused
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(Color.Black.copy(alpha = if (shouldShowBackdrop) 0f else 0.5f)),
         contentAlignment = Alignment.Center
     ) {
+        if (shouldShowBackdrop) {
+            AsyncImage(
+                model = backdropImage,
+                contentDescription = uiState.mediaTitle,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.48f))
+            )
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color(0xE610131A))
-                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), RoundedCornerShape(18.dp))
+                .drawWithCache {
+                    val cornerPx = 18.dp.toPx()
+                    val inset = 1.dp.toPx()
+                    val roundRectPath = Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = inset,
+                                right = size.width - inset,
+                                bottom = size.height - inset,
+                                cornerRadius = CornerRadius(cornerPx, cornerPx)
+                            ),
+                            Path.Direction.Clockwise
+                        )
+                    }
+                    val pathMeasure = PathMeasure().apply {
+                        setPath(roundRectPath, false)
+                    }
+                    val totalLength = pathMeasure.length
+                    val segmentLength = totalLength * 0.34f
+                    val segmentPath = Path()
+                    val neonColors = listOf(
+                        goldenAccent,
+                        Color(0xFF22D3EE),
+                        Color(0xFFFBBF24),
+                        goldenAccent
+                    )
+                    val neonBrush = Brush.sweepGradient(
+                        colors = neonColors,
+                        center = Offset(size.width / 2f, size.height / 2f)
+                    )
+                    val haloStroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                    val bloomStroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                    val coreStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    val baseStroke = Stroke(width = 1.dp.toPx())
+
+                    onDrawWithContent {
+                        drawContent()
+                        drawPath(
+                            path = roundRectPath,
+                            color = Color.White.copy(alpha = 0.09f),
+                            style = baseStroke
+                        )
+                        if (totalLength > 0f) {
+                            val startDist = borderProgress * totalLength
+                            val endDist = startDist + segmentLength
+                            segmentPath.reset()
+                            if (endDist <= totalLength) {
+                                pathMeasure.getSegment(startDist, endDist, segmentPath, true)
+                            } else {
+                                pathMeasure.getSegment(startDist, totalLength, segmentPath, true)
+                                pathMeasure.getSegment(0f, endDist - totalLength, segmentPath, true)
+                            }
+                            drawPath(
+                                path = segmentPath,
+                                brush = neonBrush,
+                                alpha = 0.24f,
+                                style = haloStroke
+                            )
+                            drawPath(
+                                path = segmentPath,
+                                brush = neonBrush,
+                                alpha = 0.52f,
+                                style = bloomStroke
+                            )
+                            drawPath(
+                                path = segmentPath,
+                                brush = neonBrush,
+                                alpha = 1f,
+                                style = coreStroke
+                            )
+                            val headDist = endDist % totalLength
+                            val headPos = pathMeasure.getPosition(headDist)
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.85f),
+                                radius = 2.5.dp.toPx(),
+                                center = headPos
+                            )
+                        }
+                    }
+                }
                 .padding(horizontal = 26.dp, vertical = 20.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(60.dp)
-            ) {
-                Box(
+            var isLogoError by remember(uiState.logoUrl) { mutableStateOf(false) }
+            if (!uiState.logoUrl.isNullOrBlank() && !isLogoError) {
+                AsyncImage(
+                    model = uiState.logoUrl,
+                    contentDescription = uiState.mediaTitle,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(56.dp)
-                        .scale(pulseScale)
-                        .clip(CircleShape)
-                        .background(goldenAccent.copy(alpha = pulseAlpha))
+                        .widthIn(max = 190.dp)
+                        .heightIn(min = 34.dp, max = 64.dp),
+                    onError = { isLogoError = true }
                 )
+            } else {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(46.dp),
-                    color = goldenAccent.copy(alpha = 0.22f),
-                    strokeWidth = 3.5.dp
-                )
-                CircularProgressIndicator(
-                    modifier = Modifier.size(46.dp),
+                    modifier = Modifier.size(40.dp),
                     color = goldenAccent,
-                    strokeWidth = 3.5.dp
+                    strokeWidth = 3.dp
                 )
             }
 
@@ -3963,5 +4244,514 @@ private fun ModernEmptyStreamsOverlay(
                 )
             }
         }
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+private fun applyPlayerSubtitleStyle(
+    playerView: PlayerView?,
+    fontSizeSp: Float,
+    textColorKey: String,
+    edgeTypeKey: String,
+    edgeColorKey: String,
+    bgOpacity: Int,
+    isBold: Boolean
+) {
+    val subView = playerView?.subtitleView ?: return
+    val fgColor = when (textColorKey.uppercase()) {
+        "YELLOW" -> android.graphics.Color.rgb(250, 204, 21)
+        "CYAN" -> android.graphics.Color.rgb(34, 211, 238)
+        "GREEN" -> android.graphics.Color.rgb(74, 222, 128)
+        else -> android.graphics.Color.WHITE
+    }
+    val edgeColor = when (edgeColorKey.uppercase()) {
+        "DARK_GRAY" -> android.graphics.Color.rgb(51, 51, 51)
+        "NAVY" -> android.graphics.Color.rgb(15, 23, 42)
+        "WHITE" -> android.graphics.Color.WHITE
+        else -> android.graphics.Color.BLACK
+    }
+    val edgeType = when (edgeTypeKey.uppercase()) {
+        "DROP_SHADOW" -> CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW
+        "RAISED" -> CaptionStyleCompat.EDGE_TYPE_RAISED
+        "DEPRESSED" -> CaptionStyleCompat.EDGE_TYPE_DEPRESSED
+        "NONE" -> CaptionStyleCompat.EDGE_TYPE_NONE
+        else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
+    }
+    val bgAlpha = (bgOpacity.coerceIn(0, 100) * 255) / 100
+    val bgColor = if (bgAlpha == 0) {
+        android.graphics.Color.TRANSPARENT
+    } else {
+        android.graphics.Color.argb(bgAlpha, 0, 0, 0)
+    }
+    val typeface = if (isBold) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+    subView.setApplyEmbeddedStyles(false)
+    subView.setApplyEmbeddedFontSizes(false)
+    subView.setStyle(
+        CaptionStyleCompat(
+            fgColor,
+            bgColor,
+            android.graphics.Color.TRANSPARENT,
+            edgeType,
+            edgeColor,
+            typeface
+        )
+    )
+    subView.setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+}
+
+@Composable
+private fun ModernPlayerSettingsModal(
+    viewModel: PlayerViewModel,
+    onDismiss: () -> Unit
+) {
+    val prefs = viewModel.preferencesManager
+    val preferredAudio by prefs.preferredAudioLanguage.collectAsState()
+    val preferredSub by prefs.preferredSubtitleLanguage.collectAsState()
+    val subtitlesByDefault by prefs.subtitlesByDefault.collectAsState()
+    val defaultSpeed by prefs.defaultPlaybackSpeed.collectAsState()
+    val autoPlayNext by prefs.autoPlayNextEpisode.collectAsState()
+    val autoSkipIntro by prefs.autoSkipIntro.collectAsState()
+    val autoSkipCredits by prefs.autoSkipCredits.collectAsState()
+    val showPlayerBackdrop by prefs.showPlayerBackdrop.collectAsState()
+
+    val subFontSizeSp by prefs.subtitleFontSizeSp.collectAsState()
+    val subTextColor by prefs.subtitleTextColor.collectAsState()
+    val subEdgeType by prefs.subtitleEdgeType.collectAsState()
+    val subEdgeColor by prefs.subtitleEdgeColor.collectAsState()
+    val subBgOpacity by prefs.subtitleBackgroundOpacity.collectAsState()
+    val subBoldText by prefs.subtitleBoldText.collectAsState()
+
+    val audioOptions = listOf("English", "Japanese", "Hindi", "Spanish", "French", "Arabic", "Korean", "German")
+    val subtitleOptions = listOf("English", "Japanese", "Hindi", "Spanish", "French", "Arabic", "Korean", "None")
+    val speedOptions = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+    val fontSizeOptions = listOf("Small" to 14f, "Medium" to 18f, "Large" to 22f, "XL" to 26f)
+    val textColorOptions = listOf(
+        Triple("WHITE", "White", Color.White),
+        Triple("YELLOW", "Yellow", Color(0xFFFACC15)),
+        Triple("CYAN", "Cyan", Color(0xFF22D3EE)),
+        Triple("GREEN", "Green", Color(0xFF4ADE80))
+    )
+    val edgeTypeOptions = listOf(
+        "OUTLINE" to "Outline",
+        "DROP_SHADOW" to "Shadow",
+        "RAISED" to "Raised",
+        "DEPRESSED" to "Depressed",
+        "NONE" to "None"
+    )
+    val edgeColorOptions = listOf(
+        Triple("BLACK", "Black", Color.Black),
+        Triple("DARK_GRAY", "Charcoal", Color(0xFF333333)),
+        Triple("NAVY", "Navy", Color(0xFF0F172A)),
+        Triple("WHITE", "White", Color.White)
+    )
+    val bgOpacityOptions = listOf("None" to 0, "35%" to 35, "65%" to 65, "85%" to 85)
+
+    val previewFg = when (subTextColor.uppercase()) {
+        "YELLOW" -> Color(0xFFFACC15)
+        "CYAN" -> Color(0xFF22D3EE)
+        "GREEN" -> Color(0xFF4ADE80)
+        else -> Color.White
+    }
+    val previewEdge = when (subEdgeColor.uppercase()) {
+        "DARK_GRAY" -> Color(0xFF333333)
+        "NAVY" -> Color(0xFF0F172A)
+        "WHITE" -> Color.White
+        else -> Color.Black
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.65f))
+            .clickable { onDismiss() }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(420.dp)
+                .align(Alignment.CenterEnd)
+                .background(darkDrawerBg)
+                .border(BorderStroke(1.dp, Color(0xFF1F1F27)), RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+                .padding(horizontal = 18.dp, vertical = 14.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Player Settings",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Audio, subtitles, automation & caption style",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PlayerSettingsSectionHeader("PLAYBACK & AUTOMATION")
+
+                    PlayerSettingsToggleRow(
+                        title = "Auto-Play Next Episode",
+                        subtitle = "Automatically start the next episode when current ends",
+                        checked = autoPlayNext,
+                        onCheckedChange = { viewModel.updateAutoPlayNextEpisode(it) }
+                    )
+
+                    PlayerSettingsToggleRow(
+                        title = "Auto-Skip Intro",
+                        subtitle = "Automatically jump past opening credits when detected",
+                        checked = autoSkipIntro,
+                        onCheckedChange = { viewModel.updateAutoSkipIntro(it) }
+                    )
+
+                    PlayerSettingsToggleRow(
+                        title = "Auto-Skip Outro / Credits",
+                        subtitle = "Skip ending sequence or trigger next episode early",
+                        checked = autoSkipCredits,
+                        onCheckedChange = { viewModel.updateAutoSkipCredits(it) }
+                    )
+
+                    PlayerSettingsToggleRow(
+                        title = "Subtitles On by Default",
+                        subtitle = "Show subtitles automatically when playback starts",
+                        checked = subtitlesByDefault,
+                        onCheckedChange = { viewModel.updateSubtitlesByDefault(it) }
+                    )
+
+                    PlayerSettingsToggleRow(
+                        title = "Backdrop Image",
+                        subtitle = "Show backdrop poster on player while loading instead of black screen",
+                        checked = showPlayerBackdrop,
+                        onCheckedChange = { viewModel.updateShowPlayerBackdrop(it) }
+                    )
+
+                    PlayerSettingsChoiceRow(
+                        label = "Default Playback Speed",
+                        options = speedOptions.map { sp -> "${if (sp == 1.0f) "1" else sp}x" to sp },
+                        selected = defaultSpeed,
+                        onSelect = { viewModel.updateDefaultPlaybackSpeed(it) }
+                    )
+
+                    PlayerSettingsSectionHeader("DEFAULT TRACK PREFERENCES")
+
+                    PlayerSettingsChoiceRow(
+                        label = "Default Audio Language",
+                        options = audioOptions.map { it to it },
+                        selected = preferredAudio,
+                        onSelect = { viewModel.updatePreferredAudioLanguage(it) }
+                    )
+
+                    PlayerSettingsChoiceRow(
+                        label = "Default Subtitle Language",
+                        options = subtitleOptions.map { it to it },
+                        selected = preferredSub,
+                        onSelect = { viewModel.updatePreferredSubtitleLanguage(it) }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PlayerSettingsSectionHeader("SUBTITLE APPEARANCE")
+                        Text(
+                            text = "Reset",
+                            color = goldenAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { prefs.resetSubtitleStyle() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF1A1C26), Color(0xFF242838), Color(0xFF1A1C26))
+                                )
+                            )
+                            .border(BorderStroke(1.dp, Color(0xFF2A2D3D)), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = (subBgOpacity / 100f).coerceIn(0f, 1f)))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "Sample Subtitle Preview",
+                                style = TextStyle(
+                                    color = previewFg,
+                                    fontSize = subFontSizeSp.coerceIn(13f, 22f).sp,
+                                    fontWeight = if (subBoldText) FontWeight.Bold else FontWeight.Medium,
+                                    shadow = if (subEdgeType == "NONE") null else Shadow(
+                                        color = previewEdge,
+                                        offset = if (subEdgeType == "DROP_SHADOW") Offset(2.5f, 2.5f) else Offset(0f, 0f),
+                                        blurRadius = if (subEdgeType == "OUTLINE") 5f else 3f
+                                    )
+                                )
+                            )
+                        }
+                    }
+
+                    PlayerSettingsChoiceRow(
+                        label = "Text Size",
+                        options = fontSizeOptions,
+                        selected = subFontSizeSp,
+                        onSelect = { prefs.setSubtitleFontSizeSp(it) }
+                    )
+
+                    PlayerSettingsColorRow(
+                        label = "Subtitle Text Color",
+                        options = textColorOptions,
+                        selectedKey = subTextColor,
+                        onSelect = { prefs.setSubtitleTextColor(it) }
+                    )
+
+                    PlayerSettingsChoiceRow(
+                        label = "Outline / Edge Style",
+                        options = edgeTypeOptions.map { it.second to it.first },
+                        selected = subEdgeType,
+                        onSelect = { prefs.setSubtitleEdgeType(it) }
+                    )
+
+                    PlayerSettingsColorRow(
+                        label = "Outline / Edge Color",
+                        options = edgeColorOptions,
+                        selectedKey = subEdgeColor,
+                        onSelect = { prefs.setSubtitleEdgeColor(it) }
+                    )
+
+                    PlayerSettingsChoiceRow(
+                        label = "Background Box Opacity",
+                        options = bgOpacityOptions,
+                        selected = subBgOpacity,
+                        onSelect = { prefs.setSubtitleBackgroundOpacity(it) }
+                    )
+
+                    PlayerSettingsToggleRow(
+                        title = "Bold Subtitle Text",
+                        subtitle = "Render captions with heavier stroke weight",
+                        checked = subBoldText,
+                        onCheckedChange = { prefs.setSubtitleBoldText(it) }
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSettingsSectionHeader(title: String) {
+    Text(
+        text = title,
+        color = goldenAccent,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp
+    )
+}
+
+@Composable
+private fun PlayerSettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF181922))
+            .border(BorderStroke(1.dp, Color(0xFF232532)), RoundedCornerShape(10.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                color = Color(0xFF94A3B8),
+                fontSize = 10.5.sp
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.Black,
+                checkedTrackColor = goldenAccent,
+                uncheckedThumbColor = Color(0xFF94A3B8),
+                uncheckedTrackColor = Color(0xFF2A2D3D)
+            )
+        )
+    }
+}
+
+@Composable
+private fun <T> PlayerSettingsChoiceRow(
+    label: String,
+    options: List<Pair<String, T>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { (title, value) ->
+                val isSelected = if (value is String && selected is String) {
+                    value.equals(selected, ignoreCase = true)
+                } else {
+                    value == selected
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else Color(0xFF181922))
+                        .border(
+                            BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onSelect(value) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = if (isSelected) goldenAccent else Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSettingsColorRow(
+    label: String,
+    options: List<Triple<String, String, Color>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { (key, title, swatch) ->
+                val isSelected = key.equals(selectedKey, ignoreCase = true)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else Color(0xFF181922))
+                        .border(
+                            BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onSelect(key) }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)), CircleShape)
+                    )
+                    Text(
+                        text = title,
+                        color = if (isSelected) goldenAccent else Color.White,
+                        fontSize = 11.5.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun extractStreamDomainBadge(url: String): String? {
+    val host = try {
+        android.net.Uri.parse(url).host?.lowercase()?.trim()?.removePrefix("www.")
+    } catch (_: Throwable) {
+        null
+    } ?: return null
+    if (host.isBlank()) return null
+    if (host == "r2.dev" || host.endsWith(".r2.dev") || host.endsWith(".r2.cloudflarestorage.com")) {
+        return "R2"
+    }
+    val parts = host.split('.').filter { it.isNotBlank() }
+    return if (parts.size >= 2) {
+        "${parts[parts.size - 2]}.${parts[parts.size - 1]}"
+    } else {
+        host
     }
 }

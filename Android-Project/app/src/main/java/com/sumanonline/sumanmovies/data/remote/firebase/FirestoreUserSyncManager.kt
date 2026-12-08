@@ -1008,6 +1008,8 @@ class FirestoreUserSyncManager(
         if (!posterUrl.isNullOrBlank()) map["posterUrl"] = posterUrl.take(1000)
         if (!backdropUrl.isNullOrBlank()) map["backdropUrl"] = backdropUrl.take(1000)
         if (!stillUrl.isNullOrBlank()) map["stillUrl"] = stillUrl.take(1000)
+        if (!providerName.isNullOrBlank()) map["providerName"] = providerName.take(80)
+        if (!providerDataType.isNullOrBlank()) map["providerDataType"] = providerDataType.take(20)
         return map
     }
 
@@ -1028,7 +1030,9 @@ class FirestoreUserSyncManager(
             positionMs = (get("positionMs") as? Number)?.toLong() ?: 0L,
             durationMs = (get("durationMs") as? Number)?.toLong() ?: 0L,
             isCompleted = getBoolean("isCompleted") ?: false,
-            lastWatchedTimestamp = (get("lastWatchedTimestamp") as? Number)?.toLong() ?: 0L
+            lastWatchedTimestamp = (get("lastWatchedTimestamp") as? Number)?.toLong() ?: 0L,
+            providerName = getString("providerName"),
+            providerDataType = getString("providerDataType")
         )
     }
 

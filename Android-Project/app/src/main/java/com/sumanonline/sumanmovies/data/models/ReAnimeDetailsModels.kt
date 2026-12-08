@@ -35,13 +35,16 @@ data class ReAnimePlaybackInfo(
     val selectedServer: ReAnimeServerOption? = null,
     val embedUrl: String? = null,
     val directStreams: List<StreamSource> = emptyList(),
-    val selectedStream: StreamSource? = null
+    val selectedStream: StreamSource? = null,
+    val subtitles: List<SubtitleTrack> = emptyList(),
+    val thumbnailsVttUrl: String? = null
 )
 
 data class ReAnimeAnimeDetails(
     val id: String,
     val anilistId: Int? = null,
     val tmdbId: Int? = null,
+    val tmdbSeason: Int = 1,
     val slug: String = "",
     val titleEnglish: String = "",
     val titleRomaji: String = "",

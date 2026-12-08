@@ -2593,6 +2593,7 @@ private fun DownloadFullScreenModal(
                             StreamingServer.MOVIESLEECH -> "MoviesLeech"
                             StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
+                            StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.NXSHA -> "Nxsha"
                         }
 

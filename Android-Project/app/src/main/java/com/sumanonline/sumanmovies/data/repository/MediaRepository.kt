@@ -26,6 +26,7 @@ import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
+import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.models.MediaSegment
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
@@ -63,6 +64,7 @@ class MediaRepository(
     private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val dramachiClient: DramachiMobileClient = DramachiMobileClient(),
+    private val hiStreamClient: HiStreamMobileClient = HiStreamMobileClient(),
     private val theIntroDbClient: TheIntroDbClient = TheIntroDbClient(),
     private val userSyncManager: FirestoreUserSyncManager? = null
 ) {
@@ -115,7 +117,9 @@ class MediaRepository(
         positionMs: Long,
         durationMs: Long,
         backdropUrl: String? = null,
-        stillUrl: String? = null
+        stillUrl: String? = null,
+        providerName: String? = null,
+        providerDataType: String? = null
     ) {
         val isCompleted = durationMs > 0 && positionMs >= (durationMs * 0.95)
         val cleanBase = title
@@ -141,7 +145,9 @@ class MediaRepository(
             episodeNumber = episode,
             positionMs = positionMs,
             durationMs = durationMs,
-            isCompleted = isCompleted
+            isCompleted = isCompleted,
+            providerName = providerName?.takeIf { it.isNotBlank() } ?: existing?.providerName,
+            providerDataType = providerDataType?.takeIf { it.isNotBlank() } ?: existing?.providerDataType
         )
         database.watchHistoryDao().insertOrUpdate(entity)
         userSyncManager?.syncWatchProgress(entity)
@@ -363,6 +369,12 @@ class MediaRepository(
     suspend fun getHomeHeroBanner(): MediaItem? {
         val trending = tmdbRepo.getTrending(1)
         return trending.firstOrNull()
+    }
+
+    suspend fun getHeroLogoUrl(item: MediaItem): String? {
+        if (!item.logoUrl.isNullOrBlank()) return item.logoUrl
+        val tmdbId = item.tmdbId ?: item.id.toIntOrNull() ?: return null
+        return tmdbRepo.getLogoUrl(tmdbId, item.mediaType)
     }
 
     suspend fun getTrending(): List<MediaItem> = tmdbRepo.getTrending(1)
@@ -724,6 +736,26 @@ class MediaRepository(
         return results
     }
 
+    suspend fun getHiStreamCatalog(
+        tabId: String = "all",
+        genre: ProviderCatalogGenre? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val (results, hasMore) = hiStreamClient.getCatalog(tabId, genre, page)
+        results.forEach { cacheItem(it) }
+        return results to hasMore
+    }
+
+    suspend fun getHiStreamGenres(): List<ProviderCatalogGenre> {
+        return hiStreamClient.getGenres()
+    }
+
+    suspend fun searchHiStream(query: String, page: Int = 1): List<MediaItem> {
+        val results = hiStreamClient.search(query, page)
+        results.forEach { cacheItem(it) }
+        return results
+    }
+
     suspend fun getMoviesModCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> {
         val res = moviesModClient.getCatalog(categoryPath, page)
         res.first.forEach { cacheItem(it) }
@@ -795,8 +827,42 @@ class MediaRepository(
     suspend fun getReAnimeAnimeDetails(mediaId: String): ReAnimeAnimeDetails? {
         val cached = reAnimeDetailsCache[mediaId]
         if (cached != null) return cached
-        val fetched = reAnimeClient.fetchAnimeDetails(mediaId)
+        var fetched = reAnimeClient.fetchAnimeDetails(mediaId)
         if (fetched != null) {
+            val tmdbId = fetched.tmdbId
+            if (tmdbId != null && fetched.episodes.any {
+                    it.thumbnailUrl.isNullOrBlank() ||
+                        it.thumbnailUrl == fetched.bannerUrl ||
+                        it.thumbnailUrl == fetched.posterUrl
+                }
+            ) {
+                try {
+                    val tmdbEpisodes = tmdbRepo.getSeasonEpisodes(tmdbId, fetched.tmdbSeason)
+                    if (tmdbEpisodes.isNotEmpty()) {
+                        val tmdbByEp = tmdbEpisodes.associateBy { it.episodeNumber }
+                        val enriched = fetched.episodes.map { ep ->
+                            val tmdbEp = tmdbByEp[ep.episodeNumber]
+                            val needsThumb = ep.thumbnailUrl.isNullOrBlank() ||
+                                ep.thumbnailUrl == fetched.bannerUrl ||
+                                ep.thumbnailUrl == fetched.posterUrl
+                            val nextThumb = if (needsThumb && !tmdbEp?.stillUrl.isNullOrBlank()) {
+                                tmdbEp?.stillUrl
+                            } else {
+                                ep.thumbnailUrl
+                            }
+                            val nextTitle = if ((ep.title.isBlank() || ep.title.startsWith("Episode ", ignoreCase = true)) &&
+                                !tmdbEp?.title.isNullOrBlank()
+                            ) {
+                                tmdbEp!!.title
+                            } else {
+                                ep.title
+                            }
+                            ep.copy(title = nextTitle, thumbnailUrl = nextThumb)
+                        }
+                        fetched = fetched.copy(episodes = enriched)
+                    }
+                } catch (_: Exception) {}
+            }
             reAnimeDetailsCache[mediaId] = fetched
             if (fetched.anilistId != null) {
                 reAnimeDetailsCache["reanime:${fetched.anilistId}"] = fetched
@@ -826,6 +892,28 @@ class MediaRepository(
 
     suspend fun resolveReAnimeDirectStreams(server: ReAnimeServerOption): List<StreamSource> {
         return reAnimeClient.resolveDirectStreamsForServer(server)
+    }
+
+    suspend fun resolveReAnimePlaybackBundle(server: ReAnimeServerOption): com.sumanonline.sumanmovies.data.models.ReAnimePlaybackInfo {
+        return reAnimeClient.resolvePlaybackBundleForServer(server)
+    }
+
+    suspend fun refreshReAnimeDirectUrl(accessId: String): String? {
+        return reAnimeClient.refreshFlixDirectUrl(accessId)
+    }
+
+    suspend fun resolveReAnimeDownloadOptions(
+        servers: List<ReAnimeServerOption>,
+        anilistId: Int?,
+        title: String?,
+        episodeNumber: Int
+    ): List<StreamSource> {
+        return reAnimeClient.resolveDownloadOptionsForEpisode(
+            servers = servers,
+            anilistId = anilistId,
+            title = title,
+            episodeNumber = episodeNumber
+        )
     }
 
     suspend fun getSeasonEpisodes(tvId: Int, seasonNumber: Int): List<Episode> {
@@ -988,6 +1076,28 @@ class MediaRepository(
             }
         }
 
+        if (id.startsWith("histream:")) {
+            val hsDetails = hiStreamClient.getDetails(id)
+            if (hsDetails != null) {
+                cacheItem(
+                    MediaItem(
+                        id = hsDetails.id,
+                        tmdbId = hsDetails.tmdbId,
+                        title = hsDetails.title,
+                        mediaType = hsDetails.mediaType,
+                        year = hsDetails.year,
+                        rating = hsDetails.rating,
+                        posterUrl = hsDetails.posterUrl,
+                        backdropUrl = hsDetails.backdropUrl,
+                        overview = hsDetails.overview,
+                        genres = hsDetails.genres,
+                        provider = hsDetails.provider
+                    )
+                )
+                return hsDetails
+            }
+        }
+
         val candidateTitle = cached?.title ?: run {
             val withoutYear = cleanId.replace(Regex("""[-_]?(19\d{2}|20\d{2}).*"""), "")
             withoutYear.replace('-', ' ').replace('_', ' ').trim()
@@ -1069,6 +1179,7 @@ class MediaRepository(
             .removePrefix("moviesleech:")
             .removePrefix("animexin:")
             .removePrefix("reanime:")
+            .removePrefix("histream:")
             .removePrefix("fourkhdhub:")
             .removePrefix("hdhub4u:")
             .removePrefix("tmdb:")

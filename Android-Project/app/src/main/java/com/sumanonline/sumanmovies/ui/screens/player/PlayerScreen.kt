@@ -82,7 +82,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,6 +143,7 @@ fun PlayerScreenClassic(
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
+    val showPlayerBackdrop by viewModel.preferencesManager.showPlayerBackdrop.collectAsState()
     val accent = LocalAppAccent.current.color
     val context = LocalContext.current
     var isDraggingSlider by remember { mutableStateOf(false) }
@@ -212,10 +215,30 @@ fun PlayerScreenClassic(
         }
 
         if (playbackState.isBuffering && !playbackState.isPlaying) {
+            val backdropImage = uiState.backdropUrl?.takeIf { it.isNotBlank() }
+                ?: uiState.episodeStillUrl?.takeIf { it.isNotBlank() }
+                ?: uiState.posterUrl?.takeIf { it.isNotBlank() }
+            val shouldShowBackdrop = showPlayerBackdrop &&
+                !backdropImage.isNullOrBlank() &&
+                playbackState.durationMs <= 0L &&
+                playbackState.currentPositionMs <= 1500L
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
+                if (shouldShowBackdrop) {
+                    AsyncImage(
+                        model = backdropImage,
+                        contentDescription = uiState.mediaTitle,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.48f))
+                    )
+                }
                 CircularProgressIndicator(color = accent)
             }
         }

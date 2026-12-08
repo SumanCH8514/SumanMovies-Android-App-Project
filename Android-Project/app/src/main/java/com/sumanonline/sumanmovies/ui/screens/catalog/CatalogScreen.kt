@@ -106,6 +106,7 @@ fun CatalogScreen(
     onNavigateToHDHub4u: (() -> Unit)? = null,
     onNavigateToFourKHdHub: (() -> Unit)? = null,
     onNavigateToDramachi: (() -> Unit)? = null,
+    onNavigateToHiStream: (() -> Unit)? = null,
     onNavigateToLiveTv: (() -> Unit)? = null,
     onNavigateToAllProviders: (() -> Unit)? = null,
     onNavigateToCategory: ((String, String) -> Unit)? = null,
@@ -458,6 +459,18 @@ fun CatalogScreen(
                                 icon = Icons.Default.AutoAwesome,
                                 accentColor = accent,
                                 onClick = { onNavigateToReAnime?.invoke() ?: onNavigateToAllProviders?.invoke() },
+                                modifier = Modifier.width(200.dp)
+                            )
+                        }
+
+                        item {
+                            ProviderHubCard(
+                                title = "HiStream",
+                                badge = "Direct MKV",
+                                description = "Direct high-speed MKV streams for movies, OTT & anime",
+                                icon = Icons.Default.CloudDownload,
+                                accentColor = accent,
+                                onClick = { onNavigateToHiStream?.invoke() ?: onNavigateToAllProviders?.invoke() },
                                 modifier = Modifier.width(200.dp)
                             )
                         }

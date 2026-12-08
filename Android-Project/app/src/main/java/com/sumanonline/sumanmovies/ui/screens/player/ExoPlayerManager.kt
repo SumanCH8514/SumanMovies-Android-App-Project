@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
 import com.sumanonline.sumanmovies.SumanMoviesApp
 import com.sumanonline.sumanmovies.data.cache.PlayerCacheManager
 import com.sumanonline.sumanmovies.data.models.StreamSource
@@ -1013,22 +1014,40 @@ class ExoPlayerManager(private val context: Context) {
             _playbackState.value = _playbackState.value.copy(playbackSpeed = defaultSpeed)
         }
 
-        val mediaSource = createMediaSource(stream, subtitles)
-        player.setMediaSource(mediaSource, safeStartPos)
+        val isRangeLessDirect = isRangeLessDirectStream(stream.url)
+        val effectiveStartPos = if (isRangeLessDirect) 0L else safeStartPos
+        val mediaSource = createMediaSource(stream, subtitles, subLangCode)
+        player.setMediaSource(mediaSource, effectiveStartPos)
         player.prepare()
         player.playWhenReady = playWhenReady
     }
 
+    private fun isRangeLessDirectStream(url: String): Boolean {
+        return url.contains("video-downloads.googleusercontent.com", ignoreCase = true)
+    }
+
     private fun createMediaSource(
         stream: StreamSource,
-        subtitles: List<SubtitleTrack> = emptyList()
+        subtitles: List<SubtitleTrack> = emptyList(),
+        preferredSubLangCode: String? = null
     ): MediaSource {
+        val isRangeLessDirect = isRangeLessDirectStream(stream.url)
         val httpDataSourceFactory = PlaybackNetworkConfig.buildHttpDataSourceFactory(stream)
-        val cacheDataSourceFactory = PlayerCacheManager.buildCacheDataSourceFactory(context, httpDataSourceFactory)
-        val dataSourceFactory = DefaultDataSource.Factory(context, cacheDataSourceFactory)
+        val upstreamFactory = if (isRangeLessDirect) {
+            httpDataSourceFactory
+        } else {
+            PlayerCacheManager.buildCacheDataSourceFactory(context, httpDataSourceFactory)
+        }
+        val dataSourceFactory = DefaultDataSource.Factory(context, upstreamFactory)
 
-        val extractorsFactory = DefaultExtractorsFactory()
-            .setConstantBitrateSeekingEnabled(true)
+        val extractorsFactory = DefaultExtractorsFactory().apply {
+            if (isRangeLessDirect) {
+                setConstantBitrateSeekingEnabled(false)
+                setMatroskaExtractorFlags(MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES)
+            } else {
+                setConstantBitrateSeekingEnabled(true)
+            }
+        }
 
         val mimeType = when {
             stream.format.equals("DASH", ignoreCase = true) || stream.url.contains(".mpd") -> MimeTypes.APPLICATION_MPD
@@ -1044,11 +1063,15 @@ class ExoPlayerManager(private val context: Context) {
                 sub.format.equals("TTML", ignoreCase = true) || sub.url.contains(".ttml") -> MimeTypes.APPLICATION_TTML
                 else -> MimeTypes.TEXT_VTT
             }
+            val defaultSubCode = preferredSubLangCode?.takeIf { it.isNotBlank() && it != "none" } ?: "en"
+            val isPreferredDefault = (sub.language.equals(defaultSubCode, ignoreCase = true) ||
+                sub.language.lowercase().startsWith(defaultSubCode)) &&
+                !sub.label.contains("Forced", ignoreCase = true)
             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(sub.url))
                 .setMimeType(subMime)
                 .setLanguage(sub.language.lowercase())
                 .setLabel(sub.label)
-                .setSelectionFlags(if (sub.language.contains("en", ignoreCase = true)) C.SELECTION_FLAG_DEFAULT else 0)
+                .setSelectionFlags(if (isPreferredDefault) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
 
@@ -1057,8 +1080,8 @@ class ExoPlayerManager(private val context: Context) {
 
         val mediaItem = MediaItem.Builder()
             .setUri(uri)
-            .setCustomCacheKey(customCacheKey)
             .apply {
+                if (!isRangeLessDirect) setCustomCacheKey(customCacheKey)
                 if (mimeType != null) setMimeType(mimeType)
                 if (subtitleConfigs.isNotEmpty()) setSubtitleConfigurations(subtitleConfigs)
             }
