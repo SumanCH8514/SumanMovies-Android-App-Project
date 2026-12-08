@@ -19,7 +19,17 @@ import type { ReleaseFeedResult } from "@/types";
 export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedResult }) {
   const latest = releaseFeed.latestStable;
   const mobileAsset = latest?.mobileAsset ?? null;
-  const tvAsset = latest?.tvAsset ?? null;
+  const latestTvRelease =
+    (latest?.tvAsset ? latest : null) ??
+    releaseFeed.releases.find((rel) => !rel.draft && !rel.prerelease && rel.tvAsset !== null) ??
+    releaseFeed.releases.find((rel) => !rel.draft && rel.tvAsset !== null) ??
+    null;
+  const tvAsset = latestTvRelease?.tvAsset ?? null;
+  const tvDisplayVersion =
+    tvAsset?.name.match(/tv[-_ ]?v?(\d+\.\d+\.\d+)/i)?.[1] ??
+    latestTvRelease?.version ??
+    latest?.version ??
+    null;
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -233,7 +243,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
               <div className="flex items-center justify-between gap-4 py-2.5">
                 <dt className="text-xs text-text-muted sm:text-sm">Compatible Version</dt>
                 <dd className="text-right font-semibold text-text-primary">
-                  {tvAsset && latest ? `v${latest.version}` : "Unavailable"}
+                  {tvAsset && tvDisplayVersion ? `v${tvDisplayVersion}` : "Unavailable"}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-2.5">
@@ -284,7 +294,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">
-                    Download TV APK &middot; v{latest?.version} ({formatBytes(tvAsset.size)})
+                    Download TV APK &middot; v{tvDisplayVersion} ({formatBytes(tvAsset.size)})
                   </span>
                 </a>
                 <p className="mt-2 truncate text-center font-mono text-[11px] text-text-muted">
