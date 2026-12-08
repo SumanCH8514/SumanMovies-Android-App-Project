@@ -4745,13 +4745,15 @@ private fun extractStreamDomainBadge(url: String): String? {
         null
     } ?: return null
     if (host.isBlank()) return null
-    if (host == "r2.dev" || host.endsWith(".r2.dev") || host.endsWith(".r2.cloudflarestorage.com")) {
-        return "R2"
-    }
-    val parts = host.split('.').filter { it.isNotBlank() }
-    return if (parts.size >= 2) {
-        "${parts[parts.size - 2]}.${parts[parts.size - 1]}"
-    } else {
-        host
+    return when {
+        host == "r2.dev" || host.endsWith(".r2.dev") || host.endsWith(".r2.cloudflarestorage.com") -> "R2"
+        host == "video-downloads.googleusercontent.com" || host.endsWith(".googleusercontent.com") -> "google"
+        host == "megaplay.buzz" || host.endsWith(".megaplay.buzz") -> "megaplay"
+        host == "flixcloud.cc" || host.endsWith(".flixcloud.cc") -> "flixcloud"
+        host == "spacedl.top" || host.endsWith(".spacedl.top") -> "spacedl"
+        else -> {
+            val parts = host.split('.').filter { it.isNotBlank() }
+            if (parts.size >= 2) "${parts[parts.size - 2]}.${parts[parts.size - 1]}" else host
+        }
     }
 }

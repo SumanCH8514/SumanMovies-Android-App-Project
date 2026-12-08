@@ -96,6 +96,11 @@ class AppPreferencesManager(private val context: Context) {
     )
     val showPlayerBackdrop: StateFlow<Boolean> = _showPlayerBackdrop.asStateFlow()
 
+    private val _explicitContentEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_EXPLICIT_CONTENT_ENABLED, false)
+    )
+    val explicitContentEnabled: StateFlow<Boolean> = _explicitContentEnabled.asStateFlow()
+
     private val _preferredSubtitleLanguage = MutableStateFlow(
         prefs.getString(KEY_PREFERRED_SUBTITLE_LANG, "English") ?: "English"
     )
@@ -279,6 +284,12 @@ class AppPreferencesManager(private val context: Context) {
         notifyPreferencesChanged()
     }
 
+    fun setExplicitContentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EXPLICIT_CONTENT_ENABLED, enabled).apply()
+        _explicitContentEnabled.value = enabled
+        notifyPreferencesChanged()
+    }
+
     fun setPreferredSubtitleLanguage(lang: String) {
         prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, lang).apply()
         _preferredSubtitleLanguage.value = lang
@@ -443,6 +454,7 @@ class AppPreferencesManager(private val context: Context) {
             "autoDeleteWatchedDownloads" to _autoDeleteWatchedDownloads.value,
             "wifiOnly" to _wifiOnly.value,
             "showPlayerBackdrop" to _showPlayerBackdrop.value,
+            "explicitContentEnabled" to _explicitContentEnabled.value,
             "updatedAt" to updatedAt
         )
     }
@@ -501,6 +513,10 @@ class AppPreferencesManager(private val context: Context) {
             (data["showPlayerBackdrop"] as? Boolean)?.let {
                 prefs.edit().putBoolean(KEY_SHOW_PLAYER_BACKDROP, it).apply()
                 _showPlayerBackdrop.value = it
+            }
+            (data["explicitContentEnabled"] as? Boolean)?.let {
+                prefs.edit().putBoolean(KEY_EXPLICIT_CONTENT_ENABLED, it).apply()
+                _explicitContentEnabled.value = it
             }
             (data["preferredSubtitleLanguage"] as? String)?.let {
                 prefs.edit().putString(KEY_PREFERRED_SUBTITLE_LANG, it).apply()
@@ -668,6 +684,7 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_AUTO_SKIP_INTRO = "key_auto_skip_intro"
         private const val KEY_AUTO_SKIP_CREDITS = "key_auto_skip_credits"
         private const val KEY_SHOW_PLAYER_BACKDROP = "key_show_player_backdrop"
+        private const val KEY_EXPLICIT_CONTENT_ENABLED = "key_explicit_content_enabled"
         private const val KEY_PREFERRED_SUBTITLE_LANG = "key_preferred_subtitle_lang"
         private const val KEY_PREFERRED_AUDIO_LANG = "key_preferred_audio_lang"
         private const val KEY_SUBTITLES_BY_DEFAULT = "key_subtitles_by_default"

@@ -73,6 +73,8 @@ import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiScreen
 import com.sumanonline.sumanmovies.ui.screens.dramachi.DramachiViewModel
 import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamScreen
 import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamViewModel
+import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubScreen
+import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UScreen
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UViewModel
@@ -686,6 +688,19 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.XPrimeHub.route) {
+                    val xPrimeHubViewModel = remember(repository) { XPrimeHubViewModel(repository) }
+                    XPrimeHubScreen(
+                        viewModel = xPrimeHubViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.XPRIMEHUB)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
                 composable(
                     route = Screen.ReAnimeDetails.route,
                     arguments = listOf(
@@ -704,6 +719,8 @@ fun AppNavigation(
                 }
 
                 composable(Screen.StreamingProviders.route) {
+                    val settingsState by settingsViewModel.uiState.collectAsState()
+                    val showExplicit = settingsState.explicitContentEnabled
                     StreamingProvidersScreen(
                         onBack = { navController.popBackStack() },
                         onNavigateToPlay4U = { navController.navigate(Screen.Play4U.route) },
@@ -717,6 +734,8 @@ fun AppNavigation(
                         onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },
                         onNavigateToDramachi = { navController.navigate(Screen.Dramachi.route) },
                         onNavigateToHiStream = { navController.navigate(Screen.HiStream.route) },
+                        onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
+                        showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->
                             navController.navigate(Screen.CategoryMedia.createRoute(key, title))

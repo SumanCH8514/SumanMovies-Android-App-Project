@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -72,6 +75,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.sumanonline.sumanmovies.data.models.getDisplayFileSize
+import com.sumanonline.sumanmovies.ui.components.PlayNowButton
+import com.sumanonline.sumanmovies.ui.components.PlayNowStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -135,6 +140,7 @@ fun DetailsScreen(
     val accent = LocalAppAccent.current.color
     val details = state.details
     val context = LocalContext.current
+    var previewScreenshotIndex by remember { mutableStateOf<Int?>(null) }
 
     Box(
         modifier = modifier
@@ -349,48 +355,17 @@ fun DetailsScreen(
 
                         Spacer(modifier = Modifier.height(18.dp))
 
-                        Button(
+                        PlayNowButton(
                             onClick = {
                                 viewModel.playDirectOrOpenModal(context) { item, stream, srv, allStreams, subs ->
                                     onPlay(item, stream, srv, allStreams, subs)
                                 }
                             },
+                            style = PlayNowStyle.DETAILS_PRIMARY,
+                            isLoading = state.isDirectPlaying,
                             enabled = !state.isDirectPlaying,
-                            shape = RoundedCornerShape(25.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            if (state.isDirectPlaying) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = Color.White,
-                                    strokeWidth = 2.dp
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = "Loading Stream...",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Play Now",
-                                    color = Color.White,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
 
                         Spacer(modifier = Modifier.height(18.dp))
 
@@ -424,42 +399,32 @@ fun DetailsScreen(
                                 }
                             )
 
-                            ActionIconButton(
-                                icon = Icons.Default.Movie,
-                                label = "Trailer",
-                                onClick = {
-                                    val trailer = details.trailers.firstOrNull()
-                                    if (trailer != null) {
-                                        val item = MediaItem(
-                                            id = "trailer-${trailer.id}",
-                                            title = "${details.title} (Trailer)",
-                                            posterUrl = trailer.thumbnailUrl ?: details.posterUrl,
-                                            mediaType = MediaType.MOVIE
-                                        )
-                                        val trailerStream = StreamSource(
-                                            quality = "HD",
-                                            format = "MP4",
-                                            url = "https://www.youtube.com/watch?v=${trailer.key}",
-                                            label = "Trailer",
-                                            provider = "YouTube"
-                                        )
-                                        onPlay(item, trailerStream, null, listOf(trailerStream), emptyList())
+                            if (!details.id.startsWith("xprimehub:")) {
+                                ActionIconButton(
+                                    icon = Icons.Default.Movie,
+                                    label = "Trailer",
+                                    onClick = {
+                                        val trailer = details.trailers.firstOrNull()
+                                        if (trailer != null) {
+                                            val item = MediaItem(
+                                                id = "trailer-${trailer.id}",
+                                                title = "${details.title} (Trailer)",
+                                                posterUrl = trailer.thumbnailUrl ?: details.posterUrl,
+                                                mediaType = MediaType.MOVIE
+                                            )
+                                            val trailerStream = StreamSource(
+                                                quality = "HD",
+                                                format = "MP4",
+                                                url = "https://www.youtube.com/watch?v=${trailer.key}",
+                                                label = "Trailer",
+                                                provider = "YouTube"
+                                            )
+                                            onPlay(item, trailerStream, null, listOf(trailerStream), emptyList())
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        Text(
-                            text = "Available Servers",
-                            color = TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
 
                         val contentCategory = com.sumanonline.sumanmovies.data.models.resolveContentCategory(
                             title = state.details?.title.orEmpty(),
@@ -469,58 +434,78 @@ fun DetailsScreen(
                             originalLanguage = state.details?.originalLanguage,
                             originCountry = state.details?.originCountry ?: emptyList()
                         )
-                        val availableServers = StreamingServer.getAvailableServers(contentCategory)
+                        val availableServers = if (details.id.startsWith("xprimehub:")) {
+                            emptyList()
+                        } else {
+                            StreamingServer.getAvailableServers(contentCategory)
+                        }
+
                         val orderedServers = remember(availableServers, state.serverStates) {
                             availableServers.sortedByAvailability(state.serverStates)
                         }
-                        val serversListState = rememberLazyListState()
-                        val topServerId = orderedServers.firstOrNull()?.id
-                        val topServerStatus = orderedServers.firstOrNull()?.let { state.serverStates[it]?.status }
 
-                        LaunchedEffect(topServerId, topServerStatus) {
-                            if (!serversListState.isScrollInProgress &&
-                                (topServerStatus == ServerAvailability.AVAILABLE || serversListState.firstVisibleItemIndex <= 1)
-                            ) {
-                                serversListState.animateScrollToItem(0)
+                        if (availableServers.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(20.dp))
+
+                            Text(
+                                text = "Available Servers",
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            val serversListState = rememberLazyListState()
+                            val topServerId = orderedServers.firstOrNull()?.id
+                            val topServerStatus = orderedServers.firstOrNull()?.let { state.serverStates[it]?.status }
+
+                            LaunchedEffect(topServerId, topServerStatus) {
+                                if (!serversListState.isScrollInProgress &&
+                                    (topServerStatus == ServerAvailability.AVAILABLE || serversListState.firstVisibleItemIndex <= 1)
+                                ) {
+                                    serversListState.animateScrollToItem(0)
+                                }
                             }
-                        }
 
-                        LazyRow(
-                            state = serversListState,
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(
-                                items = orderedServers,
-                                key = { it.id }
-                            ) { server ->
-                                val serverState = state.serverStates[server]
-                                val isSelected = (state.selectedServer == server)
-                                ServerCard(
-                                    server = server,
-                                    serverState = serverState,
-                                    isSelected = isSelected,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                        placementSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
+                            LazyRow(
+                                state = serversListState,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(
+                                    items = orderedServers,
+                                    key = { it.id }
+                                ) { server ->
+                                    val serverState = state.serverStates[server]
+                                    val isSelected = (state.selectedServer == server)
+                                    ServerCard(
+                                        server = server,
+                                        serverState = serverState,
+                                        isSelected = isSelected,
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                            placementSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            ),
+                                            fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
                                         ),
-                                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                                    ),
-                                    onSelect = {
-                                        if ((server == StreamingServer.PLAY4U || server == StreamingServer.DRAMACHI) &&
-                                            isSelected &&
-                                            serverState?.status == ServerAvailability.AVAILABLE
-                                        ) {
-                                            viewModel.playDirect(context, server) { item, stream, srv, allStreams, subs ->
-                                                onPlay(item, stream, srv, allStreams, subs)
+                                        onSelect = {
+                                            if ((server == StreamingServer.PLAY4U || server == StreamingServer.DRAMACHI) &&
+                                                isSelected &&
+                                                serverState?.status == ServerAvailability.AVAILABLE
+                                            ) {
+                                                viewModel.playDirect(context, server) { item, stream, srv, allStreams, subs ->
+                                                    onPlay(item, stream, srv, allStreams, subs)
+                                                }
+                                            } else {
+                                                viewModel.selectServer(server)
                                             }
-                                        } else {
-                                            viewModel.selectServer(server)
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
 
@@ -640,83 +625,144 @@ fun DetailsScreen(
                     }
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(26.dp))
+                if (details.id.startsWith("xprimehub:")) {
+                    if (details.screenshots.isNotEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(26.dp))
 
-                    Text(
-                        text = "Trailers & Teasers",
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                            Text(
+                                text = "Screenshots",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                    val trailersList = if (details.trailers.isNotEmpty()) {
-                        details.trailers
-                    } else {
-                        listOf(
-                            TrailerItem("t1", "Official Trailer", "key1", "YouTube", details.backdropUrl),
-                            TrailerItem("t2", "SDCC Teaser", "key2", "YouTube", details.posterUrl)
-                        )
-                    }
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(trailersList) { tr ->
-                            Column(
-                                modifier = Modifier
-                                    .width(210.dp)
-                                    .clickable { }
-                            ) {
+                            if (details.screenshots.size == 1) {
                                 Box(
                                     modifier = Modifier
-                                        .width(210.dp)
-                                        .height(118.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(CardDark)
+                                        .clickable { previewScreenshotIndex = 0 }
                                 ) {
-                                    val thumb = tr.thumbnailUrl ?: details.backdropUrl
-                                    if (!thumb.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = thumb,
-                                            contentDescription = tr.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.65f))
-                                            .align(Alignment.Center),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Play",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(24.dp)
-                                        )
+                                    AsyncImage(
+                                        model = details.screenshots.first(),
+                                        contentDescription = "${details.title} screenshot",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    itemsIndexed(details.screenshots) { idx, shotUrl ->
+                                        Box(
+                                            modifier = Modifier
+                                                .width(260.dp)
+                                                .height(146.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(CardDark)
+                                                .clickable { previewScreenshotIndex = idx }
+                                        ) {
+                                            AsyncImage(
+                                                model = shotUrl,
+                                                contentDescription = "${details.title} screenshot ${idx + 1}",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Spacer(modifier = Modifier.height(26.dp))
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Trailers & Teasers",
+                            color = TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
 
-                                Text(
-                                    text = tr.title,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val trailersList = if (details.trailers.isNotEmpty()) {
+                            details.trailers
+                        } else {
+                            listOf(
+                                TrailerItem("t1", "Official Trailer", "key1", "YouTube", details.backdropUrl),
+                                TrailerItem("t2", "SDCC Teaser", "key2", "YouTube", details.posterUrl)
+                            )
+                        }
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(trailersList) { tr ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(210.dp)
+                                        .clickable { }
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(210.dp)
+                                            .height(118.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(CardDark)
+                                    ) {
+                                        val thumb = tr.thumbnailUrl ?: details.backdropUrl
+                                        if (!thumb.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = thumb,
+                                                contentDescription = tr.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.65f))
+                                                .align(Alignment.Center),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PlayArrow,
+                                                contentDescription = "Play",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Text(
+                                        text = tr.title,
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1156,6 +1202,77 @@ fun DetailsScreen(
                         onNavigateToDownloads()
                     }
                 )
+            }
+        }
+
+        val activeShotIdx = previewScreenshotIndex
+        val shots = details?.screenshots.orEmpty()
+        if (activeShotIdx != null && shots.isNotEmpty()) {
+            val safeInitial = activeShotIdx.coerceIn(0, shots.lastIndex)
+            val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { shots.size })
+            Dialog(
+                onDismissRequest = { previewScreenshotIndex = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.96f))
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize()
+                    ) { page ->
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = shots[page],
+                                contentDescription = "Screenshot ${page + 1}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .align(Alignment.TopCenter),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / ${shots.size}",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        IconButton(
+                            onClick = { previewScreenshotIndex = null },
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -2594,6 +2711,7 @@ private fun DownloadFullScreenModal(
                             StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
+                            StreamingServer.XPRIMEHUB -> "XPrimeHub"
                             StreamingServer.NXSHA -> "Nxsha"
                         }
 

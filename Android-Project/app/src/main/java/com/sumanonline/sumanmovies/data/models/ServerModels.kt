@@ -16,7 +16,8 @@ enum class StreamingServer(
     MOVIESMOD("moviesmod", "MoviesMod", "Dual Audio"),
     ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
     HISTREAM("histream", "HiStream", "Direct MKV / HD"),
-    NXSHA("nxsha", "Nxsha", "Direct DL");
+    NXSHA("nxsha", "Nxsha", "Direct DL"),
+    XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct");
 
     companion object {
         fun fromId(id: String?): StreamingServer {

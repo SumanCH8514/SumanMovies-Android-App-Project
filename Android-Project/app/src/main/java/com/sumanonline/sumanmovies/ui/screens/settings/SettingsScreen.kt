@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.VideoSettings
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
@@ -236,6 +237,15 @@ fun SettingsScreen(
                         checked = state.hardwareAcceleration,
                         accentColor = accent,
                         onCheckedChange = { viewModel.toggleHardwareAcceleration() }
+                    )
+                    SettingsDivider()
+                    SettingsSwitchItem(
+                        icon = Icons.Default.VisibilityOff,
+                        title = "Explicit Content (18+)",
+                        subtitle = "Show 18+ explicit streaming providers in Streaming Providers.",
+                        checked = state.explicitContentEnabled,
+                        accentColor = accent,
+                        onCheckedChange = { viewModel.toggleExplicitContent() }
                     )
                 }
 

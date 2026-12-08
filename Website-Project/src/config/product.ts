@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.3",
-  repositoryVersionCode: 6,
+  repositoryVersionName: "1.2.4",
+  repositoryVersionCode: 7,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -389,6 +389,22 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.4",
+    date: "2026-12-08",
+    summary:
+      "Adds a shimmering Home screen skeleton loader, redesigned gradient Play Now buttons tailored for Hero and Details views, XPrimeHub provider support with an Explicit Content toggle in Settings, slideable fullscreen screenshots, and R2 server priority.",
+    added: [
+      "Layout-matched shimmer skeleton loader on the Home screen while hero banners and poster shelves load.",
+      "Position-styled gradient Play Now buttons with spring press animation on the Home hero banner and Details screen.",
+      "XPrimeHub streaming provider with category filters, pagination, and an Explicit Content on/off toggle in Settings.",
+      "Slideable screenshot carousel with tap-to-open fullscreen preview on supported Details pages.",
+    ],
+    changed: [
+      "Prioritizes Cloudflare R2 direct servers first when resolving and playing XPrimeHub streams.",
+      "Cleans release metadata tags from provider titles and excludes explicit-provider playback from Home Continue Watching.",
+    ],
+  },
   {
     version: "1.2.3",
     date: "2026-12-08",

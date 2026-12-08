@@ -90,14 +90,18 @@ fun StreamingProvidersScreen(
     onNavigateToFourKHdHub: (() -> Unit)? = null,
     onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToHiStream: (() -> Unit)? = null,
+    onNavigateToXPrimeHub: (() -> Unit)? = null,
+    showExplicitContent: Boolean = false,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
     val accent = LocalAppAccent.current.color
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val providers = remember(accent) {
-        listOf(
+    val providers = remember(accent, showExplicitContent) {
+        buildList {
+            addAll(
+                listOf(
             ProviderInfo(
                 id = "play4u",
                 name = "Play4U",
@@ -230,7 +234,24 @@ fun StreamingProvidersScreen(
                 actionLabel = "Watch IpTV",
                 onAction = onNavigateToLiveTv
             )
-        )
+                )
+            )
+            if (showExplicitContent) {
+                add(
+                    ProviderInfo(
+                        id = "xprimehub",
+                        name = "XPrimeHub",
+                        badge = "18+ Direct",
+                        status = "Online • Explicit 18+",
+                        description = "18+ adult web series and short films with categories, quality/year filters, and direct fast download links.",
+                        icon = Icons.Default.VideoLibrary,
+                        tags = listOf("18+ Explicit", "Direct MKV", "All Categories", "Fast CDN"),
+                        actionLabel = "Explore XPrimeHub",
+                        onAction = { onNavigateToXPrimeHub?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+            }
+        }
     }
 
     Box(

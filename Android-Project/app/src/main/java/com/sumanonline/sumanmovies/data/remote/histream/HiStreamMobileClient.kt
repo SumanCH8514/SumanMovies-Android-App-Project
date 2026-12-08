@@ -28,6 +28,15 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+data class HiStreamPlatform(
+    val key: String,
+    val name: String,
+    val logoUrl: String?,
+    val badgeText: String? = null,
+    val bgHex: Long = 0xFF1F2937,
+    val fgHex: Long = 0xFFFFFFFF
+)
+
 class HiStreamMobileClient {
 
     private val baseUrl = "https://histream.lol"
@@ -86,15 +95,64 @@ class HiStreamMobileClient {
         .followSslRedirects(false)
         .build()
 
+    fun getPlatforms(): List<HiStreamPlatform> = listOf(
+        HiStreamPlatform("netflix", "Netflix", "$baseUrl/providers/netflix.jpeg"),
+        HiStreamPlatform("prime", "Prime Video", "$baseUrl/providers/prime.jpeg"),
+        HiStreamPlatform("hotstar", "JioHotstar", "$baseUrl/providers/hotstar.jpeg"),
+        HiStreamPlatform("zee5", "ZEE5", "$baseUrl/providers/zee5.jpeg"),
+        HiStreamPlatform("sonyliv", "SonyLIV", "$baseUrl/providers/sonyliv.jpeg"),
+        HiStreamPlatform("appletv", "Apple TV+", "$baseUrl/providers/appletv.jpeg"),
+        HiStreamPlatform("mxplayer", "MX Player", "$baseUrl/providers/mxplayer.jpeg"),
+        HiStreamPlatform("hoichoi", "Hoichoi", "$baseUrl/providers/hoichoi.jpeg"),
+        HiStreamPlatform("ullu", "ULLU", null, badgeText = "ULLU", bgHex = 0xFFC8102E, fgHex = 0xFFFFFFFF),
+        HiStreamPlatform("voot", "Voot", null, badgeText = "voot", bgHex = 0xFF7D3CFF, fgHex = 0xFFFFFFFF),
+        HiStreamPlatform("altbalaji", "ALTBalaji", null, badgeText = "ALT", bgHex = 0xFFED1C24, fgHex = 0xFFFFFFFF),
+        HiStreamPlatform("kooku", "Kooku", null, badgeText = "kooku", bgHex = 0xFF111827, fgHex = 0xFFFF2D55),
+        HiStreamPlatform("lionsgate", "Lionsgate Play", "$baseUrl/providers/lionsgate.jpeg")
+    )
+
+    fun getLanguages(): List<ProviderCatalogGenre> = listOf(
+        ProviderCatalogGenre("Hindi", "hindi"),
+        ProviderCatalogGenre("English", "english"),
+        ProviderCatalogGenre("Dual Audio", "dual-audio"),
+        ProviderCatalogGenre("Punjabi", "punjabi"),
+        ProviderCatalogGenre("Tamil", "tamil"),
+        ProviderCatalogGenre("Telugu", "telugu"),
+        ProviderCatalogGenre("Korean", "korean"),
+        ProviderCatalogGenre("Bengali", "bengali"),
+        ProviderCatalogGenre("Malayalam", "malayalam"),
+        ProviderCatalogGenre("Marathi", "marathi"),
+        ProviderCatalogGenre("Kannada", "kannada"),
+        ProviderCatalogGenre("Gujarati", "gujarati"),
+        ProviderCatalogGenre("Chinese", "chinese")
+    )
+
     fun getGenres(): List<ProviderCatalogGenre> = listOf(
-        ProviderCatalogGenre("Hollywood Latest", "list:v:latest"),
-        ProviderCatalogGenre("Bollywood Latest", "list:r:latest"),
-        ProviderCatalogGenre("Netflix", "list:v:netflix"),
-        ProviderCatalogGenre("Prime Video", "list:v:prime"),
-        ProviderCatalogGenre("JioHotstar", "list:v:hotstar"),
-        ProviderCatalogGenre("Anime", "list:v:anime"),
-        ProviderCatalogGenre("K-Drama", "list:v:korean"),
-        ProviderCatalogGenre("MX Player", "list:r:mx")
+        ProviderCatalogGenre("Action", "action"),
+        ProviderCatalogGenre("Adventure", "adventure"),
+        ProviderCatalogGenre("Comedy", "comedy"),
+        ProviderCatalogGenre("Drama", "drama"),
+        ProviderCatalogGenre("Thriller", "thriller"),
+        ProviderCatalogGenre("Horror", "horror"),
+        ProviderCatalogGenre("Romance", "romance"),
+        ProviderCatalogGenre("Sci-Fi", "sci-fi"),
+        ProviderCatalogGenre("Fantasy", "fantasy"),
+        ProviderCatalogGenre("Crime", "crime"),
+        ProviderCatalogGenre("Mystery", "mystery"),
+        ProviderCatalogGenre("Animation", "animation"),
+        ProviderCatalogGenre("Family", "family"),
+        ProviderCatalogGenre("Documentary", "documentary"),
+        ProviderCatalogGenre("Biography", "biography"),
+        ProviderCatalogGenre("History", "history"),
+        ProviderCatalogGenre("War", "war"),
+        ProviderCatalogGenre("Western", "western"),
+        ProviderCatalogGenre("Musical", "musical"),
+        ProviderCatalogGenre("Music", "music"),
+        ProviderCatalogGenre("Sport", "sport"),
+        ProviderCatalogGenre("Suspense", "suspense"),
+        ProviderCatalogGenre("Short", "short"),
+        ProviderCatalogGenre("Reality-TV", "reality-tv"),
+        ProviderCatalogGenre("18+ Adult", "erotic")
     )
 
     private suspend fun ensureSession(forceRefresh: Boolean = false) {
@@ -181,17 +239,32 @@ class HiStreamMobileClient {
     suspend fun getCatalog(
         tabId: String = "all",
         genre: ProviderCatalogGenre? = null,
+        platformKey: String? = null,
+        languageKey: String? = null,
         page: Int = 1,
         probeTracker: ProviderProbeTracker? = null
     ): Pair<List<MediaItem>, Boolean> = withContext(Dispatchers.IO) {
-        val filterKey = genre?.filterValue ?: tabId
-        val path = if (filterKey.startsWith("list:")) {
-            val parts = filterKey.split(":")
+        val path = if (tabId.startsWith("list:") && genre == null && platformKey.isNullOrBlank() && languageKey.isNullOrBlank()) {
+            val parts = tabId.split(":")
             val src = parts.getOrNull(1) ?: "v"
             val cat = parts.getOrNull(2) ?: "latest"
             "/sapi/list?src=${URLEncoder.encode(src, "UTF-8")}&cat=${URLEncoder.encode(cat, "UTF-8")}&page=$page"
         } else {
-            "/sapi/browse?page=$page"
+            val params = mutableListOf<String>()
+            if (tabId == "movie" || tabId == "series" || tabId == "anime") {
+                params.add("type=${URLEncoder.encode(tabId, "UTF-8")}")
+            }
+            if (!platformKey.isNullOrBlank()) {
+                params.add("prov=${URLEncoder.encode(platformKey, "UTF-8")}")
+            }
+            if (!languageKey.isNullOrBlank()) {
+                params.add("lang=${URLEncoder.encode(languageKey, "UTF-8")}")
+            }
+            if (genre != null && genre.filterValue.isNotBlank()) {
+                params.add("genre=${URLEncoder.encode(genre.filterValue, "UTF-8")}")
+            }
+            params.add("page=$page")
+            "/sapi/browse?${params.joinToString("&")}"
         }
 
         val root = fetchJsonObject(path, probeTracker = probeTracker) ?: return@withContext Pair(emptyList(), false)
@@ -201,7 +274,8 @@ class HiStreamMobileClient {
             val obj = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
             parseCatalogItem(obj)?.let { list.add(it) }
         }
-        val hasMore = list.size >= 15
+        val hasMore = root.get("hasMore")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isBoolean }?.asBoolean
+            ?: (list.size >= 15)
         Pair(list, hasMore)
     }
 
@@ -230,7 +304,7 @@ class HiStreamMobileClient {
         val full = obj.get("full")?.takeIf { !it.isJsonNull }?.asString?.trim()
         val yearInt = obj.get("year")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt
         val kind = obj.get("kind")?.takeIf { !it.isJsonNull }?.asString?.lowercase() ?: "movie"
-        val poster = obj.get("poster")?.takeIf { !it.isJsonNull }?.asString?.trim()
+        val poster = normalizeImageUrl(obj.get("poster")?.takeIf { !it.isJsonNull }?.asString)
         val latest = obj.get("latest")?.takeIf { !it.isJsonNull }?.asString?.trim()
 
         val mediaType = if (kind == "series") MediaType.SERIES else MediaType.MOVIE
@@ -259,8 +333,16 @@ class HiStreamMobileClient {
         val yearStr = root.get("year")?.takeIf { !it.isJsonNull && it.asJsonPrimitive.isNumber }?.asInt?.toString()
         val metaObj = root.get("meta")?.takeIf { it.isJsonObject }?.asJsonObject
 
-        val poster = metaObj?.get("poster")?.takeIf { !it.isJsonNull }?.asString
-        val backdrop = metaObj?.get("background")?.takeIf { !it.isJsonNull }?.asString ?: poster
+        val firstShot = root.getAsJsonArray("shots")
+            ?.firstOrNull { it.isJsonPrimitive }
+            ?.asString
+            ?.let { normalizeImageUrl(it) }
+        val poster = normalizeImageUrl(metaObj?.get("poster")?.takeIf { !it.isJsonNull }?.asString)
+            ?: normalizeImageUrl(root.get("poster")?.takeIf { !it.isJsonNull }?.asString)
+            ?: firstShot
+        val backdrop = normalizeImageUrl(metaObj?.get("background")?.takeIf { !it.isJsonNull }?.asString)
+            ?: firstShot
+            ?: poster
         val description = metaObj?.get("description")?.takeIf { !it.isJsonNull }?.asString ?: full
         val rating = metaObj?.get("rating")?.takeIf { !it.isJsonNull }?.asString?.toFloatOrNull()
         val runtime = metaObj?.get("runtime")?.takeIf { !it.isJsonNull }?.asString
@@ -578,6 +660,16 @@ class HiStreamMobileClient {
         val gw = json.get("gw")?.takeIf { !it.isJsonNull }?.asString?.trimEnd('/') ?: return null
         val t = json.get("t")?.takeIf { !it.isJsonNull }?.asString ?: return null
         return "$gw/?t=${URLEncoder.encode(t, "UTF-8")}"
+    }
+
+    private fun normalizeImageUrl(raw: String?): String? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return when {
+            trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("//") -> "https:$trimmed"
+            trimmed.startsWith("/") -> "$baseUrl$trimmed"
+            else -> "$baseUrl/$trimmed"
+        }
     }
 
     private fun normalizeQuality(rawQuality: String, textHint: String): String {

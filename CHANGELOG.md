@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.4] - 2026-12-08
+
+### Overview
+Introduces a shimmering **Home Screen Skeleton Loader**, redesigned gradient **Play Now** action buttons tailored to Hero and Details views, a new **XPrimeHub** streaming provider with an **Explicit Content** toggle in Settings, slideable **Screenshots** with fullscreen zoom preview on Details, and **R2 server priority** for faster direct playback.
+
+### Added
+- **Home Screen Shimmer Skeleton**: Displays a layout-matched skeleton loader for the top bar, hero banner, category tabs, and poster shelves while Home content loads.
+- **Position-Styled Play Now Buttons**: Upgraded **Play Now** with a Cinema Crimson-Coral gradient on the Home hero banner and a Royal Sapphire-Indigo gradient on the Details screen with tactile press feedback.
+- **XPrimeHub Provider & Explicit Content Toggle**: Added XPrimeHub catalog browsing, dynamic filters, pagination, and an **Explicit Content** visibility toggle in Settings.
+- **Slideable Screenshots & Fullscreen Viewer**: Displays preview screenshots with horizontal swiping and tap-to-zoom fullscreen viewing on supported Details pages.
+
+### Changed
+- **R2 Server Priority**: Prioritizes Cloudflare R2 direct servers first when resolving and playing streams on XPrimeHub.
+- **Clean Provider Titles & Privacy**: Strips release tags (`720p`, `HDRip`, file sizes, site names, `Short Film`) from XPrimeHub titles and excludes explicit-provider history from Home Continue Watching.
+
+---
+
 ## [1.2.3] - 2026-12-08
 
 ### Overview

@@ -384,6 +384,7 @@ fun DownloadFullScreenModal(
                             StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
+                            StreamingServer.XPRIMEHUB -> "XPrimeHub"
                             StreamingServer.NXSHA -> "Nxsha"
                         }
 

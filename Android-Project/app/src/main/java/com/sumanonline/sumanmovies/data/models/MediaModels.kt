@@ -62,6 +62,7 @@ data class MediaDetails(
     val cast: List<CastMember> = emptyList(),
     val seasons: List<Season> = emptyList(),
     val trailers: List<TrailerItem> = emptyList(),
+    val screenshots: List<String> = emptyList(),
     val recommendations: List<MediaItem> = emptyList(),
     val similar: List<MediaItem> = emptyList(),
     val provider: String = "tmdb",

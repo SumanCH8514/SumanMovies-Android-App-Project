@@ -23,6 +23,7 @@ data class SettingsUiState(
     val doubleTapSeekDuration: Int = 10,
     val backgroundPlayback: Boolean = false,
     val hardwareAcceleration: Boolean = true,
+    val explicitContentEnabled: Boolean = false,
     val downloadQuality: String = "Auto",
     val autoDeleteWatchedDownloads: Boolean = false,
     val wifiOnly: Boolean = false,
@@ -61,6 +62,7 @@ class SettingsViewModel(
             doubleTapSeekDuration = preferencesManager.doubleTapSeekDuration.value,
             backgroundPlayback = preferencesManager.backgroundPlayback.value,
             hardwareAcceleration = preferencesManager.hardwareAcceleration.value,
+            explicitContentEnabled = preferencesManager.explicitContentEnabled.value,
             downloadQuality = preferencesManager.downloadQuality.value,
             autoDeleteWatchedDownloads = preferencesManager.autoDeleteWatchedDownloads.value,
             wifiOnly = preferencesManager.wifiOnly.value,
@@ -129,6 +131,12 @@ class SettingsViewModel(
         val newVal = !_uiState.value.hardwareAcceleration
         preferencesManager.setHardwareAcceleration(newVal)
         _uiState.value = _uiState.value.copy(hardwareAcceleration = newVal)
+    }
+
+    fun toggleExplicitContent() {
+        val newVal = !_uiState.value.explicitContentEnabled
+        preferencesManager.setExplicitContentEnabled(newVal)
+        _uiState.value = _uiState.value.copy(explicitContentEnabled = newVal)
     }
 
     fun setPreferredSubtitleLanguage(lang: String) {

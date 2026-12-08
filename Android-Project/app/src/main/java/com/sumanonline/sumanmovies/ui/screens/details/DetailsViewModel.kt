@@ -91,7 +91,9 @@ class DetailsViewModel(
 
     init {
         val hasSaved = repository.hasSavedServerSelection(mediaId)
-        val initialServer = if (hasSaved) {
+        val initialServer = if (mediaId.startsWith("xprimehub:")) {
+            StreamingServer.XPRIMEHUB
+        } else if (hasSaved) {
             userManuallySelectedServer = true
             repository.getSelectedServer(mediaId)
         } else {
@@ -849,7 +851,9 @@ class DetailsViewModel(
                 d.seasons
             } else emptyList()
 
-            val initialServer = if (!userManuallySelectedServer && d != null) {
+            val initialServer = if (mediaId.startsWith("xprimehub:")) {
+                StreamingServer.XPRIMEHUB
+            } else if (!userManuallySelectedServer && d != null) {
                 val category = resolveContentCategory(
                     title = d.title,
                     mediaType = d.mediaType,
@@ -932,7 +936,11 @@ class DetailsViewModel(
                 originalLanguage = details?.originalLanguage,
                 originCountry = details?.originCountry ?: emptyList()
             )
-            val allServers = StreamingServer.getAvailableServers(contentCategory)
+            val allServers = if (mediaId.startsWith("xprimehub:")) {
+                listOf(StreamingServer.XPRIMEHUB)
+            } else {
+                StreamingServer.getAvailableServers(contentCategory)
+            }
 
             val initialStates = _uiState.value.serverStates.toMutableMap()
             allServers.forEach { srv ->

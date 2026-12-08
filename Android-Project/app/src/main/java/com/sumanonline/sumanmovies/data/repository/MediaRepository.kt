@@ -27,6 +27,7 @@ import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
 import com.sumanonline.sumanmovies.data.remote.fourkhdhub.FourKHdHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
+import com.sumanonline.sumanmovies.data.remote.histream.HiStreamPlatform
 import com.sumanonline.sumanmovies.data.models.MediaSegment
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
@@ -35,6 +36,8 @@ import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.theintrodb.TheIntroDbClient
+import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubFilterCatalog
+import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import android.util.LruCache
@@ -65,6 +68,7 @@ class MediaRepository(
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val dramachiClient: DramachiMobileClient = DramachiMobileClient(),
     private val hiStreamClient: HiStreamMobileClient = HiStreamMobileClient(),
+    private val xPrimeHubClient: XPrimeHubMobileClient = XPrimeHubMobileClient(),
     private val theIntroDbClient: TheIntroDbClient = TheIntroDbClient(),
     private val userSyncManager: FirestoreUserSyncManager? = null
 ) {
@@ -95,7 +99,11 @@ class MediaRepository(
     }
     fun getContinueWatchingFlow(): Flow<List<WatchHistoryEntity>> {
         return database.watchHistoryDao().getContinueWatching().map { list ->
-            list.distinctBy { it.mediaId }
+            list.filter {
+                !it.mediaId.startsWith("xprimehub:", ignoreCase = true) &&
+                    !it.providerName.equals("XPRIMEHUB", ignoreCase = true) &&
+                    !it.providerName.equals("XPrimeHub", ignoreCase = true)
+            }.distinctBy { it.mediaId }
         }
     }
 
@@ -121,6 +129,12 @@ class MediaRepository(
         providerName: String? = null,
         providerDataType: String? = null
     ) {
+        if (mediaId.startsWith("xprimehub:", ignoreCase = true) ||
+            providerName.equals("XPRIMEHUB", ignoreCase = true) ||
+            providerName.equals("XPrimeHub", ignoreCase = true)
+        ) {
+            return
+        }
         val isCompleted = durationMs > 0 && positionMs >= (durationMs * 0.95)
         val cleanBase = title
             .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
@@ -364,6 +378,28 @@ class MediaRepository(
             async { resolveServer(server, title, season, episode, providerId, releaseYear) }
         }
         deferreds.mapValues { it.value.await() }
+    }
+
+    suspend fun getXPrimeHubFilters(): XPrimeHubFilterCatalog {
+        return xPrimeHubClient.getFilterCatalog()
+    }
+
+    suspend fun browseXPrimeHub(
+        filterUrl: String? = null,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = xPrimeHubClient.browsePaged(filterUrl = filterUrl, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
+    }
+
+    suspend fun searchXPrimeHub(
+        query: String,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = xPrimeHubClient.searchPaged(query = query, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
     }
 
     suspend fun getHomeHeroBanner(): MediaItem? {
@@ -739,11 +775,27 @@ class MediaRepository(
     suspend fun getHiStreamCatalog(
         tabId: String = "all",
         genre: ProviderCatalogGenre? = null,
+        platformKey: String? = null,
+        languageKey: String? = null,
         page: Int = 1
     ): Pair<List<MediaItem>, Boolean> {
-        val (results, hasMore) = hiStreamClient.getCatalog(tabId, genre, page)
+        val (results, hasMore) = hiStreamClient.getCatalog(
+            tabId = tabId,
+            genre = genre,
+            platformKey = platformKey,
+            languageKey = languageKey,
+            page = page
+        )
         results.forEach { cacheItem(it) }
         return results to hasMore
+    }
+
+    suspend fun getHiStreamPlatforms(): List<HiStreamPlatform> {
+        return hiStreamClient.getPlatforms()
+    }
+
+    suspend fun getHiStreamLanguages(): List<ProviderCatalogGenre> {
+        return hiStreamClient.getLanguages()
     }
 
     suspend fun getHiStreamGenres(): List<ProviderCatalogGenre> {
@@ -1073,6 +1125,28 @@ class MediaRepository(
             val reDetails = reAnimeClient.getDetails(id)
             if (reDetails != null) {
                 return reDetails
+            }
+        }
+
+        if (id.startsWith("xprimehub:")) {
+            val xpDetails = xPrimeHubClient.getDetails(id)
+            if (xpDetails != null) {
+                cacheItem(
+                    MediaItem(
+                        id = xpDetails.id,
+                        tmdbId = xpDetails.tmdbId,
+                        title = xpDetails.title,
+                        mediaType = xpDetails.mediaType,
+                        year = xpDetails.year,
+                        rating = xpDetails.rating,
+                        posterUrl = xpDetails.posterUrl,
+                        backdropUrl = xpDetails.backdropUrl,
+                        overview = xpDetails.overview,
+                        genres = xpDetails.genres,
+                        provider = xpDetails.provider
+                    )
+                )
+                return xpDetails
             }
         }
 
