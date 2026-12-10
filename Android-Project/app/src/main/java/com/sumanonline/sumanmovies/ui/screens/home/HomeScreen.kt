@@ -70,7 +70,7 @@ fun HomeScreen(
     onMediaClick: (MediaItem) -> Unit,
     onPlayClick: (MediaItem) -> Unit,
     onSearchClick: () -> Unit,
-    homeTabsStyle: HomeTabsStyle = HomeTabsStyle.TOP_GLASS,
+    homeTabsStyle: HomeTabsStyle = HomeTabsStyle.SEGMENTED,
     onSeeAllCategory: (String, String) -> Unit = { _, _ -> },
     onNavigateHistory: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},

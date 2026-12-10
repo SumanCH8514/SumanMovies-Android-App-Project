@@ -73,7 +73,8 @@ service cloud.firestore {
           'autoSkipIntro', 'autoSkipCredits', 'preferredSubtitleLanguage',
           'preferredAudioLanguage', 'subtitlesByDefault', 'defaultPlaybackSpeed',
           'doubleTapSeekDuration', 'backgroundPlayback', 'hardwareAcceleration',
-          'downloadQuality', 'autoDeleteWatchedDownloads', 'wifiOnly', 'updatedAt'
+          'downloadQuality', 'autoDeleteWatchedDownloads', 'wifiOnly',
+          'showPlayerBackdrop', 'explicitContentEnabled', 'updatedAt'
         ])
         && request.resource.data.keys().hasAll(['uid', 'updatedAt'])
         && validNonNegNum('updatedAt')
@@ -94,6 +95,8 @@ service cloud.firestore {
         && (!('hardwareAcceleration' in request.resource.data) || request.resource.data.hardwareAcceleration is bool)
         && (!('autoDeleteWatchedDownloads' in request.resource.data) || request.resource.data.autoDeleteWatchedDownloads is bool)
         && (!('wifiOnly' in request.resource.data) || request.resource.data.wifiOnly is bool)
+        && (!('showPlayerBackdrop' in request.resource.data) || request.resource.data.showPlayerBackdrop is bool)
+        && (!('explicitContentEnabled' in request.resource.data) || request.resource.data.explicitContentEnabled is bool)
         && (!('defaultPlaybackSpeed' in request.resource.data) || (request.resource.data.defaultPlaybackSpeed is number && request.resource.data.defaultPlaybackSpeed > 0 && request.resource.data.defaultPlaybackSpeed <= 4))
         && (!('doubleTapSeekDuration' in request.resource.data) || (request.resource.data.doubleTapSeekDuration is number && request.resource.data.doubleTapSeekDuration >= 1 && request.resource.data.doubleTapSeekDuration <= 120));
     }
@@ -122,7 +125,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'uid', 'id', 'mediaId', 'title', 'mediaType', 'posterUrl', 'backdropUrl',
           'stillUrl', 'seasonNumber', 'episodeNumber', 'positionMs', 'durationMs',
-          'isCompleted', 'lastWatchedTimestamp', 'updatedAt'
+          'isCompleted', 'lastWatchedTimestamp', 'providerName', 'providerDataType',
+          'updatedAt'
         ])
         && request.resource.data.keys().hasAll([
           'uid', 'id', 'mediaId', 'title', 'mediaType', 'seasonNumber',
@@ -136,6 +140,8 @@ service cloud.firestore {
         && validOptStr('posterUrl', 1000)
         && validOptStr('backdropUrl', 1000)
         && validOptStr('stillUrl', 1000)
+        && validOptStr('providerName', 80)
+        && validOptStr('providerDataType', 20)
         && validNonNegNum('seasonNumber')
         && validNonNegNum('episodeNumber')
         && validNonNegNum('positionMs')

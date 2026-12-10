@@ -87,7 +87,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.REANIME) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)

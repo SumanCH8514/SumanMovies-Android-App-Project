@@ -43,6 +43,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -139,7 +141,11 @@ internal fun ReAnimePlayerControlsOverlay(
     onOpenSubtitles: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onOpenExternalPlayer: () -> Unit,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    isCasting: Boolean = false,
+    castDeviceName: String? = null,
+    onOpenCast: () -> Unit = {},
+    onTogglePlayPause: (() -> Unit)? = null
 ) {
     val statusBarInset = if (isFullscreen) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
     val navBarInset = if (isFullscreen) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
@@ -169,8 +175,38 @@ internal fun ReAnimePlayerControlsOverlay(
             onBack = onBack,
             onOpenEpisodes = onOpenEpisodes,
             onOpenDownload = onOpenDownload,
-            onOpenQuality = onOpenQuality
+            onOpenQuality = onOpenQuality,
+            isCasting = isCasting,
+            onOpenCast = onOpenCast
         )
+
+        if (isCasting) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = if (isFullscreen) 60.dp else 44.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .border(BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                    .clickable { onOpenCast() }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CastConnected,
+                    contentDescription = null,
+                    tint = GoldenAccent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Casting to ${castDeviceName ?: "TV"}",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
 
         if (!isBuffering && !state.isLoadingPlayback && state.playbackError == null) {
             Box(
@@ -180,7 +216,9 @@ internal fun ReAnimePlayerControlsOverlay(
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.35f))
                     .clickable {
-                        if (isPlaying) {
+                        if (onTogglePlayPause != null) {
+                            onTogglePlayPause()
+                        } else if (isPlaying) {
                             exoPlayer.pause()
                         } else {
                             if (exoPlayer.playbackState == Player.STATE_ENDED) {
@@ -231,7 +269,8 @@ internal fun ReAnimePlayerControlsOverlay(
             onOpenSubtitles = onOpenSubtitles,
             onCycleAspectRatio = onCycleAspectRatio,
             onOpenExternalPlayer = onOpenExternalPlayer,
-            onEnterPip = onEnterPip
+            onEnterPip = onEnterPip,
+            onTogglePlayPause = onTogglePlayPause
         )
     }
 }
@@ -248,7 +287,9 @@ private fun BoxScope.ReAnimePlayerTopBar(
     onBack: () -> Unit,
     onOpenEpisodes: () -> Unit,
     onOpenDownload: () -> Unit,
-    onOpenQuality: () -> Unit
+    onOpenQuality: () -> Unit,
+    isCasting: Boolean = false,
+    onOpenCast: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -323,22 +364,46 @@ private fun BoxScope.ReAnimePlayerTopBar(
                 }
             }
 
-            if (isSeriesContent) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
-                        .clickable { onOpenEpisodes() },
+                        .background(if (isCasting) GoldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                        .border(
+                            BorderStroke(1.dp, if (isCasting) GoldenAccent else Color.White.copy(alpha = 0.22f)),
+                            CircleShape
+                        )
+                        .clickable { onOpenCast() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                        contentDescription = "Episodes",
-                        tint = Color.White,
+                        imageVector = if (isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                        contentDescription = "Chromecast",
+                        tint = if (isCasting) GoldenAccent else Color.White,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+                if (isSeriesContent) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                            .clickable { onOpenEpisodes() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+                            contentDescription = "Episodes",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         } else {
@@ -371,6 +436,25 @@ private fun BoxScope.ReAnimePlayerTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (isCasting) GoldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.55f))
+                        .border(
+                            BorderStroke(1.dp, if (isCasting) GoldenAccent else Color.White.copy(alpha = 0.2f)),
+                            CircleShape
+                        )
+                        .clickable { onOpenCast() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                        contentDescription = "Chromecast",
+                        tint = if (isCasting) GoldenAccent else Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 if (isSeriesContent) {
                     Box(
                         modifier = Modifier
@@ -458,7 +542,8 @@ private fun BoxScope.ReAnimePlayerBottomBar(
     onOpenSubtitles: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onOpenExternalPlayer: () -> Unit,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    onTogglePlayPause: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -607,7 +692,8 @@ private fun BoxScope.ReAnimePlayerBottomBar(
                 onOpenSubtitles = onOpenSubtitles,
                 onCycleAspectRatio = onCycleAspectRatio,
                 onOpenExternalPlayer = onOpenExternalPlayer,
-                onEnterPip = onEnterPip
+                onEnterPip = onEnterPip,
+                onTogglePlayPause = onTogglePlayPause
             )
         } else {
             ReAnimeInlineBottomActions(
@@ -652,7 +738,8 @@ private fun ReAnimeFullscreenBottomActions(
     onOpenSubtitles: () -> Unit,
     onCycleAspectRatio: () -> Unit,
     onOpenExternalPlayer: () -> Unit,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    onTogglePlayPause: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -665,7 +752,9 @@ private fun ReAnimeFullscreenBottomActions(
         ) {
             IconButton(
                 onClick = {
-                    if (isPlaying) {
+                    if (onTogglePlayPause != null) {
+                        onTogglePlayPause()
+                    } else if (isPlaying) {
                         exoPlayer.pause()
                     } else {
                         if (exoPlayer.playbackState == Player.STATE_ENDED) {

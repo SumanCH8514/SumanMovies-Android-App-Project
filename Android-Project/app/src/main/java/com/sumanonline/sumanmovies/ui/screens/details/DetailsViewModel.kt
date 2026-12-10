@@ -93,6 +93,8 @@ class DetailsViewModel(
         val hasSaved = repository.hasSavedServerSelection(mediaId)
         val initialServer = if (mediaId.startsWith("xprimehub:")) {
             StreamingServer.XPRIMEHUB
+        } else if (mediaId.startsWith("histream:")) {
+            StreamingServer.HISTREAM
         } else if (hasSaved) {
             userManuallySelectedServer = true
             repository.getSelectedServer(mediaId)
@@ -194,7 +196,10 @@ class DetailsViewModel(
             )
             return
         }
-        if (currentServer == StreamingServer.PLAY4U || currentServer == StreamingServer.DRAMACHI) {
+        if (currentServer == StreamingServer.PLAY4U ||
+            currentServer == StreamingServer.DRAMACHI ||
+            currentServer == StreamingServer.XPRIMEHUB
+        ) {
             playDirect(context, currentServer, onLaunchPlayer)
         } else {
             openStreamModal(currentServer)
@@ -853,6 +858,8 @@ class DetailsViewModel(
 
             val initialServer = if (mediaId.startsWith("xprimehub:")) {
                 StreamingServer.XPRIMEHUB
+            } else if (mediaId.startsWith("histream:") && !userManuallySelectedServer) {
+                StreamingServer.HISTREAM
             } else if (!userManuallySelectedServer && d != null) {
                 val category = resolveContentCategory(
                     title = d.title,
@@ -1009,7 +1016,21 @@ class DetailsViewModel(
     private fun pickBestStream(streams: List<StreamSource>): StreamSource? {
         val supports4k = com.sumanonline.sumanmovies.util.DeviceCapabilities.supports4KHevc()
         val fullStreams = streams.filter { it.sourceQualityTag != "Preview" }
-        val candidates = fullStreams.ifEmpty { streams }
+        val baseCandidates = fullStreams.ifEmpty { streams }
+        val prioritizeR2 = baseCandidates.any {
+            it.provider.equals("xprimehub", ignoreCase = true) ||
+                it.provider.equals("histream", ignoreCase = true)
+        }
+        val candidates = if (prioritizeR2) {
+            baseCandidates.filter {
+                it.url.contains(".r2.dev", ignoreCase = true) ||
+                    it.url.contains(".r2.cloudflarestorage.com", ignoreCase = true) ||
+                    (it.mirrorName?.contains("r2", ignoreCase = true) == true) ||
+                    it.label.contains("r2", ignoreCase = true)
+            }.ifEmpty { baseCandidates }
+        } else {
+            baseCandidates
+        }
         return if (!supports4k) {
             candidates.firstOrNull { it.quality.contains("1080") || it.category == "1080p" }
                 ?: candidates.firstOrNull { !it.quality.contains("2160") && !it.quality.contains("4k", ignoreCase = true) }

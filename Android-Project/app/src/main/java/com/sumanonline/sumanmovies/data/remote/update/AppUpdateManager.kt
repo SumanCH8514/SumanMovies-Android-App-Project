@@ -14,9 +14,15 @@ data class AppUpdateInfo(
     val releaseTitle: String = "",
     val releaseNotes: String = "",
     val downloadUrl: String = "",
+    val assetName: String = "",
+    val assetSizeBytes: Long = 0L,
     val isError: Boolean = false,
     val errorMessage: String? = null
-)
+) {
+    val isDirectApk: Boolean
+        get() = downloadUrl.endsWith(".apk", ignoreCase = true) ||
+            assetName.endsWith(".apk", ignoreCase = true)
+}
 
 class AppUpdateManager(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -75,6 +81,8 @@ class AppUpdateManager(
             val htmlUrl = json.get("html_url")?.asString ?: fallbackWebUrl
 
             var downloadUrl = htmlUrl
+            var assetName = ""
+            var assetSizeBytes = 0L
             val assets = json.getAsJsonArray("assets")
             if (assets != null) {
                 for (elem in assets) {
@@ -82,6 +90,8 @@ class AppUpdateManager(
                     val name = asset.get("name")?.asString ?: ""
                     if (name.endsWith(".apk", ignoreCase = true)) {
                         downloadUrl = asset.get("browser_download_url")?.asString ?: htmlUrl
+                        assetName = name
+                        assetSizeBytes = asset.get("size")?.asLong ?: 0L
                         break
                     }
                 }
@@ -95,7 +105,9 @@ class AppUpdateManager(
                 latestVersion = cleanLatest,
                 releaseTitle = releaseTitle,
                 releaseNotes = releaseNotes,
-                downloadUrl = downloadUrl
+                downloadUrl = downloadUrl,
+                assetName = assetName,
+                assetSizeBytes = assetSizeBytes
             )
         } catch (e: Exception) {
             AppUpdateInfo(

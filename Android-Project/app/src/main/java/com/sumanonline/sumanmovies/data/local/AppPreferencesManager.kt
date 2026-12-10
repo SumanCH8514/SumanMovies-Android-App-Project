@@ -47,10 +47,10 @@ class AppPreferencesManager(private val context: Context) {
     private val _homeTabsStyle = MutableStateFlow(
         try {
             HomeTabsStyle.valueOf(
-                prefs.getString(KEY_HOME_TABS_STYLE, HomeTabsStyle.TOP_GLASS.name) ?: HomeTabsStyle.TOP_GLASS.name
+                prefs.getString(KEY_HOME_TABS_STYLE, HomeTabsStyle.SEGMENTED.name) ?: HomeTabsStyle.SEGMENTED.name
             )
         } catch (_: Exception) {
-            HomeTabsStyle.TOP_GLASS
+            HomeTabsStyle.SEGMENTED
         }
     )
     val homeTabsStyle: StateFlow<HomeTabsStyle> = _homeTabsStyle.asStateFlow()
@@ -194,13 +194,13 @@ class AppPreferencesManager(private val context: Context) {
         if (!prefs.getBoolean(KEY_DEFAULT_PREFS_INITIALIZED, false)) {
             prefs.edit()
                 .putString(KEY_APPEARANCE_MODE, AppearanceMode.DARK.name)
-                .putString(KEY_HOME_TABS_STYLE, HomeTabsStyle.TOP_GLASS.name)
+                .putString(KEY_HOME_TABS_STYLE, HomeTabsStyle.SEGMENTED.name)
                 .putString(KEY_PLAYER_UI_STYLE, PlayerUiStyle.MODERN.name)
                 .putString(KEY_SELECTED_ACCENT, AppAccent.SUNSET_GOLD.name)
                 .putBoolean(KEY_DEFAULT_PREFS_INITIALIZED, true)
                 .apply()
             _appearanceMode.value = AppearanceMode.DARK
-            _homeTabsStyle.value = HomeTabsStyle.TOP_GLASS
+            _homeTabsStyle.value = HomeTabsStyle.SEGMENTED
             _playerUiStyle.value = PlayerUiStyle.MODERN
             _selectedAccent.value = AppAccent.SUNSET_GOLD
         }

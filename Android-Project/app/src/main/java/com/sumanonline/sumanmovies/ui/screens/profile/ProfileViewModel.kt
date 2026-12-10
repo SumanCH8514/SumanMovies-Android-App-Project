@@ -7,7 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.BuildConfig
 import com.sumanonline.sumanmovies.data.auth.GoogleAuthManager
 import com.sumanonline.sumanmovies.data.auth.GoogleSignInResult
+import com.sumanonline.sumanmovies.data.download.ApkInstaller
+import com.sumanonline.sumanmovies.data.download.DownloadProgress
 import com.sumanonline.sumanmovies.data.local.AppPreferencesManager
+import android.content.Intent
+import kotlinx.coroutines.Job
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.CloudSyncState
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
@@ -43,6 +47,9 @@ data class ProfileUiState(
     val selectedAccent: AppAccent = AppAccent.SUNSET_GOLD,
     val isCheckingForUpdates: Boolean = false,
     val updateInfo: AppUpdateInfo? = null,
+    val updateDownloadEntityId: String? = null,
+    val updateDownloadProgress: DownloadProgress? = null,
+    val updateLocalApkPath: String? = null,
     val showUpdateDialog: Boolean = false,
     val showUpToDateDialog: Boolean = false,
     val showEditNameDialog: Boolean = false,
@@ -227,6 +234,8 @@ class ProfileViewModel(
         _uiState.value = _uiState.value.copy(showEditNameDialog = show)
     }
 
+    private var updateDownloadObserverJob: Job? = null
+
     fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isCheckingForUpdates = true)
@@ -238,7 +247,74 @@ class ProfileViewModel(
                 showUpToDateDialog = !result.hasUpdate && !result.isError,
                 userToastMessage = if (result.isError) result.errorMessage else null
             )
+            if (result.hasUpdate) {
+                val cleanVer = result.latestVersion.trim().removePrefix("v").removePrefix("V")
+                observeUpdateDownload("app_update_v$cleanVer")
+            }
         }
+    }
+
+    private fun observeUpdateDownload(entityId: String) {
+        updateDownloadObserverJob?.cancel()
+        _uiState.value = _uiState.value.copy(updateDownloadEntityId = entityId)
+        updateDownloadObserverJob = viewModelScope.launch {
+            combine(
+                repository.getDownloadProgressFlow(),
+                repository.getDownloadsFlow()
+            ) { progressMap, downloads ->
+                val entity = downloads.firstOrNull { it.id == entityId }
+                val progress = progressMap[entityId] ?: entity?.let {
+                    DownloadProgress(
+                        id = it.id,
+                        downloadedBytes = it.downloadedBytes,
+                        totalBytes = it.fileSizeBytes,
+                        speedBytesPerSec = 0L,
+                        status = it.status,
+                        failureReason = it.failureReason
+                    )
+                }
+                Pair(progress, entity?.localFilePath)
+            }.collectLatest { (progress, localPath) ->
+                _uiState.value = _uiState.value.copy(
+                    updateDownloadProgress = progress,
+                    updateLocalApkPath = localPath
+                )
+            }
+        }
+    }
+
+    fun startUpdateDownload(context: Context) {
+        val info = _uiState.value.updateInfo ?: return
+        if (!info.isDirectApk) {
+            dismissUpdateDialog()
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return
+        }
+        viewModelScope.launch {
+            val entityId = repository.enqueueAppUpdateDownload(info)
+            observeUpdateDownload(entityId)
+            _uiState.value = _uiState.value.copy(
+                userToastMessage = "Downloading update in Download Manager"
+            )
+        }
+    }
+
+    fun togglePauseResumeUpdateDownload() {
+        val entityId = _uiState.value.updateDownloadEntityId ?: return
+        val status = _uiState.value.updateDownloadProgress?.status
+        viewModelScope.launch {
+            if (status == "DOWNLOADING") {
+                repository.pauseDownload(entityId)
+            } else {
+                repository.resumeDownload(entityId)
+            }
+        }
+    }
+
+    fun installDownloadedUpdate(context: Context) {
+        ApkInstaller.installApk(context, _uiState.value.updateLocalApkPath)
     }
 
     fun dismissUpdateDialog() {

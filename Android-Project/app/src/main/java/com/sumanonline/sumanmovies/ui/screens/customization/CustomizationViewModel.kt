@@ -27,7 +27,7 @@ enum class PlayerUiStyle {
 
 data class CustomizationUiState(
     val appearanceMode: AppearanceMode = AppearanceMode.DARK,
-    val homeTabsStyle: HomeTabsStyle = HomeTabsStyle.TOP_GLASS,
+    val homeTabsStyle: HomeTabsStyle = HomeTabsStyle.SEGMENTED,
     val selectedAccent: AppAccent = AppAccent.SUNSET_GOLD,
     val applyPaletteToPlayer: Boolean = true,
     val selectedLanguage: String = "en-US",

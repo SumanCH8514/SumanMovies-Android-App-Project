@@ -71,7 +71,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Check
+import com.sumanonline.sumanmovies.cast.CastDevicePickerDialog
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ExpandLess
@@ -516,6 +519,7 @@ fun MoviePlayerScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
+    val castState by viewModel.castState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
 
     var showForwardIndicator by remember { mutableStateOf(false) }
@@ -642,7 +646,7 @@ fun MoviePlayerScreen(
                             }
                         }
                     } else {
-                        viewModel.playerManager.togglePlayPause()
+                        viewModel.togglePlayPauseUnified()
                     }
                 }
             )
@@ -790,6 +794,31 @@ fun MoviePlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(if (castState.isCasting) goldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .border(
+                                    BorderStroke(
+                                        1.dp,
+                                        if (castState.isCasting) goldenAccent else Color.White.copy(alpha = 0.22f)
+                                    ),
+                                    CircleShape
+                                )
+                                .clickable {
+                                    viewModel.openCastPicker()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                                contentDescription = "Chromecast",
+                                tint = if (castState.isCasting) goldenAccent else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
                         val isEpisodicMedia = uiState.mediaType == MediaType.SERIES ||
                             uiState.mediaType == MediaType.ANIME ||
                             uiState.mediaType == MediaType.DRAMA
@@ -835,7 +864,38 @@ fun MoviePlayerScreen(
                     }
                 }
 
-                if (!playbackState.isBuffering) {
+                val effectiveIsBuffering = if (castState.isCasting) castState.remoteIsBuffering else playbackState.isBuffering
+                val effectiveIsPlaying = if (castState.isCasting) castState.remoteIsPlaying else playbackState.isPlaying
+
+                if (castState.isCasting) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 60.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.7f))
+                            .border(BorderStroke(1.dp, goldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                            .clickable { viewModel.openCastPicker() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CastConnected,
+                            contentDescription = null,
+                            tint = goldenAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Casting to ${castState.connectedDeviceName ?: "TV"}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (!effectiveIsBuffering) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -843,13 +903,13 @@ fun MoviePlayerScreen(
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
                             .clickable {
-                                viewModel.playerManager.togglePlayPause()
+                                viewModel.togglePlayPauseUnified()
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                            imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(52.dp)
                         )
@@ -863,11 +923,11 @@ fun MoviePlayerScreen(
                         .padding(bottom = (navBarInset + 6.dp).coerceAtLeast(10.dp))
                         .padding(horizontal = 24.dp)
                 ) {
-                    val durationMs = playbackState.durationMs.coerceAtLeast(0L)
+                    val durationMs = (if (castState.isCasting) castState.remoteDurationMs else playbackState.durationMs).coerceAtLeast(0L)
                     val currentPosMs = if (isDraggingSlider) {
                         (sliderPosition * durationMs).toLong()
                     } else {
-                        playbackState.currentPositionMs.coerceAtLeast(0L)
+                        (if (castState.isCasting) castState.remotePositionMs else playbackState.currentPositionMs).coerceAtLeast(0L)
                     }
 
                     val progressFraction = if (durationMs > 0L) {
@@ -906,12 +966,12 @@ fun MoviePlayerScreen(
                             onValueChangeFinished = {
                                 isDraggingSlider = false
                                 viewModel.clearSeekPreview(immediate = false)
-                                if (playbackState.isSeekable) {
+                                if (castState.isCasting || playbackState.isSeekable) {
                                     val targetMs = (sliderPosition * durationMs).toLong()
-                                    viewModel.playerManager.seekTo(targetMs)
+                                    viewModel.seekToUnified(targetMs)
                                 }
                             },
-                            enabled = playbackState.isSeekable,
+                            enabled = castState.isCasting || playbackState.isSeekable,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(20.dp)
@@ -943,11 +1003,11 @@ fun MoviePlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             IconButton(
-                                onClick = { viewModel.playerManager.togglePlayPause() },
+                                onClick = { viewModel.togglePlayPauseUnified() },
                                 modifier = Modifier.size(34.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = "Play/Pause",
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
@@ -1227,6 +1287,7 @@ fun SeriesPlayerScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
+    val castState by viewModel.castState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
 
     var showForwardIndicator by remember { mutableStateOf(false) }
@@ -1389,7 +1450,7 @@ fun SeriesPlayerScreen(
                             }
                         }
                     } else {
-                        viewModel.playerManager.togglePlayPause()
+                        viewModel.togglePlayPauseUnified()
                     }
                 }
             )
@@ -1539,6 +1600,31 @@ fun SeriesPlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(if (castState.isCasting) goldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .border(
+                                    BorderStroke(
+                                        1.dp,
+                                        if (castState.isCasting) goldenAccent else Color.White.copy(alpha = 0.22f)
+                                    ),
+                                    CircleShape
+                                )
+                                .clickable {
+                                    viewModel.openCastPicker()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                                contentDescription = "Chromecast",
+                                tint = if (castState.isCasting) goldenAccent else Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
                         val isEpisodicMedia = uiState.mediaType == MediaType.SERIES ||
                             uiState.mediaType == MediaType.ANIME ||
                             uiState.mediaType == MediaType.DRAMA
@@ -1584,7 +1670,38 @@ fun SeriesPlayerScreen(
                     }
                 }
 
-                if (!playbackState.isBuffering) {
+                val effectiveIsBuffering = if (castState.isCasting) castState.remoteIsBuffering else playbackState.isBuffering
+                val effectiveIsPlaying = if (castState.isCasting) castState.remoteIsPlaying else playbackState.isPlaying
+
+                if (castState.isCasting) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 60.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.7f))
+                            .border(BorderStroke(1.dp, goldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                            .clickable { viewModel.openCastPicker() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CastConnected,
+                            contentDescription = null,
+                            tint = goldenAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Casting to ${castState.connectedDeviceName ?: "TV"}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (!effectiveIsBuffering) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -1592,13 +1709,13 @@ fun SeriesPlayerScreen(
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.35f))
                             .clickable {
-                                viewModel.playerManager.togglePlayPause()
+                                viewModel.togglePlayPauseUnified()
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                            imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (effectiveIsPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(52.dp)
                         )
@@ -1612,11 +1729,11 @@ fun SeriesPlayerScreen(
                         .padding(bottom = (navBarInset + 6.dp).coerceAtLeast(10.dp))
                         .padding(horizontal = 24.dp)
                 ) {
-                    val durationMs = playbackState.durationMs.coerceAtLeast(0L)
+                    val durationMs = (if (castState.isCasting) castState.remoteDurationMs else playbackState.durationMs).coerceAtLeast(0L)
                     val currentPosMs = if (isDraggingSlider) {
                         (sliderPosition * durationMs).toLong()
                     } else {
-                        playbackState.currentPositionMs.coerceAtLeast(0L)
+                        (if (castState.isCasting) castState.remotePositionMs else playbackState.currentPositionMs).coerceAtLeast(0L)
                     }
 
                     val progressFraction = if (durationMs > 0L) {
@@ -1746,12 +1863,12 @@ fun SeriesPlayerScreen(
                             onValueChangeFinished = {
                                 isDraggingSlider = false
                                 viewModel.clearSeekPreview(immediate = false)
-                                if (playbackState.isSeekable) {
+                                if (castState.isCasting || playbackState.isSeekable) {
                                     val targetMs = (sliderPosition * durationMs).toLong()
-                                    viewModel.playerManager.seekTo(targetMs)
+                                    viewModel.seekToUnified(targetMs)
                                 }
                             },
-                            enabled = playbackState.isSeekable,
+                            enabled = castState.isCasting || playbackState.isSeekable,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(20.dp)
@@ -1783,11 +1900,11 @@ fun SeriesPlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             IconButton(
-                                onClick = { viewModel.playerManager.togglePlayPause() },
+                                onClick = { viewModel.togglePlayPauseUnified() },
                                 modifier = Modifier.size(34.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    imageVector = if (effectiveIsPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = "Play/Pause",
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
@@ -2449,7 +2566,20 @@ private fun DrawersAndDialogs(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
+    val castState by viewModel.castState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
+
+    val isCastPickerOpen by viewModel.isCastPickerOpen.collectAsState()
+    if (isCastPickerOpen) {
+        CastDevicePickerDialog(
+            castState = castState,
+            accent = goldenAccent,
+            onSelectDevice = { routeId -> viewModel.selectCastDevice(routeId) },
+            onDisconnect = { viewModel.disconnectCast() },
+            onVolumeChange = { vol -> viewModel.setCastVolume(vol) },
+            onDismiss = { viewModel.closeCastPicker() }
+        )
+    }
 
     if (isPlayerSettingsOpen) {
         ModernPlayerSettingsModal(
@@ -3304,7 +3434,9 @@ private fun DrawersAndDialogs(
                                                             }
                                                         }
 
-                                                        val domainBadge = extractStreamDomainBadge(stream.url)
+                                                        val showDomainBadge = currentServer != StreamingServer.MOVIEBOX &&
+                                                            !stream.provider.equals("moviebox", ignoreCase = true)
+                                                        val domainBadge = if (showDomainBadge) extractStreamDomainBadge(stream.url) else null
                                                         if (!domainBadge.isNullOrBlank()) {
                                                             val isR2 = domainBadge == "R2"
                                                             Box(

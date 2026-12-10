@@ -502,7 +502,35 @@ class HiStreamMobileClient {
         if (allStreams.isNotEmpty()) {
             probeTracker?.recordRawStreamsFound(allStreams.size)
         }
-        allStreams
+        allStreams.sortedWith(
+            compareBy<StreamSource>({ hiStreamServerPriority(it) }, { hiStreamQualityRank(it.quality) })
+        )
+    }
+
+    private fun hiStreamServerPriority(stream: StreamSource): Int {
+        val lowerUrl = stream.url.lowercase()
+        val lowerMirror = stream.mirrorName.orEmpty().lowercase()
+        val lowerLabel = stream.label.lowercase()
+        return when {
+            lowerUrl.contains(".r2.dev") ||
+                lowerUrl.contains(".r2.cloudflarestorage.com") ||
+                lowerMirror.contains("r2") ||
+                lowerLabel.contains("r2") -> 0
+            lowerMirror.contains("fsl") || lowerLabel.contains("fsl") -> 1
+            lowerMirror.contains("g-direct") || lowerLabel.contains("gdirect") || lowerUrl.contains("fastdl") -> 2
+            else -> 3
+        }
+    }
+
+    private fun hiStreamQualityRank(quality: String): Int {
+        val q = quality.lowercase()
+        return when {
+            q.contains("4k") || q.contains("2160") -> 0
+            q.contains("1080") -> 1
+            q.contains("720") -> 2
+            q.contains("480") -> 3
+            else -> 4
+        }
     }
 
     private suspend fun resolveGroupStreams(
@@ -582,13 +610,16 @@ class HiStreamMobileClient {
                 kind == "direct"
             }
             .sortedBy { opt ->
-                when (opt.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase()) {
-                    "fsl" -> 0
-                    "fsl2" -> 1
-                    "ten" -> 2
-                    "gdirect" -> 3
-                    "server1" -> 4
-                    else -> 5
+                val oid = opt.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+                val oname = opt.get("name")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+                when {
+                    oid.contains("r2") || oname.contains("r2") -> 0
+                    oid == "fsl" -> 1
+                    oid == "fsl2" -> 2
+                    oid == "ten" -> 3
+                    oid == "gdirect" -> 4
+                    oid == "server1" -> 5
+                    else -> 6
                 }
             }
 

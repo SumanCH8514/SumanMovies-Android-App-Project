@@ -106,7 +106,11 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Check
+import com.sumanonline.sumanmovies.cast.CastDevicePickerDialog
+import com.sumanonline.sumanmovies.cast.CastManager
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
@@ -612,13 +616,26 @@ fun ReAnimeDetailsScreen(
 
     val activeStream = state.selectedStream
     val streamUrl = activeStream?.url
+    val castManager = remember(context) { CastManager.getInstance(context) }
+    val castState by castManager.castState.collectAsState()
     val playbackKey = Triple(state.selectedSeasonId ?: state.details?.id, state.currentlyPlayingEpisode, streamUrl)
-    LaunchedEffect(playbackKey, state.isWebEmbedMode, state.isLoadingPlayback, state.playbackError != null) {
+    LaunchedEffect(playbackKey, state.isWebEmbedMode, state.isLoadingPlayback, state.playbackError != null, castState.isCasting) {
         if (state.isWebEmbedMode) {
             exoPlayer.pause()
         } else if (state.isLoadingPlayback || state.playbackError != null || activeStream == null || streamUrl.isNullOrBlank()) {
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
+        } else if (castState.isCasting) {
+            exoPlayer.pause()
+            castManager.loadMedia(
+                stream = activeStream,
+                subtitles = state.playbackInfo?.subtitles.orEmpty(),
+                title = state.details?.displayTitle ?: "Anime",
+                subtitleText = "Ep ${state.currentlyPlayingEpisode}",
+                posterUrl = state.details?.posterUrl,
+                backdropUrl = state.details?.bannerUrl ?: state.details?.posterUrl,
+                startPositionMs = state.resumePositionMs.coerceAtLeast(0L)
+            )
         } else {
             val currentUri = exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
             if (currentUri == streamUrl &&
@@ -1080,6 +1097,61 @@ private fun EmbeddedAnimePlayer(
     val latestOnUpdateProgress by rememberUpdatedState(onUpdateProgress)
     val latestOnShowAutoSkipNotice by rememberUpdatedState(onShowAutoSkipNotice)
     val latestOnPlaybackError by rememberUpdatedState(onPlaybackError)
+
+    val castManager = remember(context) { CastManager.getInstance(context) }
+    val castState by castManager.castState.collectAsState()
+    var isCastPickerOpen by remember { mutableStateOf(false) }
+
+    DisposableEffect(castManager, exoPlayer) {
+        castManager.setSessionCallbacks(
+            onConnected = {
+                val localPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                exoPlayer.pause()
+                val st = latestState
+                val curStream = st.selectedStream
+                if (curStream != null && !st.isWebEmbedMode) {
+                    castManager.loadMedia(
+                        stream = curStream,
+                        subtitles = st.playbackInfo?.subtitles.orEmpty(),
+                        title = details.displayTitle,
+                        subtitleText = "Ep ${st.currentlyPlayingEpisode}",
+                        posterUrl = details.posterUrl,
+                        backdropUrl = details.bannerUrl ?: details.posterUrl,
+                        startPositionMs = localPos
+                    )
+                }
+            },
+            onDisconnected = { lastCastPosMs ->
+                val st = latestState
+                if (!st.isWebEmbedMode && st.selectedStream != null) {
+                    exoPlayer.seekTo(lastCastPosMs.coerceAtLeast(0L))
+                    exoPlayer.play()
+                }
+            }
+        )
+        onDispose {}
+    }
+
+    LaunchedEffect(castState.isCasting, castState.remoteIsEnded, castState.remotePositionMs, castState.remoteDurationMs) {
+        if (!castState.isCasting) return@LaunchedEffect
+        val st = latestState
+        if (castState.remotePositionMs > 0L && castState.remoteDurationMs > 0L) {
+            latestOnUpdateProgress(castState.remotePositionMs, castState.remoteDurationMs)
+        }
+        if (castState.remoteIsEnded && !hasHandledPlaybackEnd && !st.isLoadingPlayback && !st.isWebEmbedMode && st.selectedStream != null) {
+            hasHandledPlaybackEnd = true
+            castManager.clearEndedFlag()
+            val finalDur = if (castState.remoteDurationMs > 0L) castState.remoteDurationMs else castState.remotePositionMs
+            if (finalDur > 0L) {
+                latestOnUpdateProgress(finalDur, finalDur)
+            }
+            if (st.autoPlayNextEpisode && st.hasNextEpisode) {
+                val nextLabel = st.nextEpisodeLabel ?: "Next Episode"
+                latestOnShowAutoSkipNotice("Playing $nextLabel")
+                latestOnNextEpisode()
+            }
+        }
+    }
 
     val anyOverlayOpen = showEpisodesDrawer || showQualityDrawer || showAudioDrawer || showSubtitleDrawer || showDownloadDrawer || showSpeedDialog
 
@@ -1775,14 +1847,14 @@ private fun EmbeddedAnimePlayer(
                 details = details,
                 isFullscreen = isFullscreen,
                 isSeriesContent = isSeriesContent,
-                isPlaying = isPlaying,
-                isBuffering = isBuffering,
+                isPlaying = if (castState.isCasting) castState.remoteIsPlaying else isPlaying,
+                isBuffering = if (castState.isCasting) castState.remoteIsBuffering else isBuffering,
                 isMuted = isMuted,
                 onToggleMute = { isMuted = !isMuted },
                 isSubtitlesEnabled = isSubtitlesEnabled,
                 playbackSpeed = playbackSpeed,
-                currentPositionMs = currentPositionMs,
-                durationMs = durationMs,
+                currentPositionMs = if (castState.isCasting) castState.remotePositionMs else currentPositionMs,
+                durationMs = if (castState.isCasting) castState.remoteDurationMs else durationMs,
                 isDraggingSlider = isDraggingSlider,
                 sliderDragPosition = sliderDragPosition,
                 onSliderDragChange = { pos ->
@@ -1790,10 +1862,14 @@ private fun EmbeddedAnimePlayer(
                     sliderDragPosition = pos
                 },
                 onSliderDragFinished = {
-                    exoPlayer.seekTo(sliderDragPosition)
-                    currentPositionMs = sliderDragPosition
+                    if (castState.isCasting) {
+                        castManager.seekTo(sliderDragPosition)
+                    } else {
+                        exoPlayer.seekTo(sliderDragPosition)
+                        currentPositionMs = sliderDragPosition
+                    }
                     isDraggingSlider = false
-                    onUpdateProgress(sliderDragPosition, durationMs)
+                    onUpdateProgress(sliderDragPosition, if (castState.isCasting) castState.remoteDurationMs else durationMs)
                 },
                 epPadded = epPadded,
                 currentEpTitle = currentEpTitle,
@@ -1845,6 +1921,24 @@ private fun EmbeddedAnimePlayer(
                             activity.enterPictureInPictureMode(params)
                         } catch (_: Exception) {}
                     }
+                },
+                isCasting = castState.isCasting,
+                castDeviceName = castState.connectedDeviceName,
+                onOpenCast = {
+                    isCastPickerOpen = true
+                    castManager.startDiscovery()
+                },
+                onTogglePlayPause = {
+                    if (castState.isCasting) {
+                        castManager.togglePlayPause()
+                    } else if (isPlaying) {
+                        exoPlayer.pause()
+                    } else {
+                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                            exoPlayer.seekTo(0L)
+                        }
+                        exoPlayer.play()
+                    }
                 }
             )
         }
@@ -1861,6 +1955,20 @@ private fun EmbeddedAnimePlayer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                IconButton(
+                    onClick = {
+                        isCastPickerOpen = true
+                        castManager.startDiscovery()
+                    },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
+                        contentDescription = "Chromecast",
+                        tint = if (castState.isCasting) LimeActive else Color.White,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
                 if (isSeriesContent) {
                     IconButton(
                         onClick = {
@@ -2114,6 +2222,20 @@ private fun EmbeddedAnimePlayer(
                     onDismiss = onDismissAutoSkipNotice
                 )
             }
+        }
+
+        if (isCastPickerOpen) {
+            CastDevicePickerDialog(
+                castState = castState,
+                accent = GoldenAccent,
+                onSelectDevice = { routeId -> castManager.selectDevice(routeId) },
+                onDisconnect = { castManager.disconnect() },
+                onVolumeChange = { vol -> castManager.setVolume(vol) },
+                onDismiss = {
+                    isCastPickerOpen = false
+                    castManager.stopDiscovery()
+                }
+            )
         }
 
         if (isFullscreen && showEpisodesDrawer) {

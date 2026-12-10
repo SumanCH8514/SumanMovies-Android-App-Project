@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SystemUpdate
+import com.sumanonline.sumanmovies.data.download.ApkInstaller
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -180,21 +182,27 @@ fun LibraryScreen(
                                 .background(CardDark)
                                 .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                                 .clickable {
-                                    val playUrl = dl.localFilePath ?: dl.streamUrl
-                                    val item = MediaItem(
-                                        id = dl.mediaId,
-                                        title = dl.title,
-                                        posterUrl = dl.posterUrl,
-                                        mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                    )
-                                    val stream = StreamSource(
-                                        quality = dl.quality,
-                                        format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                        url = playUrl,
-                                        label = dl.quality,
-                                        provider = "offline"
-                                    )
-                                    onPlayDownload(item, stream)
+                                    if (dl.mediaType == "APP_UPDATE") {
+                                        if (liveStatus == "COMPLETED") {
+                                            ApkInstaller.installApk(context, dl.localFilePath)
+                                        }
+                                    } else {
+                                        val playUrl = dl.localFilePath ?: dl.streamUrl
+                                        val item = MediaItem(
+                                            id = dl.mediaId,
+                                            title = dl.title,
+                                            posterUrl = dl.posterUrl,
+                                            mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
+                                        )
+                                        val stream = StreamSource(
+                                            quality = dl.quality,
+                                            format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
+                                            url = playUrl,
+                                            label = dl.quality,
+                                            provider = "offline"
+                                        )
+                                        onPlayDownload(item, stream)
+                                    }
                                 }
                                 .padding(12.dp)
                         ) {
@@ -223,30 +231,36 @@ fun LibraryScreen(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.65f))
+                                            .background(if (dl.mediaType == "APP_UPDATE") accent.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.65f))
                                             .clickable {
-                                                val playUrl = dl.localFilePath ?: dl.streamUrl
-                                                val item = MediaItem(
-                                                    id = dl.mediaId,
-                                                    title = dl.title,
-                                                    posterUrl = dl.posterUrl,
-                                                    mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                                )
-                                                val stream = StreamSource(
-                                                    quality = dl.quality,
-                                                    format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                                    url = playUrl,
-                                                    label = dl.quality,
-                                                    provider = "offline"
-                                                )
-                                                onPlayDownload(item, stream)
+                                                if (dl.mediaType == "APP_UPDATE") {
+                                                    if (liveStatus == "COMPLETED") {
+                                                        ApkInstaller.installApk(context, dl.localFilePath)
+                                                    }
+                                                } else {
+                                                    val playUrl = dl.localFilePath ?: dl.streamUrl
+                                                    val item = MediaItem(
+                                                        id = dl.mediaId,
+                                                        title = dl.title,
+                                                        posterUrl = dl.posterUrl,
+                                                        mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
+                                                    )
+                                                    val stream = StreamSource(
+                                                        quality = dl.quality,
+                                                        format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
+                                                        url = playUrl,
+                                                        label = dl.quality,
+                                                        provider = "offline"
+                                                    )
+                                                    onPlayDownload(item, stream)
+                                                }
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Play",
-                                            tint = Color.White,
+                                            imageVector = if (dl.mediaType == "APP_UPDATE") Icons.Default.SystemUpdate else Icons.Default.PlayArrow,
+                                            contentDescription = if (dl.mediaType == "APP_UPDATE") "App Update" else "Play",
+                                            tint = if (dl.mediaType == "APP_UPDATE") accent else Color.White,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -467,36 +481,47 @@ fun LibraryScreen(
                                             onClick = { viewModel.deleteDownload(dl) }
                                         )
                                     } else {
-                                        CardActionButton(
-                                            icon = Icons.Default.PlayArrow,
-                                            label = "Play",
-                                            tint = accent,
-                                            onClick = {
-                                                val playUrl = dl.localFilePath ?: dl.streamUrl
-                                                val item = MediaItem(
-                                                    id = dl.mediaId,
-                                                    title = dl.title,
-                                                    posterUrl = dl.posterUrl,
-                                                    mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                                )
-                                                val stream = StreamSource(
-                                                    quality = dl.quality,
-                                                    format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                                    url = playUrl,
-                                                    label = dl.quality,
-                                                    provider = "offline"
-                                                )
-                                                onPlayDownload(item, stream)
-                                            }
-                                        )
-                                        CardActionButton(
-                                            icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                            label = "External",
-                                            tint = TextSecondary,
-                                            onClick = {
-                                                openWithExternalPlayer(context, dl.localFilePath)
-                                            }
-                                        )
+                                        if (dl.mediaType == "APP_UPDATE") {
+                                            CardActionButton(
+                                                icon = Icons.Default.SystemUpdate,
+                                                label = "Install",
+                                                tint = Color(0xFF10B981),
+                                                onClick = {
+                                                    ApkInstaller.installApk(context, dl.localFilePath)
+                                                }
+                                            )
+                                        } else {
+                                            CardActionButton(
+                                                icon = Icons.Default.PlayArrow,
+                                                label = "Play",
+                                                tint = accent,
+                                                onClick = {
+                                                    val playUrl = dl.localFilePath ?: dl.streamUrl
+                                                    val item = MediaItem(
+                                                        id = dl.mediaId,
+                                                        title = dl.title,
+                                                        posterUrl = dl.posterUrl,
+                                                        mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
+                                                    )
+                                                    val stream = StreamSource(
+                                                        quality = dl.quality,
+                                                        format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
+                                                        url = playUrl,
+                                                        label = dl.quality,
+                                                        provider = "offline"
+                                                    )
+                                                    onPlayDownload(item, stream)
+                                                }
+                                            )
+                                            CardActionButton(
+                                                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                                label = "External",
+                                                tint = TextSecondary,
+                                                onClick = {
+                                                    openWithExternalPlayer(context, dl.localFilePath)
+                                                }
+                                            )
+                                        }
                                         CardActionButton(
                                             icon = Icons.Default.Delete,
                                             label = "Delete",
@@ -945,6 +970,7 @@ private fun extractDownloadFormat(headersJson: String?, streamUrl: String, local
             if (f.isNotBlank()) {
                 val upper = f.uppercase()
                 return when {
+                    upper.contains("APK") -> "APK"
                     upper.contains("MKV") -> "MKV"
                     upper.contains("HLS") || upper.contains("M3U8") -> "HLS"
                     upper.contains("DASH") || upper.contains("MPD") -> "DASH"
@@ -959,6 +985,7 @@ private fun extractDownloadFormat(headersJson: String?, streamUrl: String, local
     return when {
         lowerUrl.contains(".m3u8") || lowerUrl.contains("/hls/") -> "HLS"
         lowerUrl.contains(".mpd") || lowerUrl.contains("/dash/") -> "DASH"
+        lowerPath.endsWith(".apk") || lowerUrl.endsWith(".apk") -> "APK"
         lowerPath.endsWith(".mkv") || lowerUrl.contains(".mkv") -> "MKV"
         lowerPath.endsWith(".mp4") || lowerUrl.contains(".mp4") -> "MP4"
         else -> "MP4"

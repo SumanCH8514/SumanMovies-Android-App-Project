@@ -706,11 +706,10 @@ fun ProfileScreen(
             info = info,
             accent = accent,
             onDismiss = { viewModel.dismissUpdateDialog() },
-            onDownloadNow = {
-                viewModel.dismissUpdateDialog()
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl))
-                context.startActivity(intent)
-            }
+            onDownloadNow = { viewModel.startUpdateDownload(context) },
+            downloadProgress = state.updateDownloadProgress,
+            onPauseResume = { viewModel.togglePauseResumeUpdateDownload() },
+            onInstallNow = { viewModel.installDownloadedUpdate(context) }
         )
     }
 

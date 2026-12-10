@@ -9,6 +9,8 @@ composeBom = "2024.11.00"
 navigationCompose = "2.8.4"
 splashscreen = "1.0.1"
 media3 = "1.5.0"
+mediarouter = "1.7.0"
+playServicesCast = "21.5.0"
 room = "2.6.1"
 coil = "2.7.0"
 okhttp = "4.12.0"
@@ -46,6 +48,8 @@ media3-datasource = { group = "androidx.media3", name = "media3-datasource", ver
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 media3-database = { group = "androidx.media3", name = "media3-database", version.ref = "media3" }
 media3-ffmpeg-decoder = { group = "org.jellyfin.media3", name = "media3-ffmpeg-decoder", version = "1.5.0+1" }
+androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
+play-services-cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "playServicesCast" }
 
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }

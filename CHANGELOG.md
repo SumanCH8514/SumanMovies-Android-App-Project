@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.5] - 2026-12-10
+
+### Overview
+Delivers **Chromecast** streaming across both the main player and ReAnime player with screen-off foreground service survival, an **in-app APK update downloader & installer** inside the Download Manager, **TMDB artwork & episode enrichment for HiStream**, **direct R2 playback on XPrimeHub**, and **Linked Devices deduplication**.
+
+### Added
+- **Chromecast Support (Main & ReAnime Players)**: Added a Cast button before the Episodes icon, a centered landscape-safe device picker with TV volume control, `CastForegroundService` (WakeLock + WifiLock) for uninterrupted screen-off casting, and automatic Cast-compatible stream fallback.
+- **In-App Update Download Manager & Installer**: Clicking **Download now** on a new GitHub release downloads the APK directly inside `AppDownloadManager` with live progress, pause/resume, notifications, and one-tap **Install** from both the dialog and **Library → Downloads**.
+
+### Changed
+- **Segmented Control Default**: Set **Segmented control** as the default Home Category Tabs layout for fresh installs.
+- **HiStream Artwork & R2 Priority**: Enriched HiStream Details with fast TMDB backdrops, episode thumbnails, trailers, and cast (with instant cached poster fallback) and prioritized R2 servers.
+- **XPrimeHub Direct Play & Clean Source Badges**: Updated XPrimeHub Details **Play Now** to launch directly with R2 priority, and hid the domain badge on MovieBox sources in **Quality & Servers**.
+
+### Fixed
+- **ReAnime Auto-Next Episode**: Increased ReAnime resolution timeout to 30s, added `forceRefresh` retry + automatic fallback in `playEpisode()`, and allowed empty servers to reload in the drawer.
+- **XPrimeHub & HiStream State Preservation**: Scoped `XPrimeHubViewModel` and `HiStreamViewModel` to `NavBackStackEntry` so filters, loaded pages, and scroll position persist when returning from Details.
+- **Linked Devices Deduplication**: Removed duplicate `tv_<sessionId>` writes on TV login approval and automatically deduplicated/cleaned stale device records in Firestore.
+- **Cloud Sync Permissions**: Updated `firestore.rules` to allow `showPlayerBackdrop`, `explicitContentEnabled`, `providerName`, and `providerDataType`.
+
+---
+
 ## [1.2.4] - 2026-12-08
 
 ### Overview

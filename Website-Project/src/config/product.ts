@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.4",
-  repositoryVersionCode: 7,
+  repositoryVersionName: "1.2.5",
+  repositoryVersionCode: 8,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -389,6 +389,26 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.5",
+    date: "2026-12-10",
+    summary:
+      "Brings Chromecast streaming with screen-off survival to both players, in-app APK update downloading and installation inside the Download Manager, fast TMDB artwork enrichment for HiStream, direct R2 playback on XPrimeHub, and Linked Devices deduplication.",
+    added: [
+      "Chromecast support in both the main player and ReAnime player with a centered device picker, TV volume slider, screen-off foreground service, and automatic Cast-compatible stream fallback.",
+      "In-app APK update downloader and installer integrated with AppDownloadManager, live progress controls, and Library → Downloads.",
+    ],
+    changed: [
+      "Set Segmented control as the default Home Category Tabs style for fresh installs.",
+      "Enriched HiStream Details with fast TMDB backdrops, episode stills, trailers, and cast, and prioritized R2 servers on HiStream and XPrimeHub direct play.",
+      "Hid the domain badge on MovieBox streams in Quality & Servers.",
+    ],
+    fixed: [
+      "Fixed ReAnime auto-next episode loading and empty-server drawer reload in the main player.",
+      "Fixed XPrimeHub and HiStream losing selected filters and scroll position when navigating back from Details.",
+      "Fixed duplicate Linked Devices entries after TV QR/code login and aligned Cloud Sync Firestore security rules.",
+    ],
+  },
   {
     version: "1.2.4",
     date: "2026-12-08",

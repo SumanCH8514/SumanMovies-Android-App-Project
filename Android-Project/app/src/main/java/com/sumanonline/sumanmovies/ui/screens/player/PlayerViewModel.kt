@@ -8,12 +8,15 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.SumanMoviesApp
+import com.sumanonline.sumanmovies.cast.CastManager
+import com.sumanonline.sumanmovies.cast.CastUiState
 import com.sumanonline.sumanmovies.data.models.Episode
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaSegment
 import com.sumanonline.sumanmovies.data.models.MediaSegmentType
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.Season
+import com.sumanonline.sumanmovies.data.models.ServerState
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.StreamMirror
@@ -123,6 +126,10 @@ data class PlayerUiState(
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
     val playerManager = ExoPlayerManager(application)
+    val castManager = CastManager.getInstance(application)
+    val castState: StateFlow<CastUiState> = castManager.castState
+    private val _isCastPickerOpen = MutableStateFlow(false)
+    val isCastPickerOpen: StateFlow<Boolean> = _isCastPickerOpen.asStateFlow()
     private val app = application as SumanMoviesApp
     private val repository = app.mediaRepository
     private val connectivityObserver = NetworkConnectivityObserver(application)
@@ -137,6 +144,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _serverSubtitlesCache = ConcurrentHashMap<StreamingServer, List<SubtitleTrack>>()
     private val _seasonEpisodesCache = ConcurrentHashMap<Int, List<Episode>>()
     private var prefetchJob: Job? = null
+    private var episodeLoadJob: Job? = null
     private var skipSegmentsJob: Job? = null
     private var autoSkipNoticeJob: Job? = null
     private val autoSkippedSegmentTypes = mutableSetOf<MediaSegmentType>()
@@ -246,6 +254,226 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         observeSubtitleTracks()
         observeSkipPreferences()
         observeConnectivity()
+        observeCastSession()
+    }
+
+    private val castFailedUrls = ConcurrentHashMap.newKeySet<String>()
+
+    private fun observeCastSession() {
+        castManager.setSessionCallbacks(
+            onConnected = {
+                castFailedUrls.clear()
+                val localPos = playerManager.playbackState.value.currentPositionMs
+                playerManager.pause()
+                val cur = _uiState.value.currentStream
+                if (cur != null) {
+                    val preferred = if (!castManager.isCastPreferredFormat(cur)) {
+                        _uiState.value.availableStreams.firstOrNull { st ->
+                            st.isOnline && castManager.isCastPreferredFormat(st)
+                        } ?: cur
+                    } else {
+                        cur
+                    }
+                    castStream(preferred, localPos)
+                }
+            },
+            onDisconnected = { lastCastPosMs ->
+                castFailedUrls.clear()
+                val cur = _uiState.value.currentStream
+                if (cur != null && !cur.format.equals("EMBED", ignoreCase = true)) {
+                    playerManager.prepareStream(cur, _serverSubtitles.value, lastCastPosMs)
+                }
+            },
+            onProxyUnreachable = {
+                tryFallbackCastStream(requireDirectOnly = true)
+            },
+            onMediaError = {
+                tryFallbackCastStream(requireDirectOnly = false)
+            }
+        )
+
+        viewModelScope.launch {
+            var lastSavedCastSyncMs = 0L
+            castManager.castState.collectLatest { cState ->
+                if (!cState.isCasting) return@collectLatest
+                val s = _uiState.value
+                if (
+                    cState.remoteIsEnded &&
+                    !hasAutoAdvancedCurrentEpisode &&
+                    s.autoPlayNextEpisode &&
+                    s.hasNextEpisode &&
+                    !s.isLoadingStreams
+                ) {
+                    hasAutoAdvancedCurrentEpisode = true
+                    castManager.clearEndedFlag()
+                    playNextEpisode()
+                    return@collectLatest
+                }
+                val now = System.currentTimeMillis()
+                if (cState.remotePositionMs > 0L && cState.remoteDurationMs > 0L && now - lastSavedCastSyncMs >= 10_000L) {
+                    lastSavedCastSyncMs = now
+                    if (s.mediaId.isNotBlank()) {
+                        val curEp = s.currentSeasonEpisodes.firstOrNull {
+                            it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
+                        }
+                        val still = curEp?.stillUrl ?: s.episodeStillUrl
+                        repository.saveWatchProgress(
+                            mediaId = s.mediaId,
+                            title = s.mediaTitle,
+                            mediaType = s.mediaType,
+                            posterUrl = s.posterUrl,
+                            season = s.seasonNumber,
+                            episode = s.episodeNumber,
+                            positionMs = cState.remotePositionMs,
+                            durationMs = cState.remoteDurationMs,
+                            backdropUrl = s.backdropUrl,
+                            stillUrl = still,
+                            providerName = s.selectedServer.name
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun tryFallbackCastStream(requireDirectOnly: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val s = _uiState.value
+            s.currentStream?.url?.let { castFailedUrls.add(it) }
+            val localPos = castManager.castState.value.remotePositionMs
+
+            val sameServerCandidate = s.availableStreams.firstOrNull { st ->
+                st.isOnline &&
+                    !castFailedUrls.contains(st.url) &&
+                    !st.isLockerUrl &&
+                    !repository.isLockerUrl(st.url) &&
+                    castManager.isCastPreferredFormat(st) &&
+                    (!requireDirectOnly || castManager.isStreamDirectCastCapable(st.url, st.format))
+            }
+            if (sameServerCandidate != null) {
+                castFailedUrls.add(sameServerCandidate.url)
+                viewModelScope.launch(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(currentStream = sameServerCandidate)
+                    castStream(sameServerCandidate, localPos)
+                }
+                return@launch
+            }
+
+            val candidateServers = listOf(
+                StreamingServer.HISTREAM,
+                StreamingServer.XPRIMEHUB,
+                StreamingServer.FOURKHDHUB,
+                StreamingServer.HDHUB4U,
+                StreamingServer.MOVIESMOD,
+                StreamingServer.KMDL,
+                StreamingServer.MOVIEBOX,
+                StreamingServer.PLAY4U
+            ).filter { it != s.selectedServer }
+
+            for (altSrv in candidateServers) {
+                val altStreams = s.serverStreamsMap[altSrv]
+                    ?: _serverStreamsCache[altSrv]
+                    ?: continue
+                val preferredStream = altStreams.firstOrNull { st ->
+                    st.isOnline &&
+                        !castFailedUrls.contains(st.url) &&
+                        !st.isLockerUrl &&
+                        !repository.isLockerUrl(st.url) &&
+                        castManager.isCastPreferredFormat(st) &&
+                        castManager.isStreamDirectCastCapable(st.url, st.format)
+                } ?: if (!requireDirectOnly) {
+                    altStreams.firstOrNull { st ->
+                        st.isOnline &&
+                            !castFailedUrls.contains(st.url) &&
+                            !st.isLockerUrl &&
+                            !repository.isLockerUrl(st.url) &&
+                            castManager.isStreamDirectCastCapable(st.url, st.format)
+                    }
+                } else null
+                if (preferredStream != null) {
+                    castFailedUrls.add(preferredStream.url)
+                    viewModelScope.launch(Dispatchers.Main) {
+                        _uiState.value = _uiState.value.copy(
+                            selectedServer = altSrv,
+                            serverName = altSrv.name,
+                            serverDisplayName = altSrv.displayName,
+                            availableStreams = altStreams,
+                            currentStream = preferredStream
+                        )
+                        castStream(preferredStream, localPos)
+                        showAutoSkipNotice("Switched Cast to ${altSrv.displayName}")
+                    }
+                    return@launch
+                }
+            }
+
+            castManager.setErrorMessage("No Cast-compatible MP4/HLS stream found for this title on any server.")
+        }
+    }
+
+    private fun castStream(stream: StreamSource, startPositionMs: Long) {
+        val s = _uiState.value
+        val epLabel = if (s.mediaType == MediaType.SERIES || s.mediaType == MediaType.ANIME || s.mediaType == MediaType.DRAMA) {
+            "S${s.seasonNumber}E${s.episodeNumber}" + (s.episodeTitle?.let { " • $it" } ?: "")
+        } else {
+            s.releaseYear
+        }
+        castManager.loadMedia(
+            stream = stream,
+            subtitles = _serverSubtitles.value,
+            title = s.mediaTitle,
+            subtitleText = epLabel,
+            posterUrl = s.posterUrl,
+            backdropUrl = s.backdropUrl,
+            startPositionMs = startPositionMs
+        )
+    }
+
+    fun openCastPicker() {
+        _isCastPickerOpen.value = true
+        castManager.startDiscovery()
+    }
+
+    fun closeCastPicker() {
+        _isCastPickerOpen.value = false
+        castManager.stopDiscovery()
+    }
+
+    fun selectCastDevice(routeId: String) {
+        castManager.selectDevice(routeId)
+    }
+
+    fun disconnectCast() {
+        castManager.disconnect()
+    }
+
+    fun setCastVolume(volume: Float) {
+        castManager.setVolume(volume)
+    }
+
+    fun togglePlayPauseUnified() {
+        if (castState.value.isCasting) {
+            castManager.togglePlayPause()
+        } else {
+            playerManager.togglePlayPause()
+        }
+    }
+
+    fun seekToUnified(positionMs: Long) {
+        if (castState.value.isCasting) {
+            castManager.seekTo(positionMs)
+        } else {
+            playerManager.seekTo(positionMs)
+        }
+    }
+
+    fun seekRelativeUnified(deltaMs: Long) {
+        if (castState.value.isCasting) {
+            castManager.seekRelative(deltaMs)
+        } else {
+            val target = (playerManager.playbackState.value.currentPositionMs + deltaMs).coerceAtLeast(0L)
+            playerManager.seekTo(target)
+        }
     }
 
     private fun observeSkipPreferences() {
@@ -1241,6 +1469,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         autoSkippedSegmentTypes.clear()
         dismissedSegmentTypes.clear()
         hasAutoAdvancedCurrentEpisode = false
+        episodeLoadJob?.cancel()
         _uiState.value = _uiState.value.copy(
             mediaTitle = updatedTitle,
             seasonNumber = seasonNum,
@@ -1254,6 +1483,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             isEpisodesDrawerOpen = false,
             isLoadingStreams = true,
             loadingStageText = "Loading new Episode...",
+            resolvingStreamUrl = null,
+            playbackErrorMessage = null,
+            pendingFallbackStream = null,
             skipSegments = emptyList(),
             currentSkipSegment = null
         )
@@ -1266,12 +1498,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             episodeNumber = epNum,
             tmdbIdOverride = _uiState.value.tmdbId
         )
-        viewModelScope.launch {
+        episodeLoadJob = viewModelScope.launch {
             _serverStreamsCache.clear()
             _serverSubtitlesCache.clear()
+            val activeServer = _uiState.value.selectedServer
             val absEp = calculateAbsoluteEpisode(seasonNum, epNum)
-            val resolvedState = repository.resolveServer(
-                _uiState.value.selectedServer,
+            var resolvedState = repository.resolveServer(
+                activeServer,
                 cleanBase,
                 seasonNum,
                 epNum,
@@ -1280,42 +1513,145 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 false,
                 absEp
             )
-            _serverStreamsCache[_uiState.value.selectedServer] = resolvedState.streams
-            if (resolvedState.subtitles.isNotEmpty()) {
-                _serverSubtitles.value = resolvedState.subtitles
-                _serverSubtitlesCache[_uiState.value.selectedServer] = resolvedState.subtitles
+            if (resolvedState.streams.isEmpty()) {
+                resolvedState = repository.resolveServer(
+                    activeServer,
+                    cleanBase,
+                    seasonNum,
+                    epNum,
+                    _uiState.value.mediaId,
+                    _uiState.value.releaseYear,
+                    true,
+                    absEp
+                )
             }
-            val curMap = mapOf(_uiState.value.selectedServer to resolvedState.streams)
-            val qList = getAvailableQualitiesForServer(resolvedState.streams)
-            val defaultQ = qList.firstOrNull { it == "1080p" } ?: qList.firstOrNull()
 
-            _uiState.value = _uiState.value.copy(
-                availableStreams = resolvedState.streams,
-                serverStreamsMap = curMap,
-                drawerSelectedServer = _uiState.value.selectedServer,
-                drawerSelectedQuality = defaultQ,
-                isLoadingStreams = false
-            )
-            val first = resolvedState.streams.firstOrNull { it.sourceQualityTag != "Preview" }
-                ?: resolvedState.streams.firstOrNull()
-            if (first != null) {
-                val targetHistoryId = "${_uiState.value.mediaId}:s${seasonNum}e${epNum}"
-                val savedProgress = repository.getWatchProgress(targetHistoryId)
-                val resumePos = if (savedProgress != null && !savedProgress.isCompleted && savedProgress.positionMs > 10000L && (savedProgress.durationMs <= 0L || savedProgress.positionMs < (savedProgress.durationMs * 0.95))) {
-                    savedProgress.positionMs
-                } else {
-                    0L
+            if (resolvedState.streams.isNotEmpty()) {
+                _serverStreamsCache[activeServer] = resolvedState.streams
+                if (resolvedState.subtitles.isNotEmpty()) {
+                    _serverSubtitles.value = resolvedState.subtitles
+                    _serverSubtitlesCache[activeServer] = resolvedState.subtitles
                 }
-                switchStream(first, resumePos)
+                val curMap = mapOf(activeServer to resolvedState.streams)
+                val qList = getAvailableQualitiesForServer(resolvedState.streams)
+                val defaultQ = qList.firstOrNull { it == "1080p" } ?: qList.firstOrNull()
+
+                _uiState.value = _uiState.value.copy(
+                    availableStreams = resolvedState.streams,
+                    serverStreamsMap = curMap,
+                    drawerSelectedServer = activeServer,
+                    drawerSelectedQuality = defaultQ,
+                    isLoadingStreams = false
+                )
+                val first = resolvedState.streams.firstOrNull { it.sourceQualityTag != "Preview" }
+                    ?: resolvedState.streams.firstOrNull()
+                if (first != null) {
+                    val targetHistoryId = "${_uiState.value.mediaId}:s${seasonNum}e${epNum}"
+                    val savedProgress = repository.getWatchProgress(targetHistoryId)
+                    val resumePos = if (savedProgress != null && !savedProgress.isCompleted && savedProgress.positionMs > 10000L && (savedProgress.durationMs <= 0L || savedProgress.positionMs < (savedProgress.durationMs * 0.95))) {
+                        savedProgress.positionMs
+                    } else {
+                        0L
+                    }
+                    switchStream(first, resumePos)
+                }
+                prefetchOtherServers(
+                    title = cleanBase,
+                    seasonNum = seasonNum,
+                    epNum = epNum,
+                    mediaId = _uiState.value.mediaId,
+                    releaseYear = _uiState.value.releaseYear,
+                    currentServer = activeServer
+                )
+            } else {
+                val contentCategory = com.sumanonline.sumanmovies.data.models.resolvePlayerContentCategory(
+                    title = cleanBase,
+                    mediaType = _uiState.value.mediaType,
+                    mediaId = _uiState.value.mediaId,
+                    selectedServer = activeServer,
+                    drawerSelectedServer = _uiState.value.drawerSelectedServer,
+                    serverStreamsMap = _uiState.value.serverStreamsMap
+                )
+                val fallbackServers = StreamingServer.getAvailableServers(
+                    category = contentCategory,
+                    hasReAnime = true
+                ).filter { it != activeServer }
+
+                var fallbackMatch: Pair<StreamingServer, ServerState>? = null
+                for (altSrv in fallbackServers) {
+                    val altState = try {
+                        repository.resolveServer(
+                            altSrv,
+                            cleanBase,
+                            seasonNum,
+                            epNum,
+                            _uiState.value.mediaId,
+                            _uiState.value.releaseYear,
+                            false,
+                            absEp
+                        )
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (altState != null && altState.streams.isNotEmpty()) {
+                        fallbackMatch = altSrv to altState
+                        break
+                    }
+                }
+
+                if (fallbackMatch != null) {
+                    val (altSrv, altState) = fallbackMatch
+                    _serverStreamsCache[altSrv] = altState.streams
+                    if (altState.subtitles.isNotEmpty()) {
+                        _serverSubtitles.value = altState.subtitles
+                        _serverSubtitlesCache[altSrv] = altState.subtitles
+                    }
+                    val curMap = mapOf(altSrv to altState.streams)
+                    val qList = getAvailableQualitiesForServer(altState.streams)
+                    val defaultQ = qList.firstOrNull { it == "1080p" } ?: qList.firstOrNull()
+
+                    _uiState.value = _uiState.value.copy(
+                        selectedServer = altSrv,
+                        serverName = altSrv.name,
+                        serverDisplayName = altSrv.displayName,
+                        availableStreams = altState.streams,
+                        serverStreamsMap = curMap,
+                        drawerSelectedServer = altSrv,
+                        drawerSelectedQuality = defaultQ,
+                        isLoadingStreams = false
+                    )
+                    val altFirst = altState.streams.firstOrNull { it.sourceQualityTag != "Preview" }
+                        ?: altState.streams.firstOrNull()
+                    if (altFirst != null) {
+                        val targetHistoryId = "${_uiState.value.mediaId}:s${seasonNum}e${epNum}"
+                        val savedProgress = repository.getWatchProgress(targetHistoryId)
+                        val resumePos = if (savedProgress != null && !savedProgress.isCompleted && savedProgress.positionMs > 10000L && (savedProgress.durationMs <= 0L || savedProgress.positionMs < (savedProgress.durationMs * 0.95))) {
+                            savedProgress.positionMs
+                        } else {
+                            0L
+                        }
+                        switchStream(altFirst, resumePos)
+                    }
+                    showAutoSkipNotice("${activeServer.displayName} unavailable, playing from ${altSrv.displayName}")
+                    prefetchOtherServers(
+                        title = cleanBase,
+                        seasonNum = seasonNum,
+                        epNum = epNum,
+                        mediaId = _uiState.value.mediaId,
+                        releaseYear = _uiState.value.releaseYear,
+                        currentServer = altSrv
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        availableStreams = emptyList(),
+                        serverStreamsMap = emptyMap(),
+                        drawerSelectedServer = activeServer,
+                        drawerSelectedQuality = null,
+                        isLoadingStreams = false,
+                        playbackErrorMessage = resolvedState.errorMessage ?: "No playable streams found on ${activeServer.displayName}."
+                    )
+                }
             }
-            prefetchOtherServers(
-                title = cleanBase,
-                seasonNum = seasonNum,
-                epNum = epNum,
-                mediaId = _uiState.value.mediaId,
-                releaseYear = _uiState.value.releaseYear,
-                currentServer = _uiState.value.selectedServer
-            )
         }
         loadDrawerSeasonEpisodes(seasonNum, epNum, _uiState.value.tmdbId)
     }
@@ -1385,7 +1721,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectDrawerServer(server: StreamingServer, forceReload: Boolean = false) {
         val s = _uiState.value
-        if (!forceReload && s.drawerSelectedServer == server && s.serverStreamsMap.containsKey(server)) return
+        val existingStreams = s.serverStreamsMap[server]
+        if (!forceReload && s.drawerSelectedServer == server && !existingStreams.isNullOrEmpty()) return
+        if (!forceReload && s.loadingServers.contains(server)) return
 
         val cached = if (forceReload) null else _serverStreamsCache[server]
         if (cached != null && cached.isNotEmpty()) {
@@ -1791,7 +2129,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     pendingFallbackStream = null
                 )
                 if (!finalStream.format.equals("EMBED", ignoreCase = true)) {
-                    playerManager.prepareStream(finalStream, _serverSubtitles.value, currentPos)
+                    if (castState.value.isCasting) {
+                        playerManager.pause()
+                        castStream(finalStream, currentPos)
+                    } else {
+                        playerManager.prepareStream(finalStream, _serverSubtitles.value, currentPos)
+                    }
                 }
             }
         } else {
@@ -1815,7 +2158,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 pendingFallbackStream = null
             )
             if (!stream.format.equals("EMBED", ignoreCase = true)) {
-                playerManager.prepareStream(stream, _serverSubtitles.value, currentPos)
+                if (castState.value.isCasting) {
+                    playerManager.pause()
+                    castStream(stream, currentPos)
+                } else {
+                    playerManager.prepareStream(stream, _serverSubtitles.value, currentPos)
+                }
             }
         }
     }

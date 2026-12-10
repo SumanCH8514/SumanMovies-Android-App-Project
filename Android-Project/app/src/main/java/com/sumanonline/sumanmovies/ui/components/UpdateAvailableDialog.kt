@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sumanonline.sumanmovies.data.download.DownloadProgress
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
@@ -141,17 +143,46 @@ private fun formatInlineMarkdown(
     }
 }
 
+private fun formatUpdateBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1.0) {
+        String.format(java.util.Locale.US, "%.1f MB", mb)
+    } else {
+        String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    }
+}
+
+private fun formatUpdateSpeed(bytesPerSec: Long): String {
+    if (bytesPerSec <= 0L) return ""
+    val mb = bytesPerSec / (1024.0 * 1024.0)
+    return if (mb >= 1.0) {
+        String.format(java.util.Locale.US, "%.1f MB/s", mb)
+    } else {
+        String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSec / 1024.0)
+    }
+}
+
 @Composable
 fun UpdateAvailableDialog(
     info: AppUpdateInfo,
     accent: Color,
     onDismiss: () -> Unit,
-    onDownloadNow: () -> Unit
+    onDownloadNow: () -> Unit,
+    downloadProgress: DownloadProgress? = null,
+    onPauseResume: (() -> Unit)? = null,
+    onInstallNow: (() -> Unit)? = null
 ) {
     val blocks = remember(info.releaseNotes) {
         parseReleaseNotesBlocks(info.releaseNotes)
     }
     val scrollState = rememberScrollState()
+    val status = downloadProgress?.status
+    val isDownloading = status == "DOWNLOADING"
+    val isPaused = status == "PAUSED"
+    val isFailed = status == "FAILED"
+    val isCompleted = status == "COMPLETED"
+    val hasActiveDownloadState = downloadProgress != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -183,7 +214,7 @@ fun UpdateAvailableDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 220.dp)
+                            .heightIn(max = if (hasActiveDownloadState) 160.dp else 220.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(BgDark.copy(alpha = 0.55f))
                             .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
@@ -248,14 +279,142 @@ fun UpdateAvailableDialog(
                         }
                     }
                 }
+                if (downloadProgress != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val total = downloadProgress.totalBytes.takeIf { it > 0L } ?: info.assetSizeBytes
+                    val downloaded = downloadProgress.downloadedBytes.coerceAtLeast(0L)
+                    val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                    val percent = (fraction * 100f).toInt()
+                    val speedStr = formatUpdateSpeed(downloadProgress.speedBytesPerSec)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(BgDark.copy(alpha = 0.65f))
+                            .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when {
+                                    isCompleted -> "Update ready to install"
+                                    isPaused -> "Download paused"
+                                    isFailed -> "Download failed"
+                                    else -> "Downloading in Download Manager..."
+                                },
+                                color = when {
+                                    isCompleted -> Color(0xFF10B981)
+                                    isFailed -> Color(0xFFF87171)
+                                    isPaused -> Color(0xFFF59E0B)
+                                    else -> TextPrimary
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (total > 0L) {
+                                Text(
+                                    text = "$percent%",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (isDownloading && total <= 0L) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = accent,
+                                trackColor = BorderDark
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { if (isCompleted) 1f else fraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = when {
+                                    isCompleted -> Color(0xFF10B981)
+                                    isFailed -> Color(0xFFF87171)
+                                    isPaused -> Color(0xFFF59E0B)
+                                    else -> accent
+                                },
+                                trackColor = BorderDark
+                            )
+                        }
+
+                        val metaText = buildString {
+                            if (total > 0L) {
+                                append("${formatUpdateBytes(downloaded)} / ${formatUpdateBytes(total)}")
+                            } else if (downloaded > 0L) {
+                                append(formatUpdateBytes(downloaded))
+                            }
+                            if (isDownloading && speedStr.isNotBlank()) {
+                                if (isNotEmpty()) append(" • ")
+                                append(speedStr)
+                            }
+                            if (isFailed && !downloadProgress.failureReason.isNullOrBlank()) {
+                                if (isNotEmpty()) append(" • ")
+                                append(downloadProgress.failureReason)
+                            }
+                        }
+                        if (metaText.isNotBlank()) {
+                            Text(
+                                text = metaText,
+                                color = TextMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDownloadNow,
-                colors = ButtonDefaults.buttonColors(containerColor = accent)
-            ) {
-                Text("Download now", color = Color.White, fontWeight = FontWeight.Bold)
+            when {
+                isCompleted -> {
+                    Button(
+                        onClick = { onInstallNow?.invoke() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981))
+                    ) {
+                        Text("Install Update", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                isDownloading -> {
+                    if (onPauseResume != null) {
+                        Button(
+                            onClick = onPauseResume,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent)
+                        ) {
+                            Text("Pause", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                isPaused || isFailed -> {
+                    Button(
+                        onClick = { (onPauseResume ?: onDownloadNow).invoke() },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        Text(if (isFailed) "Retry" else "Resume", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onDownloadNow,
+                        colors = ButtonDefaults.buttonColors(containerColor = accent)
+                    ) {
+                        Text("Download now", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         },
         dismissButton = {
@@ -263,7 +422,14 @@ fun UpdateAvailableDialog(
                 onClick = onDismiss,
                 border = BorderStroke(1.dp, BorderDark)
             ) {
-                Text("Cancel", color = TextSecondary)
+                Text(
+                    text = when {
+                        isDownloading -> "Background"
+                        isCompleted -> "Later"
+                        else -> "Cancel"
+                    },
+                    color = TextSecondary
+                )
             }
         },
         containerColor = CardElevated,

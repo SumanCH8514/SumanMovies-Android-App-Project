@@ -6,8 +6,8 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-val appVersionCode = 7
-val appVersionName = "1.2.4"
+val appVersionCode = 8
+val appVersionName = "1.2.5"
 
 android {
     namespace = "com.sumanonline.sumanmovies"
@@ -79,6 +79,8 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.database)
     implementation(libs.media3.ffmpeg.decoder)
+    implementation(libs.androidx.mediarouter)
+    implementation(libs.play.services.cast.framework)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

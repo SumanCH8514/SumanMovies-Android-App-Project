@@ -181,7 +181,17 @@ fun DetailsScreen(
                             .fillMaxWidth()
                             .height(350.dp)
                     ) {
-                        val img = details.backdropUrl ?: details.posterUrl
+                        val backdropImg = details.backdropUrl
+                        val posterFallback = details.posterUrl
+                        if (!posterFallback.isNullOrBlank() && posterFallback != backdropImg) {
+                            AsyncImage(
+                                model = posterFallback,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        val img = backdropImg ?: posterFallback
                         if (!img.isNullOrBlank()) {
                             AsyncImage(
                                 model = img,

@@ -747,11 +747,41 @@ class FirestoreUserSyncManager(
                         lastActiveAt = lastActiveAt,
                         status = status
                     )
-                }.sortedWith(
+                }
+
+                val grouped = parsed.groupBy {
+                    it.deviceName.trim().lowercase() to it.deviceType.trim().lowercase()
+                }
+                val deduped = mutableListOf<LinkedDevice>()
+                val staleIds = mutableListOf<String>()
+                for ((_, group) in grouped) {
+                    val winner = group.sortedWith(
+                        compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
+                            .thenByDescending { !it.deviceId.startsWith("tv_") }
+                            .thenByDescending { it.appVersion.isNotBlank() }
+                            .thenByDescending { it.lastActiveAt }
+                    ).first()
+                    deduped.add(winner)
+                    for (item in group) {
+                        if (item.deviceId != winner.deviceId) {
+                            staleIds.add(item.deviceId)
+                        }
+                    }
+                }
+                if (staleIds.isNotEmpty()) {
+                    scope.launch {
+                        staleIds.forEach { staleId ->
+                            runCatching {
+                                root.collection(COL_LINKED_DEVICES).document(staleId).delete().await()
+                            }
+                        }
+                    }
+                }
+
+                _linkedDevices.value = deduped.sortedWith(
                     compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
                         .thenByDescending { it.lastActiveAt }
                 )
-                _linkedDevices.value = parsed
             }
         listenerRegistrations.add(devicesListener)
 
@@ -903,10 +933,15 @@ class FirestoreUserSyncManager(
     }
 
     suspend fun registerApprovedTvDevice(sessionId: String?, deviceName: String) {
-        val uid = activeUid ?: return
         val now = System.currentTimeMillis()
         val devId = if (!sessionId.isNullOrBlank()) "tv_$sessionId" else "tv_${java.util.UUID.randomUUID()}"
         val cleanName = deviceName.trim().ifBlank { "Android TV" }.take(120)
+        val hasRealEntry = _linkedDevices.value.any {
+            it.deviceType.equals("tv", ignoreCase = true) &&
+                it.deviceName.equals(cleanName, ignoreCase = true) &&
+                !it.deviceId.startsWith("tv_")
+        }
+        if (hasRealEntry) return
         val device = LinkedDevice(
             deviceId = devId,
             deviceName = cleanName,
@@ -917,27 +952,13 @@ class FirestoreUserSyncManager(
             lastActiveAt = now,
             status = "active"
         )
-        _linkedDevices.value = (_linkedDevices.value.filterNot { it.deviceId == devId } + device)
-            .sortedWith(
-                compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
-                    .thenByDescending { it.lastActiveAt }
-            )
-        runCatching {
-            val payload = mapOf(
-                "uid" to uid,
-                "deviceId" to devId,
-                "deviceName" to cleanName,
-                "deviceType" to "tv",
-                "platform" to "Android TV",
-                "status" to "active",
-                "sessionId" to (sessionId ?: "").take(128),
-                "linkedAt" to now,
-                "lastActiveAt" to now
-            )
-            userDoc(uid).collection(COL_LINKED_DEVICES).document(devId)
-                .set(payload, SetOptions.merge())
-                .await()
-        }
+        _linkedDevices.value = (_linkedDevices.value.filterNot {
+            it.deviceId == devId ||
+                (it.deviceType.equals("tv", ignoreCase = true) && it.deviceName.equals(cleanName, ignoreCase = true))
+        } + device).sortedWith(
+            compareByDescending<LinkedDevice> { it.deviceId == currentDeviceId }
+                .thenByDescending { it.lastActiveAt }
+        )
     }
 
     private suspend fun registerCurrentDevice(uid: String) {

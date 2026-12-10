@@ -675,8 +675,16 @@ fun AppNavigation(
                     )
                 }
 
-                composable(Screen.HiStream.route) {
-                    val hiStreamViewModel = remember(repository) { HiStreamViewModel(repository) }
+                composable(Screen.HiStream.route) { backStackEntry ->
+                    val hiStreamViewModel: HiStreamViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return HiStreamViewModel(repository) as T
+                            }
+                        }
+                    )
                     HiStreamScreen(
                         viewModel = hiStreamViewModel,
                         onBack = { navController.popBackStack() },
@@ -688,8 +696,16 @@ fun AppNavigation(
                     )
                 }
 
-                composable(Screen.XPrimeHub.route) {
-                    val xPrimeHubViewModel = remember(repository) { XPrimeHubViewModel(repository) }
+                composable(Screen.XPrimeHub.route) { backStackEntry ->
+                    val xPrimeHubViewModel: XPrimeHubViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return XPrimeHubViewModel(repository) as T
+                            }
+                        }
+                    )
                     XPrimeHubScreen(
                         viewModel = xPrimeHubViewModel,
                         onBack = { navController.popBackStack() },

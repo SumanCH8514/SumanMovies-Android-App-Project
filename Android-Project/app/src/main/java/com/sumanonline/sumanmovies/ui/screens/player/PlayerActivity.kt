@@ -173,7 +173,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (wasPlayingBeforeStop) {
+        if (!viewModel.castState.value.isCasting && wasPlayingBeforeStop) {
             wasPlayingBeforeStop = false
             viewModel.playerManager.play()
         }
@@ -181,8 +181,9 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        val isCasting = viewModel.castState.value.isCasting
         val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
-        if (!inPip && !isChangingConfigurations) {
+        if (!isCasting && !inPip && !isChangingConfigurations) {
             wasPlayingBeforeStop = if (isFinishing) {
                 false
             } else {
@@ -206,7 +207,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (viewModel.playerManager.playbackState.value.isPlaying) {
+        if (!viewModel.castState.value.isCasting && viewModel.playerManager.playbackState.value.isPlaying) {
             enterPipMode()
         }
     }

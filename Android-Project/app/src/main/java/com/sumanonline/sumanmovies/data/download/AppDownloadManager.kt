@@ -21,6 +21,7 @@ import com.sumanonline.sumanmovies.data.download.hls.HlsPlaylistParser
 import com.sumanonline.sumanmovies.data.download.hls.HlsSegmentDownloader
 import com.sumanonline.sumanmovies.data.download.hls.HlsVariant
 import com.sumanonline.sumanmovies.data.download.remux.MediaRemuxer
+import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -312,6 +313,147 @@ class AppDownloadManager(
         } else {
             "$cleanTitle$yearPart $cleanQuality - SumanMovies$cleanExt"
         }
+    }
+
+    private fun getAppUpdateDownloadDir(): File {
+        val publicDownloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val primaryDir = File(publicDownloadDir, "SumanOnline Web Services/SumanMovies/Updates")
+        val canUsePrimary = try {
+            if (!primaryDir.exists()) {
+                primaryDir.mkdirs()
+            }
+            primaryDir.exists() && primaryDir.canWrite()
+        } catch (_: Exception) {
+            false
+        }
+        if (canUsePrimary) {
+            return primaryDir
+        }
+        val fallbackBase = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val fallbackDir = File(fallbackBase, "SumanOnline Web Services/SumanMovies/Updates")
+        if (!fallbackDir.exists()) {
+            fallbackDir.mkdirs()
+        }
+        return fallbackDir
+    }
+
+    private fun showUpdateReadyNotification(title: String, downloadId: Long) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                downloadId.toInt(),
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, "sumanmovies_download_alerts")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("$title Ready to Install")
+                .setContentText("Tap to open SumanMovies and install the update.")
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            nm.notify((downloadId % Int.MAX_VALUE).toInt(), notification)
+        } catch (_: Exception) {}
+    }
+
+    suspend fun enqueueAppUpdateDownload(info: AppUpdateInfo): String = withContext(Dispatchers.IO) {
+        val cleanVersion = info.latestVersion.trim().removePrefix("v").removePrefix("V")
+        val entityId = "app_update_v$cleanVersion"
+        if (activeJobs[entityId]?.isActive == true) {
+            return@withContext entityId
+        }
+
+        val targetDir = getAppUpdateDownloadDir()
+        val safeFileName = info.assetName
+            .takeIf { it.isNotBlank() && it.endsWith(".apk", ignoreCase = true) }
+            ?.replace(Regex("""[\\/:*?"<>|]"""), "_")
+            ?: "SumanMovies-v$cleanVersion.apk"
+        val targetFile = File(targetDir, safeFileName)
+        val displayTitle = "SumanMovies v$cleanVersion"
+
+        val headers = mapOf(
+            "User-Agent" to "SumanMovies-Android-App",
+            "__stream_format" to "APK",
+            "__stream_provider" to "github_release"
+        )
+
+        if (targetFile.exists() && targetFile.length() > 0L &&
+            (info.assetSizeBytes <= 0L || targetFile.length() == info.assetSizeBytes)
+        ) {
+            val len = targetFile.length()
+            val completedEntity = DownloadEntity(
+                id = entityId,
+                downloadId = System.currentTimeMillis(),
+                mediaId = "app_update",
+                title = displayTitle,
+                mediaType = "APP_UPDATE",
+                posterUrl = null,
+                streamUrl = info.downloadUrl,
+                localFilePath = targetFile.absolutePath,
+                quality = "v$cleanVersion",
+                fileSizeBytes = len,
+                downloadedBytes = len,
+                status = "COMPLETED",
+                seasonNumber = 0,
+                episodeNumber = 0,
+                createdAt = System.currentTimeMillis(),
+                failureReason = null,
+                headersJson = serializeHeaders(headers)
+            )
+            downloadDao.insert(completedEntity)
+            val pMap = _progressFlow.value.toMutableMap()
+            pMap[entityId] = DownloadProgress(entityId, len, len, 0L, "COMPLETED", null)
+            _progressFlow.value = pMap
+            return@withContext entityId
+        }
+
+        val downloadEntity = DownloadEntity(
+            id = entityId,
+            downloadId = System.currentTimeMillis(),
+            mediaId = "app_update",
+            title = displayTitle,
+            mediaType = "APP_UPDATE",
+            posterUrl = null,
+            streamUrl = info.downloadUrl,
+            localFilePath = targetFile.absolutePath,
+            quality = "v$cleanVersion",
+            fileSizeBytes = info.assetSizeBytes,
+            downloadedBytes = 0L,
+            status = "DOWNLOADING",
+            seasonNumber = 0,
+            episodeNumber = 0,
+            createdAt = System.currentTimeMillis(),
+            failureReason = null,
+            headersJson = serializeHeaders(headers)
+        )
+
+        downloadDao.insert(downloadEntity)
+
+        val pMap = _progressFlow.value.toMutableMap()
+        pMap[entityId] = DownloadProgress(
+            id = entityId,
+            downloadedBytes = 0L,
+            totalBytes = info.assetSizeBytes,
+            speedBytesPerSec = 0L,
+            status = "DOWNLOADING",
+            failureReason = null
+        )
+        _progressFlow.value = pMap
+
+        DownloadForegroundService.startService(context)
+
+        activeJobs[entityId]?.cancel()
+        val job = downloadScope.launch {
+            runDownloadLoop(downloadEntity, targetFile, headers)
+        }
+        activeJobs[entityId] = job
+
+        entityId
     }
 
     suspend fun enqueueDownload(
@@ -778,7 +920,12 @@ class AppDownloadManager(
                 updated[entity.id] = DownloadProgress(entity.id, finalLength, finalLength, 0L, "COMPLETED", null)
                 _progressFlow.value = updated
 
-                MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), null, null)
+                if (entity.mediaType == "APP_UPDATE") {
+                    showUpdateReadyNotification(entity.title, entity.downloadId)
+                    showToast("${entity.title} downloaded. Tap Install to update.")
+                } else {
+                    MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), null, null)
+                }
             }
         } catch (e: Exception) {
             if (e is CancellationException) {
@@ -926,6 +1073,7 @@ class AppDownloadManager(
     }
 
     private suspend fun refreshStreamSource(entity: DownloadEntity): StreamSource? = withContext(Dispatchers.IO) {
+        if (entity.mediaType == "APP_UPDATE") return@withContext null
         try {
             val app = com.sumanonline.sumanmovies.SumanMoviesApp.get()
             val cleanTitle = entity.title

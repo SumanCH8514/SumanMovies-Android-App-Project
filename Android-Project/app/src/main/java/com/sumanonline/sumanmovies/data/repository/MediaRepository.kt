@@ -283,6 +283,12 @@ class MediaRepository(
         return downloadId
     }
 
+    suspend fun enqueueAppUpdateDownload(
+        info: com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
+    ): String {
+        return downloadManager.enqueueAppUpdateDownload(info)
+    }
+
     suspend fun fetchHlsVariants(url: String, headers: Map<String, String>) =
         downloadManager.fetchHlsVariants(url, headers)
 
@@ -1153,22 +1159,95 @@ class MediaRepository(
         if (id.startsWith("histream:")) {
             val hsDetails = hiStreamClient.getDetails(id)
             if (hsDetails != null) {
+                val tmdbDetails = runCatching {
+                    val searchResults = tmdbRepo.search(hsDetails.title)
+                    val targetYear = hsDetails.year ?: cached?.year
+                    val matched = if (!targetYear.isNullOrBlank()) {
+                        searchResults.firstOrNull { it.year == targetYear && it.mediaType == hsDetails.mediaType }
+                            ?: searchResults.firstOrNull { it.year == targetYear }
+                            ?: searchResults.firstOrNull { it.mediaType == hsDetails.mediaType }
+                            ?: searchResults.firstOrNull()
+                    } else {
+                        searchResults.firstOrNull { it.mediaType == hsDetails.mediaType }
+                            ?: searchResults.firstOrNull()
+                    }
+                    matched?.tmdbId?.let { tid ->
+                        if (matched.mediaType == MediaType.MOVIE) {
+                            tmdbRepo.getMovieDetails(tid)
+                        } else {
+                            tmdbRepo.getTvDetails(tid)
+                        }
+                    }
+                }.getOrNull()
+
+                val cachedPoster = cached?.posterUrl?.takeIf { it.isNotBlank() }
+                val mergedPoster = tmdbDetails?.posterUrl
+                    ?: cachedPoster?.takeIf { it.contains("image.tmdb.org", ignoreCase = true) }
+                    ?: hsDetails.posterUrl
+                    ?: cachedPoster
+                val mergedBackdrop = tmdbDetails?.backdropUrl
+                    ?: hsDetails.backdropUrl?.takeIf { !it.contains("metahub.space", ignoreCase = true) }
+                    ?: mergedPoster
+                    ?: hsDetails.backdropUrl
+
+                val mergedSeasons = if (tmdbDetails != null && tmdbDetails.seasons.isNotEmpty()) {
+                    if (hsDetails.seasons.isEmpty()) {
+                        tmdbDetails.seasons
+                    } else {
+                        hsDetails.seasons.map { hsSeason ->
+                            val tmdbSeason = tmdbDetails.seasons.firstOrNull { it.seasonNumber == hsSeason.seasonNumber }
+                            if (tmdbSeason == null) {
+                                hsSeason
+                            } else {
+                                hsSeason.copy(
+                                    posterUrl = tmdbSeason.posterUrl ?: hsSeason.posterUrl,
+                                    episodes = hsSeason.episodes.map { hsEp ->
+                                        val tmdbEp = tmdbSeason.episodes.firstOrNull { it.episodeNumber == hsEp.episodeNumber }
+                                        hsEp.copy(
+                                            title = tmdbEp?.title?.takeIf { it.isNotBlank() } ?: hsEp.title,
+                                            overview = tmdbEp?.overview?.takeIf { it.isNotBlank() } ?: hsEp.overview,
+                                            stillUrl = tmdbEp?.stillUrl ?: mergedBackdrop
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    hsDetails.seasons
+                }
+
+                val enriched = hsDetails.copy(
+                    tmdbId = tmdbDetails?.tmdbId ?: hsDetails.tmdbId,
+                    posterUrl = mergedPoster,
+                    backdropUrl = mergedBackdrop,
+                    overview = if (!hsDetails.overview.isNullOrBlank()) hsDetails.overview else tmdbDetails?.overview ?: "",
+                    rating = hsDetails.rating ?: tmdbDetails?.rating,
+                    runtimeMinutes = hsDetails.runtimeMinutes ?: tmdbDetails?.runtimeMinutes,
+                    genres = hsDetails.genres.ifEmpty { tmdbDetails?.genres ?: emptyList() },
+                    trailers = tmdbDetails?.trailers ?: hsDetails.trailers,
+                    cast = tmdbDetails?.cast ?: hsDetails.cast,
+                    seasons = mergedSeasons,
+                    originalLanguage = tmdbDetails?.originalLanguage ?: hsDetails.originalLanguage,
+                    originCountry = tmdbDetails?.originCountry ?: hsDetails.originCountry
+                )
+
                 cacheItem(
                     MediaItem(
-                        id = hsDetails.id,
-                        tmdbId = hsDetails.tmdbId,
-                        title = hsDetails.title,
-                        mediaType = hsDetails.mediaType,
-                        year = hsDetails.year,
-                        rating = hsDetails.rating,
-                        posterUrl = hsDetails.posterUrl,
-                        backdropUrl = hsDetails.backdropUrl,
-                        overview = hsDetails.overview,
-                        genres = hsDetails.genres,
-                        provider = hsDetails.provider
+                        id = enriched.id,
+                        tmdbId = enriched.tmdbId,
+                        title = enriched.title,
+                        mediaType = enriched.mediaType,
+                        year = enriched.year,
+                        rating = enriched.rating,
+                        posterUrl = enriched.posterUrl,
+                        backdropUrl = enriched.backdropUrl,
+                        overview = enriched.overview,
+                        genres = enriched.genres,
+                        provider = enriched.provider
                     )
                 )
-                return hsDetails
+                return enriched
             }
         }
 
