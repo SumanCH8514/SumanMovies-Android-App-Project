@@ -1,8 +1,6 @@
 import Link from "next/link";
 import {
-  AlertCircle,
   BookOpen,
-  CheckCircle2,
   Download,
   ExternalLink,
   FileText,
@@ -37,51 +35,47 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
         <section
           id="android-mobile"
           aria-labelledby="mobile-download-heading"
-          className="flex w-full flex-col justify-between rounded-card border border-border bg-surface-elevated p-5 shadow-sm transition-colors duration-150 hover:border-accent/35 sm:p-7"
+          className="surface-panel flex w-full flex-col justify-between rounded-3xl p-6 transition-colors duration-200 hover:border-text-muted/30 sm:p-8"
         >
           <div>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface text-accent">
                   <Smartphone className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2
                     id="mobile-download-heading"
-                    className="text-lg font-semibold text-text-primary sm:text-xl"
+                    className="truncate text-base font-semibold text-text-primary sm:text-xl"
                   >
-                    Android Mobile &amp; Tablet
+                    Android Mobile
                   </h2>
-                  <p className="text-xs text-text-muted sm:text-sm">
+                  <p className="truncate text-xs text-text-muted sm:text-sm">
                     Android 8.0+ phones &amp; tablets
                   </p>
                 </div>
               </div>
 
-              <span
-                className={
-                  mobileAsset
-                    ? "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                    : "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-secondary"
-                }
-              >
-                {mobileAsset ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {mobileAsset.isSignedProduction
-                        ? "Signed Release"
-                        : mobileAsset.name.toLowerCase().includes("debug")
-                          ? "Debug APK"
-                          : "Release APK"}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Pending Release</span>
-                  </>
-                )}
+              <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface/80 px-3 py-1 text-[11px] font-medium tracking-wide text-text-primary">
+                <span
+                  aria-hidden="true"
+                  className={
+                    mobileAsset
+                      ? mobileAsset.name.toLowerCase().includes("debug")
+                        ? "h-1.5 w-1.5 rounded-full bg-amber-400"
+                        : "h-1.5 w-1.5 rounded-full bg-emerald-400"
+                      : "h-1.5 w-1.5 rounded-full bg-text-muted"
+                  }
+                />
+                <span>
+                  {mobileAsset
+                    ? mobileAsset.isSignedProduction
+                      ? "Signed Release"
+                      : mobileAsset.name.toLowerCase().includes("debug")
+                        ? "Debug Build"
+                        : "Release Build"
+                    : "Pending Release"}
+                </span>
               </span>
             </div>
 
@@ -153,7 +147,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 <a
                   href={mobileAsset.downloadUrl}
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-accent-button px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hover active:scale-[0.99]"
+                  className="btn-pill-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">
@@ -169,7 +163,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 href={siteConfig.githubReleasesUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-accent-button px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hover"
+                className="btn-pill-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold"
               >
                 <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Check GitHub Releases</span>
@@ -179,14 +173,14 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
             <div className="grid grid-cols-2 gap-2.5">
               <Link
                 href="/installation#mobile"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-border bg-bg-secondary px-3 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="btn-pill-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Install Guide</span>
               </Link>
               <Link
                 href="/changelog"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-border bg-bg-secondary px-3 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="btn-pill-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"
               >
                 <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Release Notes</span>
@@ -200,40 +194,43 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
         <section
           id="android-tv"
           aria-labelledby="tv-download-heading"
-          className="flex w-full flex-col justify-between rounded-card border border-border bg-surface-elevated p-5 shadow-sm transition-colors duration-150 hover:border-accent/35 sm:p-7"
+          className="surface-panel flex w-full flex-col justify-between rounded-3xl p-6 transition-colors duration-200 hover:border-text-muted/30 sm:p-8"
         >
           <div>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-border bg-surface text-accent">
                   <Tv className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h2
                     id="tv-download-heading"
-                    className="text-lg font-semibold text-text-primary sm:text-xl"
+                    className="truncate text-base font-semibold text-text-primary sm:text-xl"
                   >
                     Android TV
                   </h2>
-                  <p className="text-xs text-text-muted sm:text-sm">
+                  <p className="truncate text-xs text-text-muted sm:text-sm">
                     Leanback &amp; D-pad TV compatibility
                   </p>
                 </div>
               </div>
 
-              <span
-                className={
-                  tvAsset
-                    ? "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400"
-                    : "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-700 dark:text-amber-300"
-                }
-              >
-                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-surface/80 px-3 py-1 text-[11px] font-medium tracking-wide text-text-primary">
+                <span
+                  aria-hidden="true"
+                  className={
+                    tvAsset
+                      ? tvAsset.name.toLowerCase().includes("debug")
+                        ? "h-1.5 w-1.5 rounded-full bg-amber-400"
+                        : "h-1.5 w-1.5 rounded-full bg-emerald-400"
+                      : "h-1.5 w-1.5 rounded-full bg-amber-400"
+                  }
+                />
                 <span>
                   {tvAsset
                     ? tvAsset.isSignedProduction
                       ? "Signed Release"
-                      : "Release APK"
+                      : "Release Build"
                     : androidAppSpecs.tvSupport.statusLabel}
                 </span>
               </span>
@@ -290,7 +287,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 <a
                   href={tvAsset.downloadUrl}
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] bg-accent-button px-5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-accent-hover"
+                  className="btn-pill-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">
@@ -316,7 +313,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
             <div className="grid grid-cols-2 gap-2.5">
               <Link
                 href="/installation#tv"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-border bg-bg-secondary px-3 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="btn-pill-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"
               >
                 <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>TV Guide</span>
@@ -325,7 +322,7 @@ export function DownloadCenterCards({ releaseFeed }: { releaseFeed: ReleaseFeedR
                 href={siteConfig.githubRepoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-border bg-bg-secondary px-3 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="btn-pill-ghost inline-flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium"
               >
                 <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Track on GitHub</span>

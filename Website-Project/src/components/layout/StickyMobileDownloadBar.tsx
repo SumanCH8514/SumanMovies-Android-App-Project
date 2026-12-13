@@ -19,17 +19,21 @@ export function StickyMobileDownloadBar({ versionLabel }: { versionLabel: string
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-bg-primary/95 px-5 py-3 backdrop-blur-md md:hidden">
+    <div className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-border bg-bg-primary/90 px-4 py-2.5 shadow-lg backdrop-blur-xl md:hidden">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-text-primary">SumanMovies</p>
-          <p className="truncate text-xs text-text-muted">{versionLabel} &middot; Ad-free</p>
+          <p className="truncate font-display text-sm font-semibold text-text-primary">
+            SumanMovies
+          </p>
+          <p className="truncate text-xs text-text-muted">
+            {versionLabel} &middot; Android 8.0+ &middot; Free
+          </p>
         </div>
         <Link
           href="/downloads"
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[10px] bg-accent-button px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-hover"
+          className="btn-pill-primary inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
         >
-          <Download className="h-4 w-4" aria-hidden="true" />
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Download</span>
         </Link>
       </div>

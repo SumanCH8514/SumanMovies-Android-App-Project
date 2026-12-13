@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { ArrowRight, Shield } from "lucide-react";
-import { faqItems } from "@/config/product";
+import { androidAppSpecs, faqItems } from "@/config/product";
 import { siteConfig } from "@/config/site";
 import { fetchGitHubReleases } from "@/lib/github";
+import { formatReleaseDate } from "@/lib/releases";
 import {
   buildFaqJsonLd,
   buildSoftwareAppJsonLd,
@@ -13,8 +14,10 @@ import { JsonLd } from "@/components/ui/JsonLd";
 import { HeroShowcase } from "@/components/sections/HeroShowcase";
 import { TrustMarquee } from "@/components/sections/TrustMarquee";
 import { FeatureGrid } from "@/components/sections/FeatureGrid";
+import { ScreenshotsShowcaseStrip } from "@/components/sections/ScreenshotsShowcaseStrip";
 import { ProductShowcases } from "@/components/sections/ProductShowcases";
 import { DownloadCenterCards } from "@/components/downloads/DownloadCenterCards";
+import { ReleaseNotesModal } from "@/components/downloads/ReleaseNotesModal";
 import { FaqAccordion } from "@/components/sections/FaqAccordion";
 import { StickyMobileDownloadBar } from "@/components/layout/StickyMobileDownloadBar";
 
@@ -29,7 +32,10 @@ export default async function HomePage() {
   const compactFaq = faqItems.slice(0, 6);
   const versionLabel = releaseFeed.latestStable
     ? `v${releaseFeed.latestStable.version}`
-    : "v1.2.0";
+    : `v${androidAppSpecs.repositoryVersionName}`;
+  const publishedLabel = releaseFeed.latestStable
+    ? formatReleaseDate(releaseFeed.latestStable.publishedAt)
+    : "Latest Release";
 
   return (
     <>
@@ -42,14 +48,14 @@ export default async function HomePage() {
 
       <section className="py-16 md:py-24">
         <Container>
-          <div className="rounded-card border border-border bg-surface-elevated p-8 sm:p-10">
+          <div className="surface-panel rounded-3xl p-7 sm:p-10">
             <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
               <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
-                  <Shield className="h-4 w-4" aria-hidden="true" />
+                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                  <Shield className="h-4 w-4 text-text-primary" aria-hidden="true" />
                   <span>Ad-Free Promise</span>
                 </div>
-                <h2 className="mt-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+                <h2 className="mt-2.5 font-display text-2xl font-bold tracking-[-0.02em] text-text-primary sm:text-3xl">
                   Entertainment without distractions.
                 </h2>
                 <p className="mt-3 text-base leading-relaxed text-text-secondary">
@@ -60,7 +66,7 @@ export default async function HomePage() {
               </div>
               <Link
                 href="/about"
-                className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-[10px] border border-border bg-bg-secondary px-5 text-sm font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="btn-pill-ghost inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium"
               >
                 <span>About SumanMovies</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -71,16 +77,19 @@ export default async function HomePage() {
           <div className="mt-16 md:mt-24">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div className="max-w-2xl">
-                <h2 className="text-[28px] font-bold tracking-tight text-text-primary sm:text-4xl">
-                  Core capabilities
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                  Features
+                </p>
+                <h2 className="mt-2.5 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-text-primary sm:text-4xl">
+                  Everything you need to watch.
                 </h2>
                 <p className="mt-3 text-base text-text-secondary">
-                  Verified features built directly into the SumanMovies Android application.
+                  A clean and powerful entertainment experience built natively for Android.
                 </p>
               </div>
               <Link
                 href="/features"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-text-primary hover:underline"
               >
                 <span>Explore all features</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -94,18 +103,26 @@ export default async function HomePage() {
         </Container>
       </section>
 
+      <ScreenshotsShowcaseStrip />
+
       <ProductShowcases />
 
       <section className="py-16 md:py-24">
         <Container>
-          <div className="max-w-2xl">
-            <h2 className="text-[28px] font-bold tracking-tight text-text-primary sm:text-4xl">
-              Official Android Downloads
-            </h2>
-            <p className="mt-3 text-base text-text-secondary">
-              Download signed production APKs directly from verified GitHub Releases without
-              countdowns or third-party redirects.
-            </p>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                Updates &amp; Releases
+              </p>
+              <h2 className="mt-2.5 font-display text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-text-primary sm:text-4xl">
+                Your next watch is waiting.
+              </h2>
+              <p className="mt-3 text-base text-text-secondary">
+                Download signed production APKs directly from verified GitHub Releases without
+                countdowns or third-party redirects.
+              </p>
+            </div>
+            <ReleaseNotesModal versionLabel={versionLabel} publishedLabel={publishedLabel} />
           </div>
 
           <div className="mt-8">
@@ -118,7 +135,10 @@ export default async function HomePage() {
         <Container>
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <h2 className="text-[28px] font-bold tracking-tight text-text-primary sm:text-3xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+                FAQ
+              </p>
+              <h2 className="mt-2.5 font-display text-[1.75rem] font-bold tracking-[-0.02em] text-text-primary sm:text-3xl">
                 Frequently asked questions
               </h2>
               <p className="mt-3 text-base text-text-secondary">
@@ -127,7 +147,7 @@ export default async function HomePage() {
               </p>
               <Link
                 href="/faq"
-                className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+                className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary hover:underline"
               >
                 <span>View all questions</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

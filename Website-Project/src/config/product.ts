@@ -93,9 +93,25 @@ export const productFeatures: ProductFeature[] = [
     id: "watch-history-watchlist",
     title: "Continue Watching & Watchlist",
     description:
-      "Room database v5 tracks playback position, episode progress, and favorites locally with optional Firestore cloud sync.",
+      "Room database v5 tracks playback position, episode progress, and exact streaming server/audio choices with optional Firestore cloud sync.",
     category: "discovery",
     iconName: "Bookmark",
+  },
+  {
+    id: "title-logos-shimmer",
+    title: "Title Artwork & Shimmer Loading",
+    description:
+      "Official movie and series title logos on the Home hero carousel with layout-matched shimmer skeleton loaders while shelves load.",
+    category: "discovery",
+    iconName: "Layers",
+  },
+  {
+    id: "genre-catalog-browsing",
+    title: "Genre-Filtered Provider Hubs",
+    description:
+      "Dedicated browsable catalogs with genre filters, pagination, and fast TMDB backdrop, cast, and trailer enrichment.",
+    category: "discovery",
+    iconName: "Sparkles",
   },
   {
     id: "media3-exoplayer",
@@ -128,6 +144,22 @@ export const productFeatures: ProductFeature[] = [
       "TheIntroDB intro/recap/credits skipping, end-of-episode Next Episode prompt, and proactive seek-bar frame previews.",
     category: "player",
     iconName: "FastForward",
+  },
+  {
+    id: "chromecast-support",
+    title: "Chromecast & Screen-Off Survival",
+    description:
+      "Cast from both players with a centered device picker, TV volume slider, screen-off foreground service, and automatic Cast-compatible fallback.",
+    category: "player",
+    iconName: "Cast",
+  },
+  {
+    id: "backdrop-neon-loader",
+    title: "Backdrop Loader & External Players",
+    description:
+      "Show the title's backdrop poster with a 4-edge neon perimeter chase while buffering, or hand off playback to external players anytime.",
+    category: "player",
+    iconName: "Maximize2",
   },
   {
     id: "hls-mp4-remux",
@@ -170,12 +202,36 @@ export const productFeatures: ProductFeature[] = [
     iconName: "Maximize2",
   },
   {
+    id: "anikoto-outlined-subs",
+    title: "Grouped Servers & Outlined Captions",
+    description:
+      "Switch cleanly between HD-1, HD-2, and Anikoto (Dub/Sub) with Currently Playing status and crisp black-outlined subtitles.",
+    category: "anime",
+    iconName: "Subtitles",
+  },
+  {
     id: "theme-accents",
     title: "Dark, Light & 7 Accent Palettes",
     description:
-      "Switch between Dark, Light, or System themes with 7 curated accent palettes and configurable home navigation styles.",
+      "Switch between Dark, Light, or System themes with 7 curated accent palettes and contrast-adaptive status and navigation bars.",
     category: "personalization",
     iconName: "Palette",
+  },
+  {
+    id: "player-caption-presets",
+    title: "Player Automation & Caption Presets",
+    description:
+      "Toggle Auto-Play Next Episode, Auto-Skip Intro/Credits, backdrop loading, and default audio, subtitle, and caption styles.",
+    category: "personalization",
+    iconName: "Sliders",
+  },
+  {
+    id: "home-nav-search-controls",
+    title: "Navigation Styles & Content Controls",
+    description:
+      "Choose between Segmented Controls or Top Glass Bar home navigation, manage local search history, and toggle provider visibility.",
+    category: "personalization",
+    iconName: "ShieldCheck",
   },
   {
     id: "native-compose-stack",
@@ -184,6 +240,22 @@ export const productFeatures: ProductFeature[] = [
       "Built with Kotlin 2.0, Jetpack Compose, Material 3, Room DB, and Android 15 edge-to-edge display cutout support.",
     category: "platform",
     iconName: "Smartphone",
+  },
+  {
+    id: "android-tv-leanback",
+    title: "Android TV & Google TV App",
+    description:
+      "Dedicated Leanback TV app with 10-foot overscan-safe UI, D-pad & voice search navigation, and Prime-style hero carousels.",
+    category: "platform",
+    iconName: "Tv",
+  },
+  {
+    id: "qr-linking-inapp-updates",
+    title: "TV QR Linking & In-App Updates",
+    description:
+      "Scan TV QR codes to link devices, manage active sessions remotely, and download/install signed APK updates right inside the app.",
+    category: "platform",
+    iconName: "QrCode",
   },
 ];
 

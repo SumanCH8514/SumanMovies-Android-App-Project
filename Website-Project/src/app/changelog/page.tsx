@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AlertCircle, Download, ExternalLink, Tag } from "lucide-react";
 import { repositoryChangelog } from "@/config/product";
 import { siteConfig } from "@/config/site";
@@ -30,38 +31,76 @@ export default async function ChangelogPage() {
       />
       <Container className="py-12 md:py-16">
         <Breadcrumbs items={[{ label: "Changelog" }]} />
-        <header className="max-w-3xl">
-          <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">
-            Release History &amp; Changelog
-          </h1>
-          <p className="mt-3 text-base leading-relaxed text-text-secondary sm:text-lg">
-            Track SumanMovies versions, Media3 player enhancements, provider updates, and fixes.
-          </p>
+
+        <header className="flex flex-col justify-between gap-6 border-b border-border pb-8 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
+              Release History
+            </p>
+            <h1 className="mt-2.5 font-display text-3xl font-bold tracking-[-0.02em] text-text-primary sm:text-4xl">
+              Release Notes &amp; Changelog
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-text-secondary sm:text-lg">
+              Track SumanMovies versions, Media3 player enhancements, provider updates, and fixes.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/downloads"
+              className="btn-pill-primary inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-xs font-semibold"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Download Latest</span>
+            </Link>
+            <a
+              href={siteConfig.githubReleasesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-pill-ghost inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-xs font-semibold"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>GitHub Releases</span>
+            </a>
+          </div>
         </header>
 
         {hasGitHubReleases ? (
           <div className="mt-10 space-y-6">
-            {releaseFeed.releases.map((release) => (
-              <article
-                key={release.id}
-                className="rounded-card border border-border bg-surface-elevated p-6 sm:p-8"
-              >
+            {releaseFeed.releases.map((release, index) => (
+              <article key={release.id} className="surface-panel rounded-3xl p-6 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-border bg-surface px-3 py-1 text-sm font-semibold text-text-primary">
-                      <Tag className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1 font-display text-sm font-semibold text-text-primary">
+                      <Tag className="h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
                       <span>v{release.version}</span>
                     </span>
-                    <span className="rounded-[6px] border border-border bg-bg-secondary px-2.5 py-0.5 text-xs font-medium text-text-secondary">
-                      {release.prerelease ? "Prerelease" : "Stable"}
+                    <span className="inline-flex items-center gap-2 rounded-full border border-border bg-bg-secondary px-3 py-1 text-xs font-medium text-text-secondary">
+                      <span
+                        aria-hidden="true"
+                        className={
+                          release.prerelease
+                            ? "h-1.5 w-1.5 rounded-full bg-amber-400"
+                            : "h-1.5 w-1.5 rounded-full bg-emerald-400"
+                        }
+                      />
+                      <span>
+                        {index === 0 && !release.prerelease
+                          ? "Latest Stable"
+                          : release.prerelease
+                            ? "Prerelease"
+                            : "Stable"}
+                      </span>
                     </span>
                   </div>
-                  <time className="text-sm text-text-muted" dateTime={release.publishedAt}>
+                  <time className="text-xs font-medium text-text-muted" dateTime={release.publishedAt}>
                     {formatReleaseDate(release.publishedAt)}
                   </time>
                 </div>
 
-                <h2 className="mt-4 text-xl font-semibold text-text-primary">{release.name}</h2>
+                <h2 className="mt-5 font-display text-xl font-semibold tracking-tight text-text-primary">
+                  {release.name}
+                </h2>
 
                 {release.body && (
                   <div className="mt-4">
@@ -70,21 +109,21 @@ export default async function ChangelogPage() {
                 )}
 
                 {release.assets.length > 0 && (
-                  <div className="mt-6 border-t border-border pt-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      Signed APK Assets
+                  <div className="mt-6 border-t border-border pt-5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">
+                      APK Assets
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-3">
+                    <div className="mt-3 flex flex-wrap gap-2.5">
                       {release.assets.map((asset) => (
                         <a
                           key={asset.id}
                           href={asset.downloadUrl}
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[42px] items-center gap-2 rounded-[8px] border border-border bg-bg-secondary px-3.5 text-xs font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                          className="btn-pill-ghost inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-medium"
                         >
-                          <Download className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
-                            {asset.name} ({formatBytes(asset.size)})
+                            {asset.name} &middot; {formatBytes(asset.size)}
                           </span>
                         </a>
                       ))}
@@ -96,45 +135,32 @@ export default async function ChangelogPage() {
           </div>
         ) : (
           <div className="mt-10 space-y-6">
-            <div className="flex items-start gap-3 rounded-card border border-border bg-bg-secondary p-5 text-sm text-text-secondary">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+            <div className="surface-panel flex items-start gap-3 rounded-3xl p-5 text-sm text-text-secondary">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-text-primary" aria-hidden="true" />
               <div>
                 <p className="font-semibold text-text-primary">
                   Documentation fallback from repository CHANGELOG.md
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-text-muted">
                   No published binary releases were found on GitHub Releases. The entries below
-                  reflect the verified source repository changelog and do not represent published
-                  signed APKs.{" "}
-                  <a
-                    href={siteConfig.githubReleasesUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
-                  >
-                    <span>View GitHub Releases</span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
+                  reflect the verified source repository changelog.
                 </p>
               </div>
             </div>
 
             {repositoryChangelog.map((entry) => (
-              <article
-                key={entry.version}
-                className="rounded-card border border-border bg-surface-elevated p-6 sm:p-8"
-              >
+              <article key={entry.version} className="surface-panel rounded-3xl p-6 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-border bg-surface px-3 py-1 text-sm font-semibold text-text-primary">
-                      <Tag className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1 font-display text-sm font-semibold text-text-primary">
+                      <Tag className="h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
                       <span>v{entry.version}</span>
                     </span>
-                    <span className="rounded-[6px] border border-border bg-bg-secondary px-2.5 py-0.5 text-xs font-medium text-text-muted">
+                    <span className="rounded-full border border-border bg-bg-secondary px-3 py-1 text-xs font-medium text-text-muted">
                       Source Changelog
                     </span>
                   </div>
-                  <time className="text-sm text-text-muted" dateTime={entry.date}>
+                  <time className="text-xs font-medium text-text-muted" dateTime={entry.date}>
                     {entry.date}
                   </time>
                 </div>
@@ -150,7 +176,7 @@ export default async function ChangelogPage() {
                       <ul className="mt-2.5 space-y-2 text-sm text-text-secondary">
                         {entry.added.map((item) => (
                           <li key={item} className="flex items-start gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-text-primary" />
                             <span>{item}</span>
                           </li>
                         ))}
@@ -166,7 +192,7 @@ export default async function ChangelogPage() {
                       <ul className="mt-2.5 space-y-2 text-sm text-text-secondary">
                         {entry.changed.map((item) => (
                           <li key={item} className="flex items-start gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-text-muted" />
                             <span>{item}</span>
                           </li>
                         ))}
@@ -182,7 +208,7 @@ export default async function ChangelogPage() {
                       <ul className="mt-2.5 space-y-2 text-sm text-text-secondary">
                         {entry.fixed.map((item) => (
                           <li key={item} className="flex items-start gap-2">
-                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-text-muted" />
                             <span>{item}</span>
                           </li>
                         ))}

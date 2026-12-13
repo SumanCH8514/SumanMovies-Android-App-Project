@@ -1,21 +1,31 @@
-import { Check } from "lucide-react";
-import { trustAttributes } from "@/config/product";
+const marqueeGenres = [
+  "MOVIES",
+  "WEB SERIES",
+  "ANIME",
+  "LIVE TV",
+  "OFFLINE MP4",
+  "MEDIA3 1.5.0",
+  "ANDROID TV",
+  "CHROMECAST",
+  "MULTI-AUDIO",
+  "ZERO ADS",
+];
 
 function MarqueeItems({ ariaHidden = false }: { ariaHidden?: boolean }) {
   return (
     <ul
       aria-hidden={ariaHidden}
-      className="flex shrink-0 items-center gap-8 pr-8 sm:gap-12 sm:pr-12"
+      className="flex shrink-0 items-center gap-6 pr-6 sm:gap-9 sm:pr-9"
     >
-      {trustAttributes.map((attr) => (
+      {marqueeGenres.map((label) => (
         <li
-          key={attr}
-          className="flex items-center gap-2.5 whitespace-nowrap text-xs font-medium tracking-wide text-text-secondary sm:text-sm"
+          key={label}
+          className="flex items-center gap-6 whitespace-nowrap font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-text-muted sm:gap-9 sm:text-xs"
         >
-          <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-surface text-accent">
-            <Check className="h-3 w-3" aria-hidden="true" />
+          <span>{label}</span>
+          <span aria-hidden="true" className="text-text-muted/50">
+            +
           </span>
-          <span>{attr}</span>
         </li>
       ))}
     </ul>
@@ -26,7 +36,7 @@ export function TrustMarquee() {
   return (
     <section
       aria-label="Key product highlights"
-      className="border-b border-border bg-bg-secondary py-4"
+      className="border-b border-border bg-bg-secondary/70 py-3.5"
     >
       <div className="marquee-wrapper marquee-mask mx-auto max-w-container overflow-hidden px-5 md:px-8">
         <div className="marquee-track">

@@ -65,7 +65,7 @@ export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
               className={cn(
                 "inline-flex min-h-[40px] shrink-0 items-center rounded-[8px] border px-3.5 text-sm font-medium transition-colors duration-150",
                 isActive
-                  ? "border-accent bg-accent-button text-white"
+                  ? "border-accent bg-accent-button text-accent-foreground"
                   : "border-border bg-bg-secondary text-text-secondary hover:bg-surface hover:text-text-primary"
               )}
             >
@@ -76,65 +76,88 @@ export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((entry, idx) => (
-          <article
-            key={entry.id}
-            className="flex flex-col overflow-hidden rounded-card border border-border bg-surface-elevated transition-colors duration-150 hover:border-accent/50"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveIndex(idx)}
-              className="group relative aspect-video w-full overflow-hidden border-b border-border bg-bg-secondary text-left"
-              aria-label={`Preview ${entry.title}`}
+        {filtered.map((entry, idx) => {
+          const isLandscape = entry.aspectRatio === "landscape";
+          return (
+            <article
+              key={entry.id}
+              className="surface-panel flex flex-col overflow-hidden rounded-3xl transition-colors duration-200 hover:border-text-muted/30"
             >
-              {entry.imageSrc ? (
-                <Image
-                  src={withBasePath(entry.imageSrc)}
-                  alt={entry.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-                  className={cn(
-                    "transition-transform duration-200 group-hover:scale-[1.02]",
-                    entry.aspectRatio === "portrait" ? "object-contain p-2" : "object-cover"
-                  )}
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
-                  {entry.aspectRatio === "landscape" ? (
-                    <Monitor className="h-8 w-8 text-text-muted" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                className={cn(
+                  "group relative flex w-full items-center justify-center overflow-hidden border-b border-border bg-bg-secondary/80 p-5 text-left",
+                  isLandscape ? "aspect-[16/10] sm:h-[340px] sm:aspect-auto" : "h-[340px]"
+                )}
+                aria-label={`Preview ${entry.title}`}
+              >
+                {entry.imageSrc ? (
+                  isLandscape ? (
+                    <div className="phone-frame w-full rounded-[1.25rem] p-1.5 transition-transform duration-300 group-hover:scale-[1.02]">
+                      <div className="relative aspect-[20/9] w-full overflow-hidden rounded-[0.95rem] bg-black">
+                        <Image
+                          src={withBasePath(entry.imageSrc)}
+                          alt={entry.alt}
+                          fill
+                          sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                          className="object-contain"
+                        />
+                      </div>
+                    </div>
                   ) : (
-                    <Smartphone className="h-8 w-8 text-text-muted" aria-hidden="true" />
-                  )}
-                  <span className="rounded-[6px] border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-secondary">
-                    Awaiting Device Capture
-                  </span>
-                  <span className="text-xs text-text-muted">
-                    {entry.aspectRatio === "landscape" ? "16:9 Landscape" : "9:16 Portrait"} slot
-                  </span>
-                </div>
-              )}
+                    <div className="phone-frame h-full aspect-[9/20] rounded-[1.5rem] p-1.5 transition-transform duration-300 group-hover:scale-[1.02]">
+                      <div className="relative h-full w-full overflow-hidden rounded-[1.2rem] bg-black">
+                        <Image
+                          src={withBasePath(entry.imageSrc)}
+                          alt={entry.alt}
+                          fill
+                          sizes="(max-width: 768px) 200px, 220px"
+                          className="object-contain"
+                        />
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-6 text-center">
+                    {isLandscape ? (
+                      <Monitor className="h-8 w-8 text-text-muted" aria-hidden="true" />
+                    ) : (
+                      <Smartphone className="h-8 w-8 text-text-muted" aria-hidden="true" />
+                    )}
+                    <span className="rounded-[6px] border border-border bg-surface px-2.5 py-1 text-xs font-medium text-text-secondary">
+                      Awaiting Device Capture
+                    </span>
+                    <span className="text-xs text-text-muted">
+                      {isLandscape ? "20:9 Landscape" : "9:20 Portrait"} slot
+                    </span>
+                  </div>
+                )}
 
-              <span className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-border bg-bg-primary/90 text-text-primary opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-                <Expand className="h-4 w-4" aria-hidden="true" />
-              </span>
-            </button>
+                <span className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-bg-primary/90 text-text-primary opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                  <Expand className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
 
-            <div className="flex flex-1 flex-col justify-between p-5">
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-accent">{entry.category}</span>
-                  <span className="text-xs text-text-muted uppercase">{entry.platform}</span>
+              <div className="flex flex-1 flex-col justify-between p-5">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                      {entry.category}
+                    </span>
+                    <span className="text-xs uppercase text-text-muted">{entry.platform}</span>
+                  </div>
+                  <h3 className="mt-1.5 font-display text-base font-semibold text-text-primary">
+                    {entry.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
+                    {entry.description}
+                  </p>
                 </div>
-                <h3 className="mt-1.5 text-base font-semibold text-text-primary">
-                  {entry.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-text-secondary">
-                  {entry.description}
-                </p>
               </div>
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {activeEntry && activeIndex !== null && (
@@ -164,7 +187,14 @@ export function ScreenshotGallery({ entries }: { entries: ScreenshotEntry[] }) {
               </button>
             </div>
 
-            <div className="relative mt-5 flex aspect-video w-full items-center justify-center overflow-hidden rounded-[10px] border border-border bg-bg-secondary">
+            <div
+              className={cn(
+                "relative mt-5 flex w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-black",
+                activeEntry.aspectRatio === "landscape"
+                  ? "aspect-[20/9]"
+                  : "mx-auto h-[62vh] max-h-[580px] aspect-[9/20]"
+              )}
+            >
               {activeEntry.imageSrc ? (
                 <Image
                   src={withBasePath(activeEntry.imageSrc)}

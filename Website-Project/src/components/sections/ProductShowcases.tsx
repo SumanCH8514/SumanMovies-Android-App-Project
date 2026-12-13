@@ -30,9 +30,9 @@ const showcaseImages: Record<
     aspect: "portrait",
   },
   personalization: {
-    src: "/screenshots/mobile/Theme & Accent Customization.jpg",
-    alt: "SumanMovies Theme and Accent Customization",
-    aspect: "portrait",
+    src: "/screenshots/mobile/Player Settings Model.jpg",
+    alt: "SumanMovies App and Player Customization Settings",
+    aspect: "landscape",
   },
 };
 
@@ -40,14 +40,14 @@ function ShowcasePreview({ id }: { id: string }) {
   const media = showcaseImages[id] ?? showcaseImages.player;
   if (media.aspect === "landscape") {
     return (
-      <div className="overflow-hidden rounded-card border border-border bg-surface-elevated p-2 shadow-sm">
-        <div className="relative aspect-video w-full overflow-hidden rounded-[10px] border border-border bg-bg-secondary">
+      <div className="phone-frame w-full rounded-[1.5rem] p-1.5">
+        <div className="relative aspect-[20/9] w-full overflow-hidden rounded-[1.1rem] bg-black">
           <Image
             src={withBasePath(media.src)}
             alt={media.alt}
             fill
             sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover"
+            className="object-contain"
           />
         </div>
       </div>
@@ -55,15 +55,17 @@ function ShowcasePreview({ id }: { id: string }) {
   }
 
   return (
-    <div className="flex items-center justify-center rounded-card border border-border bg-surface-elevated p-4 shadow-sm sm:p-6">
-      <div className="relative aspect-[9/19.5] w-full max-w-[230px] overflow-hidden rounded-[16px] border border-border bg-bg-secondary shadow-md">
-        <Image
-          src={withBasePath(media.src)}
-          alt={media.alt}
-          fill
-          sizes="(max-width: 1024px) 230px, 230px"
-          className="object-cover object-top"
-        />
+    <div className="flex items-center justify-center">
+      <div className="phone-frame w-full max-w-[260px]">
+        <div className="relative aspect-[9/20] w-full overflow-hidden rounded-[1.75rem] bg-black">
+          <Image
+            src={withBasePath(media.src)}
+            alt={media.alt}
+            fill
+            sizes="(max-width: 1024px) 260px, 260px"
+            className="object-contain"
+          />
+        </div>
       </div>
     </div>
   );
@@ -120,14 +122,14 @@ const showcases = [
   },
   {
     id: "personalization",
-    eyebrow: "Make It Your Own",
-    title: "Dark, Light & 7 curated accent palettes",
+    eyebrow: "Playback Automation",
+    title: "Smart player settings & effortless binge controls",
     description:
-      "Tailor the app to match your device and preference with Light, Dark, and System appearance modes, seven accent color palettes, and selectable home navigation styles—all synced optionally via Firestore.",
+      "Fine-tune how SumanMovies plays every episode with dedicated in-player settings—enable Auto-Play Next Episode, skip opening intros and closing credits automatically, and customize default audio, subtitles, and caption styling.",
     highlights: [
-      "Contrast-adaptive status & navigation bars",
-      "Segmented controls or Top Glass Bar",
-      "Local search history management",
+      "Auto-Play Next Episode",
+      "Auto-Skip Intro & Outro / Credits",
+      "Audio, subtitles & caption style presets",
     ],
   },
 ];
@@ -139,7 +141,7 @@ export function ProductShowcases() {
         <Reveal>
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="max-w-2xl">
-              <h2 className="text-[26px] font-bold tracking-tight text-text-primary sm:text-4xl">
+              <h2 className="font-display text-[26px] font-bold tracking-[-0.02em] text-text-primary sm:text-4xl">
                 Designed around real playback engineering
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-text-secondary sm:text-base">
@@ -169,10 +171,10 @@ export function ProductShowcases() {
                   direction={isReversed ? "left" : "right"}
                   className={isReversed ? "lg:order-2 lg:col-span-6" : "lg:col-span-6"}
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">
                     {item.eyebrow}
                   </p>
-                  <h3 className="mt-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+                  <h3 className="mt-2 font-display text-2xl font-bold tracking-[-0.02em] text-text-primary sm:text-3xl">
                     {item.title}
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-text-secondary sm:mt-4 sm:text-base">

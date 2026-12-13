@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Manrope, Sora } from "next/font/google";
 import type { ReactNode } from "react";
 import { siteConfig } from "@/config/site";
 import { withBasePath } from "@/lib/utils";
@@ -9,12 +9,21 @@ import { MotionProvider, PageTransition } from "@/components/motion/MotionPrimit
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { JsonLd } from "@/components/ui/JsonLd";
+import { MediaProtection } from "@/components/ui/MediaProtection";
 import "./globals.css";
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-manrope",
+});
+
+const sora = Sora({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  display: "swap",
+  variable: "--font-sora",
 });
 
 export const metadata: Metadata = {
@@ -34,8 +43,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0D12" },
+    { media: "(prefers-color-scheme: light)", color: "#FAF9F5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0F0F11" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -43,10 +52,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={inter.variable} suppressHydrationWarning>
+    <html lang="en" className={`${manrope.variable} ${sora.variable}`} suppressHydrationWarning>
       <body className="min-h-screen bg-bg-primary font-sans text-text-primary antialiased">
         <ThemeProvider>
           <MotionProvider>
+            <MediaProtection />
             <JsonLd data={buildOrganizationJsonLd()} />
             <JsonLd data={buildWebsiteJsonLd()} />
             <div className="flex min-h-screen flex-col">

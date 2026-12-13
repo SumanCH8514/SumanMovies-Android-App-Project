@@ -19,6 +19,7 @@ export const footerProductLinks: NavLinkItem[] = [
 ];
 
 export const footerResourceLinks: NavLinkItem[] = [
+  { label: "User Guide", href: "/guide" },
   { label: "Installation guide", href: "/installation" },
   { label: "FAQ", href: "/faq" },
   { label: "About", href: "/about" },

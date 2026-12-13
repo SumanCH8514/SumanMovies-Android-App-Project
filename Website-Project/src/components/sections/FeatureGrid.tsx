@@ -12,22 +12,35 @@ const categoryTitles: Record<ProductFeature["category"], string> = {
   platform: "Android Platform",
 };
 
-function FeatureItem({ feature }: { feature: ProductFeature }) {
+function FeatureItem({
+  feature,
+  delaySeconds = 0,
+}: {
+  feature: ProductFeature;
+  delaySeconds?: number;
+}) {
   return (
-    <article className="flex h-full flex-col justify-between bg-surface-elevated p-5 sm:p-6">
-      <div>
-        <div className="flex items-center gap-2.5">
-          <span className="text-accent">
+    <div
+      className="neon-card-border h-full transition-transform duration-300 hover:-translate-y-1"
+      style={{ "--neon-delay": `${delaySeconds}s` } as React.CSSProperties}
+    >
+      <article className="neon-card-inner flex h-full flex-col justify-between p-5 sm:p-6">
+        <div>
+          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-text-primary">
             <FeatureIcon name={feature.iconName} className="h-[18px] w-[18px]" />
-          </span>
-          <h3 className="text-base font-semibold text-text-primary">{feature.title}</h3>
+          </div>
+          <h3 className="mt-4 font-display text-base font-semibold tracking-tight text-text-primary sm:text-lg">
+            {feature.title}
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+            {feature.description}
+          </p>
         </div>
-        <p className="mt-2.5 text-sm leading-relaxed text-text-secondary">{feature.description}</p>
-      </div>
-      {feature.qualification && (
-        <p className="mt-3 text-xs text-text-muted">{feature.qualification}</p>
-      )}
-    </article>
+        {feature.qualification && (
+          <p className="mt-3 text-xs text-text-muted">{feature.qualification}</p>
+        )}
+      </article>
+    </div>
   );
 }
 
@@ -41,10 +54,10 @@ export function FeatureGrid({
   if (!grouped) {
     const list = typeof limit === "number" ? productFeatures.slice(0, limit) : productFeatures;
     return (
-      <StaggerGroup className="grid grid-cols-1 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
-        {list.map((feature) => (
+      <StaggerGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {list.map((feature, idx) => (
           <StaggerItem key={feature.id} className="h-full">
-            <FeatureItem feature={feature} />
+            <FeatureItem feature={feature} delaySeconds={idx * -1.1} />
           </StaggerItem>
         ))}
       </StaggerGroup>
@@ -63,15 +76,15 @@ export function FeatureGrid({
             <Reveal>
               <h2
                 id={`cat-${category}`}
-                className="text-xl font-semibold tracking-tight text-text-primary sm:text-2xl"
+                className="font-display text-xl font-semibold tracking-tight text-text-primary sm:text-2xl"
               >
                 {categoryTitles[category]}
               </h2>
             </Reveal>
-            <StaggerGroup className="mt-5 grid grid-cols-1 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((feature) => (
+            <StaggerGroup className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((feature, idx) => (
                 <StaggerItem key={feature.id} className="h-full">
-                  <FeatureItem feature={feature} />
+                  <FeatureItem feature={feature} delaySeconds={idx * -1.1} />
                 </StaggerItem>
               ))}
             </StaggerGroup>

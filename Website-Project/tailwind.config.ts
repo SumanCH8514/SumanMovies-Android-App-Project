@@ -10,7 +10,8 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        sans: ["var(--font-manrope)", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["var(--font-sora)", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       colors: {
         bg: {
@@ -30,6 +31,7 @@ const config: Config = {
           DEFAULT: "var(--brand-accent)",
           button: "var(--primary-button)",
           hover: "var(--primary-button-hover)",
+          foreground: "var(--primary-button-foreground)",
         },
         border: {
           DEFAULT: "var(--border-color)",
