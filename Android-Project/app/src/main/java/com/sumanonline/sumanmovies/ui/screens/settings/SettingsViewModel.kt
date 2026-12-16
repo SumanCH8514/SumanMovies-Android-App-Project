@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.data.download.ApkInstaller
 import com.sumanonline.sumanmovies.data.download.DownloadProgress
 import com.sumanonline.sumanmovies.data.local.AppPreferencesManager
+import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
@@ -34,6 +35,8 @@ data class SettingsUiState(
     val downloadQuality: String = "Auto",
     val autoDeleteWatchedDownloads: Boolean = false,
     val wifiOnly: Boolean = false,
+    val directPlayerProvider: StreamingServer? = null,
+    val directDownloadProvider: StreamingServer? = null,
     val downloadsFolder: String = "Movies/SumanMovies",
     val downloadStorage: String = "0 B",
     val cacheSize: String = "0 B",
@@ -76,6 +79,8 @@ class SettingsViewModel(
             downloadQuality = preferencesManager.downloadQuality.value,
             autoDeleteWatchedDownloads = preferencesManager.autoDeleteWatchedDownloads.value,
             wifiOnly = preferencesManager.wifiOnly.value,
+            directPlayerProvider = preferencesManager.directPlayerProvider.value,
+            directDownloadProvider = preferencesManager.directDownloadProvider.value,
             cacheSize = preferencesManager.formatBytes(preferencesManager.calculateCacheSizeBytes()),
             downloadStorage = preferencesManager.formatBytes(preferencesManager.calculateDownloadStorageBytes())
         )
@@ -215,6 +220,16 @@ class SettingsViewModel(
 
     fun setShowDownloadQualityDialog(show: Boolean) {
         _uiState.value = _uiState.value.copy(showDownloadQualityDialog = show)
+    }
+
+    fun setDirectPlayerProvider(provider: StreamingServer?) {
+        preferencesManager.setDirectPlayerProvider(provider)
+        _uiState.value = _uiState.value.copy(directPlayerProvider = provider)
+    }
+
+    fun setDirectDownloadProvider(provider: StreamingServer?) {
+        preferencesManager.setDirectDownloadProvider(provider)
+        _uiState.value = _uiState.value.copy(directDownloadProvider = provider)
     }
 
     fun clearImageCache() {

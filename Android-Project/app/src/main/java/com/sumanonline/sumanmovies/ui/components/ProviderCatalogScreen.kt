@@ -112,7 +112,8 @@ fun ProviderCatalogScreenContent(
     onClearGenre: () -> Unit,
     onLoadNextPage: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    genreChipInsertIndex: Int = tabs.size
 ) {
     val accent = LocalAppAccent.current.color
     val gridState = rememberLazyGridState()
@@ -265,12 +266,16 @@ fun ProviderCatalogScreenContent(
                 }
             }
 
+            val safeGenreIndex = genreChipInsertIndex.coerceIn(0, tabs.size)
+            val leadingTabs = remember(tabs, safeGenreIndex) { tabs.take(safeGenreIndex) }
+            val trailingTabs = remember(tabs, safeGenreIndex) { tabs.drop(safeGenreIndex) }
+
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(tabs, key = { it.id }) { tab ->
+                items(leadingTabs, key = { it.id }) { tab ->
                     val isSelected = state.selectedTabId == tab.id && state.selectedGenre == null && state.query.isBlank()
                     Box(
                         modifier = Modifier
@@ -293,7 +298,7 @@ fun ProviderCatalogScreenContent(
                 }
 
                 if (state.availableGenres.isNotEmpty()) {
-                    item {
+                    item(key = "genre_filter_chip") {
                         val isGenreSelected = state.selectedGenre != null && state.query.isBlank()
                         val genreLabel = if (isGenreSelected) state.selectedGenre!!.name else "Genre"
                         Box(
@@ -325,6 +330,28 @@ fun ProviderCatalogScreenContent(
                                 )
                             }
                         }
+                    }
+                }
+
+                items(trailingTabs, key = { it.id }) { tab ->
+                    val isSelected = state.selectedTabId == tab.id && state.selectedGenre == null && state.query.isBlank()
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isSelected) accent else CardDark)
+                            .border(
+                                BorderStroke(1.dp, if (isSelected) accent else CardElevated),
+                                CircleShape
+                            )
+                            .clickable { onSelectTab(tab.id) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = tab.label,
+                            color = if (isSelected) Color.Black else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                        )
                     }
                 }
             }

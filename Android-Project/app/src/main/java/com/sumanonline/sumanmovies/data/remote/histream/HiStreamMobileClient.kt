@@ -39,7 +39,8 @@ data class HiStreamPlatform(
 
 class HiStreamMobileClient {
 
-    private val baseUrl = "https://histream.lol"
+    private val baseUrl: String
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream", "https://histream.lol")
     private val gateReferer = "https://histream.app/"
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"

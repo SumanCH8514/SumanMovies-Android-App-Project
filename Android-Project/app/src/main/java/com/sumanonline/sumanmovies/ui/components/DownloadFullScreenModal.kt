@@ -155,9 +155,11 @@ fun DownloadFullScreenModal(
             .filterNot { s ->
                 val title = s.title?.trim() ?: ""
                 val url = s.url.trim().lowercase()
+                val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub", "https://4khdhub.one").lowercase()
+                val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
                 ((title.equals("4K Movies", ignoreCase = true) || title.equals("4K Movie", ignoreCase = true)) &&
                     (url.contains("4khdhub") || s.provider.equals("hdhub4u", ignoreCase = true))) ||
-                    (url.contains("4khdhub.one") && (title.equals("4K Movies", ignoreCase = true) || url.trimEnd('/') == "https://4khdhub.one"))
+                    ((url.contains(fourKHost) || url.contains("4khdhub")) && (title.equals("4K Movies", ignoreCase = true) || url.trimEnd('/') == fourKBase))
             }
             .groupBy { getQualityBucket(it) }
     }
@@ -214,7 +216,7 @@ fun DownloadFullScreenModal(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF08080A)
+            color = com.sumanonline.sumanmovies.ui.theme.BgDark
         ) {
             Column(
                 modifier = Modifier
@@ -385,6 +387,8 @@ fun DownloadFullScreenModal(
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
+                            StreamingServer.UHDMOVIES -> "UHDMovies"
+                            StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
                         }
 

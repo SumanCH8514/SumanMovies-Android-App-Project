@@ -174,9 +174,9 @@ fun PlayerScreenClassic(
                 onDoubleTap = { offset, viewportSize ->
                     val step = viewModel.seekStepSeconds
                     if (offset.x > viewportSize.width * 0.55f) {
-                        viewModel.playerManager.skipForward(step)
+                        viewModel.seekRelativeUnified(step * 1000L)
                     } else if (offset.x < viewportSize.width * 0.45f) {
-                        viewModel.playerManager.skipBackward(step)
+                        viewModel.seekRelativeUnified(-step * 1000L)
                     } else {
                         viewModel.playerManager.togglePlayPause()
                     }
@@ -419,7 +419,7 @@ fun PlayerScreenClassic(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { viewModel.playerManager.skipBackward(10) },
+                        onClick = { viewModel.seekRelativeUnified(-10_000L) },
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
@@ -449,7 +449,7 @@ fun PlayerScreenClassic(
                     }
 
                     IconButton(
-                        onClick = { viewModel.playerManager.skipForward(10) },
+                        onClick = { viewModel.seekRelativeUnified(10_000L) },
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)

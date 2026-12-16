@@ -91,6 +91,8 @@ fun StreamingProvidersScreen(
     onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToHiStream: (() -> Unit)? = null,
     onNavigateToXPrimeHub: (() -> Unit)? = null,
+    onNavigateToUHDMovies: (() -> Unit)? = null,
+    onNavigateToVegaMoviez: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
@@ -233,6 +235,28 @@ fun StreamingProvidersScreen(
                 tags = listOf("500+ Channels", "Live Sports", "News & Shows", "HD Streams"),
                 actionLabel = "Watch IpTV",
                 onAction = onNavigateToLiveTv
+            ),
+            ProviderInfo(
+                id = "uhdmovies",
+                name = "UHDMovies",
+                badge = "4K HDR",
+                status = "Online • Direct R2 & Google",
+                description = "4K UHD HDR, 2160p HEVC & 1080p 10Bit movies and season/quality-wise series with fast R2 Cloud and Google Direct links.",
+                icon = Icons.Default.HighQuality,
+                tags = listOf("4K HDR", "2160p HEVC", "R2 Cloud", "Google Direct"),
+                actionLabel = "Explore UHDMovies",
+                onAction = { onNavigateToUHDMovies?.invoke() ?: onNavigateToPlay4U() }
+            ),
+            ProviderInfo(
+                id = "vegamoviez",
+                name = "VegaMoviez",
+                badge = "Dual Audio",
+                status = "Online • Direct R2 & G-Direct",
+                description = "Bollywood, Hollywood & Web Series in Dual Audio with fast R2 Cloud, PixelDrain and Google Direct links.",
+                icon = Icons.Default.Movie,
+                tags = listOf("Dual Audio", "Web Series", "R2 Cloud", "G-Direct"),
+                actionLabel = "Explore VegaMoviez",
+                onAction = { onNavigateToVegaMoviez?.invoke() ?: onNavigateToPlay4U() }
             )
                 )
             )

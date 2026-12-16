@@ -107,6 +107,8 @@ fun CatalogScreen(
     onNavigateToFourKHdHub: (() -> Unit)? = null,
     onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToHiStream: (() -> Unit)? = null,
+    onNavigateToUHDMovies: (() -> Unit)? = null,
+    onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToLiveTv: (() -> Unit)? = null,
     onNavigateToAllProviders: (() -> Unit)? = null,
     onNavigateToCategory: ((String, String) -> Unit)? = null,
@@ -471,6 +473,30 @@ fun CatalogScreen(
                                 icon = Icons.Default.CloudDownload,
                                 accentColor = accent,
                                 onClick = { onNavigateToHiStream?.invoke() ?: onNavigateToAllProviders?.invoke() },
+                                modifier = Modifier.width(200.dp)
+                            )
+                        }
+
+                        item {
+                            ProviderHubCard(
+                                title = "UHDMovies",
+                                badge = "4K HDR",
+                                description = "4K UHD HDR, 2160p HEVC & 1080p 10Bit direct R2 & Google links",
+                                icon = Icons.Default.HighQuality,
+                                accentColor = accent,
+                                onClick = { onNavigateToUHDMovies?.invoke() ?: onNavigateToAllProviders?.invoke() },
+                                modifier = Modifier.width(200.dp)
+                            )
+                        }
+
+                        item {
+                            ProviderHubCard(
+                                title = "VegaMoviez",
+                                badge = "Dual Audio",
+                                description = "Dual Audio movies & series with direct R2, PixelDrain & Google links",
+                                icon = Icons.Default.Movie,
+                                accentColor = accent,
+                                onClick = { onNavigateToVegaMoviez?.invoke() ?: onNavigateToAllProviders?.invoke() },
                                 modifier = Modifier.width(200.dp)
                             )
                         }

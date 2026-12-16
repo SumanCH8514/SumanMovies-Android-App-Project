@@ -392,6 +392,94 @@ class TmdbRepository(
             ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
         }
 
+    suspend fun getHallOfFameAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getHallOfFameAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16",
+                languageFilter = "ja",
+                sortBy = "vote_average.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getActionAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getActionAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16,10759",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getFantasyAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getFantasyAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16,10765",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getRomanceAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getRomanceAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16,10749",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getDarkMysteryAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getDarkMysteryAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16,9648",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getComedyAnime(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getComedyAnime_${page}_${lang}", page) {
+            api.discoverTv(
+                page = page,
+                withGenres = "16,35",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getActionAnimeMovies(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getActionAnimeMovies_${page}_${lang}", page) {
+            api.discoverMovies(
+                page = page,
+                withGenres = "16,28",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
+    suspend fun getFantasyAnimeMovies(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
+        fetchCategoryCached("getFantasyAnimeMovies_${page}_${lang}", page) {
+            api.discoverMovies(
+                page = page,
+                withGenres = "16,14",
+                languageFilter = "ja",
+                sortBy = "popularity.desc",
+                language = lang
+            ).results.map { dtoToMediaItem(it, MediaType.ANIME) }
+        }
+
     suspend fun getKDrama(page: Int = 1, lang: String = "en-US"): List<MediaItem> =
         fetchCategoryCached("getKDrama_${page}_${lang}", page) {
             api.discoverTv(

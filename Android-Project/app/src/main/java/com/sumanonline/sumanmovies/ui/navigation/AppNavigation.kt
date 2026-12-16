@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -75,6 +76,10 @@ import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamScreen
 import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamViewModel
 import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubScreen
 import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubViewModel
+import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesScreen
+import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesViewModel
+import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezScreen
+import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UScreen
 import com.sumanonline.sumanmovies.ui.screens.play4u.Play4UViewModel
@@ -214,6 +219,15 @@ fun AppNavigation(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
+            val auroraEnabled = com.sumanonline.sumanmovies.ui.theme.LocalAuroraBackground.current
+            val animScale = com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale.current
+            if (auroraEnabled) {
+                AuroraBackgroundOverlay(
+                    accentColor = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.color,
+                    animScale = animScale
+                )
+            }
+
             val rootTabRoutes = setOf(
                 Screen.Home.route,
                 Screen.Catalog.route,
@@ -228,47 +242,47 @@ fun AppNavigation(
                 enterTransition = {
                     val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
                     if (isRootSwitch) {
-                        fadeIn(animationSpec = tween(220, easing = LinearOutSlowInEasing))
+                        fadeIn(animationSpec = tween((220 * animScale).toInt().coerceAtLeast(0), easing = LinearOutSlowInEasing))
                     } else {
                         slideIntoContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                            animationSpec = tween(320, easing = FastOutSlowInEasing)
-                        ) + fadeIn(animationSpec = tween(300))
+                            animationSpec = tween((320 * animScale).toInt().coerceAtLeast(0), easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween((300 * animScale).toInt().coerceAtLeast(0)))
                     }
                 },
                 exitTransition = {
                     val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
                     if (isRootSwitch) {
-                        fadeOut(animationSpec = tween(180, easing = FastOutLinearInEasing))
+                        fadeOut(animationSpec = tween((180 * animScale).toInt().coerceAtLeast(0), easing = FastOutLinearInEasing))
                     } else {
                         slideOutOfContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                            animationSpec = tween(320, easing = FastOutSlowInEasing),
+                            animationSpec = tween((320 * animScale).toInt().coerceAtLeast(0), easing = FastOutSlowInEasing),
                             targetOffset = { it / 4 }
-                        ) + fadeOut(animationSpec = tween(260))
+                        ) + fadeOut(animationSpec = tween((260 * animScale).toInt().coerceAtLeast(0)))
                     }
                 },
                 popEnterTransition = {
                     val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
                     if (isRootSwitch) {
-                        fadeIn(animationSpec = tween(220, easing = LinearOutSlowInEasing))
+                        fadeIn(animationSpec = tween((220 * animScale).toInt().coerceAtLeast(0), easing = LinearOutSlowInEasing))
                     } else {
                         slideIntoContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.End,
-                            animationSpec = tween(320, easing = FastOutSlowInEasing),
+                            animationSpec = tween((320 * animScale).toInt().coerceAtLeast(0), easing = FastOutSlowInEasing),
                             initialOffset = { it / 4 }
-                        ) + fadeIn(animationSpec = tween(300))
+                        ) + fadeIn(animationSpec = tween((300 * animScale).toInt().coerceAtLeast(0)))
                     }
                 },
                 popExitTransition = {
                     val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
                     if (isRootSwitch) {
-                        fadeOut(animationSpec = tween(180, easing = FastOutLinearInEasing))
+                        fadeOut(animationSpec = tween((180 * animScale).toInt().coerceAtLeast(0), easing = FastOutLinearInEasing))
                     } else {
                         slideOutOfContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.End,
-                            animationSpec = tween(320, easing = FastOutSlowInEasing)
-                        ) + fadeOut(animationSpec = tween(260))
+                            animationSpec = tween((320 * animScale).toInt().coerceAtLeast(0), easing = FastOutSlowInEasing)
+                        ) + fadeOut(animationSpec = tween((260 * animScale).toInt().coerceAtLeast(0)))
                     }
                 }
             ) {
@@ -381,6 +395,12 @@ fun AppNavigation(
                         },
                         onNavigateToHiStream = {
                             navController.navigate(Screen.HiStream.route)
+                        },
+                        onNavigateToUHDMovies = {
+                            navController.navigate(Screen.UHDMovies.route)
+                        },
+                        onNavigateToVegaMoviez = {
+                            navController.navigate(Screen.VegaMoviez.route)
                         },
                         onNavigateToLiveTv = {
                             navController.navigate(Screen.LiveTv.route)
@@ -717,6 +737,48 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.UHDMovies.route) { backStackEntry ->
+                    val uhdMoviesViewModel: UHDMoviesViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return UHDMoviesViewModel(repository) as T
+                            }
+                        }
+                    )
+                    UHDMoviesScreen(
+                        viewModel = uhdMoviesViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.UHDMOVIES)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
+                composable(Screen.VegaMoviez.route) { backStackEntry ->
+                    val vegaMoviezViewModel: VegaMoviezViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return VegaMoviezViewModel(repository) as T
+                            }
+                        }
+                    )
+                    VegaMoviezScreen(
+                        viewModel = vegaMoviezViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.VEGAMOVIEZ)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
                 composable(
                     route = Screen.ReAnimeDetails.route,
                     arguments = listOf(
@@ -751,6 +813,8 @@ fun AppNavigation(
                         onNavigateToDramachi = { navController.navigate(Screen.Dramachi.route) },
                         onNavigateToHiStream = { navController.navigate(Screen.HiStream.route) },
                         onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
+                        onNavigateToUHDMovies = { navController.navigate(Screen.UHDMovies.route) },
+                        onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
                         showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->
@@ -867,5 +931,56 @@ fun AppNavigation(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AuroraBackgroundOverlay(
+    accentColor: androidx.compose.ui.graphics.Color,
+    animScale: Float
+) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora_bg")
+    val durationMs = if (animScale <= 0f) 60000 else (7000f / animScale).toInt().coerceIn(2500, 14000)
+    val phase = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = durationMs,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "aurora_phase"
+    )
+
+    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = if (animScale <= 0f) 0.35f else phase.value
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.16f),
+                    androidx.compose.ui.graphics.Color.Transparent
+                ),
+                center = androidx.compose.ui.geometry.Offset(
+                    x = size.width * (0.18f + 0.55f * p),
+                    y = size.height * (0.12f + 0.14f * p)
+                ),
+                radius = size.width * 0.78f
+            )
+        )
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.11f),
+                    androidx.compose.ui.graphics.Color.Transparent
+                ),
+                center = androidx.compose.ui.geometry.Offset(
+                    x = size.width * (0.85f - 0.5f * p),
+                    y = size.height * (0.78f - 0.18f * p)
+                ),
+                radius = size.width * 0.72f
+            )
+        )
     }
 }

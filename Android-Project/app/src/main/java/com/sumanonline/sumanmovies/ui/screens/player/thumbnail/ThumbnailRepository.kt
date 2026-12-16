@@ -42,6 +42,7 @@ class ThumbnailRepository(
         .build()
 
     private val vttCuesByStream = ConcurrentHashMap<String, List<ThumbnailSpriteCue>>()
+    private val vttAttemptedStreams = ConcurrentHashMap.newKeySet<String>()
     private val hlsSegmentsByStream = ConcurrentHashMap<String, List<HlsSegmentEntry>>()
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
 
@@ -56,6 +57,113 @@ class ThumbnailRepository(
 
     fun registerWebVttCues(streamKey: String, cues: List<ThumbnailSpriteCue>) {
         vttCuesByStream[streamKey] = cues
+    }
+
+    private fun ensureWebVttRegistered(streamUrl: String, headers: Map<String, String>) {
+        if (vttCuesByStream.containsKey(streamUrl) || !vttAttemptedStreams.add(streamUrl)) return
+        val vttUrl = headers["__thumbs_vtt_url"]?.trim() ?: return
+        if (!vttUrl.startsWith("http://") && !vttUrl.startsWith("https://")) return
+        val fallbackSprite = headers["__thumbs_sprite_url"]?.trim()
+        try {
+            val reqBuilder = Request.Builder().url(vttUrl).get()
+            headers.forEach { (k, v) ->
+                if (!k.startsWith("__") && k.isNotBlank() && v.isNotBlank()) {
+                    reqBuilder.header(k, v)
+                }
+            }
+            val call = httpClient.newCall(reqBuilder.build())
+            activeCalls.add(call)
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) return
+                    val body = resp.body?.string() ?: return
+                    val cues = parseWebVttCues(body, vttUrl, fallbackSprite)
+                    if (cues.isNotEmpty()) {
+                        vttCuesByStream[streamUrl] = cues
+                    }
+                }
+            } finally {
+                activeCalls.remove(call)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun parseWebVttCues(
+        vttText: String,
+        vttBaseUrl: String,
+        fallbackSpriteUrl: String?
+    ): List<ThumbnailSpriteCue> {
+        val cues = mutableListOf<ThumbnailSpriteCue>()
+        val lines = vttText.replace("\r\n", "\n").split("\n")
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i].trim()
+            if (line.contains("-->")) {
+                val parts = line.split("-->")
+                if (parts.size >= 2) {
+                    val startMs = parseVttTimestampMs(parts[0].trim())
+                    val endMs = parseVttTimestampMs(parts[1].trim().substringBefore(" "))
+                    var payload = ""
+                    var j = i + 1
+                    while (j < lines.size && lines[j].trim().isBlank()) j++
+                    if (j < lines.size) {
+                        payload = lines[j].trim()
+                        i = j
+                    }
+                    if (startMs >= 0L && endMs > startMs && payload.isNotBlank()) {
+                        val hashIdx = payload.indexOf("#xywh=")
+                        val rawImg = if (hashIdx >= 0) payload.substring(0, hashIdx) else payload
+                        val resolvedImg = when {
+                            rawImg.startsWith("http://") || rawImg.startsWith("https://") -> rawImg
+                            rawImg.isBlank() && !fallbackSpriteUrl.isNullOrBlank() -> fallbackSpriteUrl
+                            else -> try { URL(URL(vttBaseUrl), rawImg).toString() } catch (_: Exception) { fallbackSpriteUrl ?: rawImg }
+                        }
+                        var x = 0
+                        var y = 0
+                        var w = 0
+                        var h = 0
+                        if (hashIdx >= 0) {
+                            val coords = payload.substring(hashIdx + 6).split(",")
+                            if (coords.size >= 4) {
+                                x = coords[0].trim().toIntOrNull() ?: 0
+                                y = coords[1].trim().toIntOrNull() ?: 0
+                                w = coords[2].trim().toIntOrNull() ?: 0
+                                h = coords[3].trim().toIntOrNull() ?: 0
+                            }
+                        }
+                        if (resolvedImg.startsWith("http")) {
+                            cues.add(ThumbnailSpriteCue(startMs, endMs, resolvedImg, x, y, w, h))
+                        }
+                    }
+                }
+            }
+            i++
+        }
+        return cues
+    }
+
+    private fun parseVttTimestampMs(raw: String): Long {
+        val clean = raw.replace(",", ".").trim()
+        val segments = clean.split(":")
+        return try {
+            when (segments.size) {
+                3 -> {
+                    val h = segments[0].toLong()
+                    val m = segments[1].toLong()
+                    val s = (segments[2].toDouble() * 1000.0).toLong()
+                    (h * 3600_000L) + (m * 60_000L) + s
+                }
+                2 -> {
+                    val m = segments[0].toLong()
+                    val s = (segments[1].toDouble() * 1000.0).toLong()
+                    (m * 60_000L) + s
+                }
+                else -> -1L
+            }
+        } catch (_: Exception) {
+            -1L
+        }
     }
 
     suspend fun getThumbnail(
@@ -98,6 +206,7 @@ class ThumbnailRepository(
             )
         }
 
+        ensureWebVttRegistered(streamUrl, headers)
         val vttCues = vttCuesByStream[streamUrl]
         if (!vttCues.isNullOrEmpty()) {
             val matchedCue = vttCues.firstOrNull { it.contains(timestampMs) }

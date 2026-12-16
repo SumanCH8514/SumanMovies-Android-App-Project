@@ -3,6 +3,8 @@ package com.sumanonline.sumanmovies.ui.screens.play4u
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
+import com.sumanonline.sumanmovies.data.remote.play4u.Play4UPlatform
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -16,15 +18,20 @@ enum class Play4UFilterTab(val label: String, val type: String?, val industry: S
     MOVIES("Movies", "movie", null, null),
     SERIES("Series", "series", null, null),
     HOLLYWOOD("Hollywood", null, "hollywood", null),
-    BOLLYWOOD("Bollywood", null, "bollywood", null),
-    HINDI("Hindi", null, null, "hi"),
-    ENGLISH("English", null, null, "en"),
-    TAMIL("Tamil", null, null, "ta"),
-    TELUGU("Telugu", null, null, "te")
+    BOLLYWOOD("Bollywood", null, "bollywood", null)
 }
 
 data class Play4UUiState(
     val selectedTab: Play4UFilterTab = Play4UFilterTab.ALL,
+    val selectedPlatform: Play4UPlatform? = null,
+    val selectedLanguage: ProviderCatalogGenre? = null,
+    val selectedGenre: ProviderCatalogGenre? = null,
+    val availablePlatforms: List<Play4UPlatform> = emptyList(),
+    val availableLanguages: List<ProviderCatalogGenre> = emptyList(),
+    val availableGenres: List<ProviderCatalogGenre> = emptyList(),
+    val isPlatformSheetOpen: Boolean = false,
+    val isLanguageSheetOpen: Boolean = false,
+    val isGenreSheetOpen: Boolean = false,
     val query: String = "",
     val items: List<MediaItem> = emptyList(),
     val isLoading: Boolean = false,
@@ -46,18 +53,119 @@ class Play4UViewModel(
     private val debounceDelayMs: Long = 1000L
 
     init {
+        _uiState.value = _uiState.value.copy(
+            availablePlatforms = repository.getPlay4UPlatforms(),
+            availableLanguages = repository.getPlay4ULanguages(),
+            availableGenres = repository.getPlay4UGenres()
+        )
         loadCatalog(page = 1)
     }
 
     fun selectTab(tab: Play4UFilterTab) {
-        if (_uiState.value.selectedTab == tab && _uiState.value.query.isBlank()) return
+        val current = _uiState.value
+        if (tab == Play4UFilterTab.ALL) {
+            if (current.selectedTab == tab &&
+                current.selectedPlatform == null &&
+                current.selectedLanguage == null &&
+                current.selectedGenre == null &&
+                current.query.isBlank() &&
+                current.items.isNotEmpty()
+            ) {
+                return
+            }
+            _uiState.value = current.copy(
+                selectedTab = tab,
+                selectedPlatform = null,
+                selectedLanguage = null,
+                selectedGenre = null,
+                query = "",
+                isSearching = false,
+                currentPage = 1,
+                items = emptyList()
+            )
+        } else {
+            if (current.selectedTab == tab && current.query.isBlank() && current.items.isNotEmpty()) return
+            _uiState.value = current.copy(
+                selectedTab = tab,
+                query = "",
+                isSearching = false,
+                currentPage = 1,
+                items = emptyList()
+            )
+        }
+        loadCatalog(page = 1)
+    }
+
+    fun openPlatformSheet() {
         _uiState.value = _uiState.value.copy(
-            selectedTab = tab,
+            isPlatformSheetOpen = true,
+            isLanguageSheetOpen = false,
+            isGenreSheetOpen = false
+        )
+    }
+
+    fun closePlatformSheet() {
+        _uiState.value = _uiState.value.copy(isPlatformSheetOpen = false)
+    }
+
+    fun selectPlatform(platform: Play4UPlatform?) {
+        _uiState.value = _uiState.value.copy(
+            selectedPlatform = platform,
+            isPlatformSheetOpen = false,
             query = "",
+            isSearching = false,
             currentPage = 1,
             items = emptyList()
         )
-        loadCatalog(tab = tab, page = 1)
+        loadCatalog(page = 1)
+    }
+
+    fun openLanguageSheet() {
+        _uiState.value = _uiState.value.copy(
+            isLanguageSheetOpen = true,
+            isPlatformSheetOpen = false,
+            isGenreSheetOpen = false
+        )
+    }
+
+    fun closeLanguageSheet() {
+        _uiState.value = _uiState.value.copy(isLanguageSheetOpen = false)
+    }
+
+    fun selectLanguage(language: ProviderCatalogGenre?) {
+        _uiState.value = _uiState.value.copy(
+            selectedLanguage = language,
+            isLanguageSheetOpen = false,
+            query = "",
+            isSearching = false,
+            currentPage = 1,
+            items = emptyList()
+        )
+        loadCatalog(page = 1)
+    }
+
+    fun openGenreSheet() {
+        _uiState.value = _uiState.value.copy(
+            isGenreSheetOpen = true,
+            isPlatformSheetOpen = false,
+            isLanguageSheetOpen = false
+        )
+    }
+
+    fun closeGenreSheet() {
+        _uiState.value = _uiState.value.copy(isGenreSheetOpen = false)
+    }
+
+    fun selectGenre(genre: ProviderCatalogGenre?) {
+        _uiState.value = _uiState.value.copy(
+            selectedGenre = genre,
+            isGenreSheetOpen = false,
+            query = "",
+            isSearching = false,
+            currentPage = 1,
+            items = emptyList()
+        )
+        loadCatalog(page = 1)
     }
 
     fun onQueryChange(newQuery: String) {
@@ -66,7 +174,7 @@ class Play4UViewModel(
 
         if (newQuery.isBlank()) {
             _uiState.value = _uiState.value.copy(isSearching = false)
-            loadCatalog(tab = _uiState.value.selectedTab, page = 1)
+            loadCatalog(page = 1)
             return
         }
 
@@ -107,28 +215,33 @@ class Play4UViewModel(
     fun clearSearch() {
         searchJob?.cancel()
         _uiState.value = _uiState.value.copy(query = "", isSearching = false)
-        loadCatalog(tab = _uiState.value.selectedTab, page = 1)
+        loadCatalog(page = 1)
     }
 
     fun loadNextPage() {
         if (_uiState.value.isLoading || !_uiState.value.hasMore || _uiState.value.query.isNotBlank()) return
         val nextPage = _uiState.value.currentPage + 1
-        loadCatalog(tab = _uiState.value.selectedTab, page = nextPage, append = true)
+        loadCatalog(page = nextPage, append = true)
     }
 
     fun refresh() {
         if (_uiState.value.query.isNotBlank()) {
             searchImmediately(_uiState.value.query)
         } else {
-            loadCatalog(tab = _uiState.value.selectedTab, page = 1)
+            loadCatalog(page = 1)
         }
     }
 
     private fun loadCatalog(
-        tab: Play4UFilterTab = _uiState.value.selectedTab,
         page: Int = 1,
         append: Boolean = false
     ) {
+        val snapshot = _uiState.value
+        val tab = snapshot.selectedTab
+        val langParam = snapshot.selectedLanguage?.filterValue ?: tab.lang
+        val genreParam = snapshot.selectedGenre?.filterValue
+        val tagParam = snapshot.selectedPlatform?.key
+
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isLoading = true,
@@ -138,7 +251,9 @@ class Play4UViewModel(
                 val (newItems, found) = repository.getPlay4UCatalog(
                     type = tab.type,
                     industry = tab.industry,
-                    lang = tab.lang,
+                    lang = langParam,
+                    genre = genreParam,
+                    tag = tagParam,
                     page = page
                 )
                 val combined = (if (append) _uiState.value.items + newItems else newItems).distinctBy { it.id }

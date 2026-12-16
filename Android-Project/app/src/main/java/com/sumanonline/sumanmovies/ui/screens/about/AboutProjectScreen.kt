@@ -416,7 +416,43 @@ fun AboutProjectScreen(
                 ) {
                     item {
                         Text(
-                            text = "Major Highlights:",
+                            text = "Major Highlights in v1.2.6:",
+                            color = accent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "• UHDMovies & VegaMovies Providers: Dedicated catalogs with quality/genre filters, season/episode parsing, and top-priority R2 & Google Direct links.",
+                            color = TextSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "• Dynamic Provider Domains & Splash: Live backend domain sync (no app update needed on domain changes) and animated Suman Online Web Services splash.",
+                            color = TextSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "• Chromecast Pro Controls & Live Notification: Artwork notification with tap-to-control player, real-time TV audio track switching, aspect ratio & volume gesture sync, and consistent R2/1080p auto-next.",
+                            color = TextSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "• Anime Redesign, Seek Previews & AMOLED Black: AniList-powered Trending/Studios/Seasonal discovery, Play4U scrub thumbnails, Direct Player/Download provider dropdowns, and true #000000 OLED mode.",
+                            color = TextSecondary,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "• Previous Releases (v1.2.0 – v1.2.5):",
                             color = accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

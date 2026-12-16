@@ -18,6 +18,7 @@ Production-ready, serverless streaming backend designed for Cloudflare Workers (
 ### 1. Health & Documentation
 * `GET /` - Root status and API sitemap.
 * `GET /api/v1/providers` - Lists all active providers and supported stream formats.
+* `GET /api/v1/providers/domains` - Returns active provider base URLs from `env.PROVIDERS` (merged with defaults) for dynamic domain sync.
 
 ### 2. Search
 * `GET /api/v1/search?q={query}` - Searches across all providers in parallel.

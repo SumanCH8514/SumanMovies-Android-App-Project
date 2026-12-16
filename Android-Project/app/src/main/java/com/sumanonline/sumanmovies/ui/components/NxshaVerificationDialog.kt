@@ -111,7 +111,7 @@ fun NxshaVerificationDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF08080A)
+            color = com.sumanonline.sumanmovies.ui.theme.BgDark
         ) {
             Column(
                 modifier = Modifier
@@ -288,7 +288,8 @@ fun NxshaVerificationDialog(
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val url = request?.url?.toString() ?: return false
-                                    return !url.contains("nxsha.space", ignoreCase = true)
+                                    val nxshaHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("Nxsha", "nxsha.space")
+                                    return !url.contains(nxshaHost, ignoreCase = true)
                                 }
                             }
 

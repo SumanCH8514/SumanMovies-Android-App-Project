@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -121,12 +122,13 @@ fun SectionHeader(
 private fun buildSafeImageModel(url: String?): Any? {
     if (url.isNullOrBlank()) return null
     val context = LocalContext.current
-    return remember(url) {
-        if (url.contains("animexin.dev")) {
+    val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin", "animexin.dev")
+    return remember(url, animeXinHost) {
+        if (url.contains(animeXinHost, ignoreCase = true) || url.contains("animexin", ignoreCase = true)) {
             ImageRequest.Builder(context)
                 .data(url)
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .addHeader("Referer", "https://animexin.dev/")
+                .addHeader("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", "https://animexin.dev", keepTrailingSlash = true))
                 .crossfade(true)
                 .build()
         } else {
@@ -145,22 +147,50 @@ fun VerticalPosterCard(
     showProviderBadge: Boolean = true
 ) {
     val accent = accentColor
+    val card3DDepth = com.sumanonline.sumanmovies.ui.theme.LocalCard3DDepth.current
+    val showLabels = com.sumanonline.sumanmovies.ui.theme.LocalShowLabels.current
+    val posterModifier = if (card3DDepth) {
+        Modifier
+            .width(115.dp)
+            .height(165.dp)
+            .shadow(
+                elevation = 12.dp,
+                shape = RoundedCornerShape(12.dp),
+                ambientColor = accent.copy(alpha = 0.55f),
+                spotColor = accent.copy(alpha = 0.55f)
+            )
+            .clip(RoundedCornerShape(12.dp))
+            .background(CardDark)
+            .border(
+                BorderStroke(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.32f),
+                            BorderDark.copy(alpha = 0.5f),
+                            accent.copy(alpha = 0.25f)
+                        )
+                    )
+                ),
+                RoundedCornerShape(12.dp)
+            )
+    } else {
+        Modifier
+            .width(115.dp)
+            .height(165.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(CardDark)
+            .border(
+                BorderStroke(1.dp, BorderDark.copy(alpha = 0.5f)),
+                RoundedCornerShape(12.dp)
+            )
+    }
     Column(
         modifier = modifier
             .width(115.dp)
             .clickable { onClick() }
     ) {
-        Box(
-            modifier = Modifier
-                .width(115.dp)
-                .height(165.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(CardDark)
-                .border(
-                    BorderStroke(1.dp, BorderDark.copy(alpha = 0.5f)),
-                    RoundedCornerShape(12.dp)
-                )
-        ) {
+        Box(modifier = posterModifier) {
             if (!item.posterUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = buildSafeImageModel(item.posterUrl),
@@ -218,38 +248,40 @@ fun VerticalPosterCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (showLabels) {
+            Spacer(modifier = Modifier.height(8.dp))
 
-        Text(
-            text = item.title,
-            color = TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+            Text(
+                text = item.title,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-        Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
-        val meta = buildString {
-            if (!item.year.isNullOrBlank()) append("${item.year} • ")
-            append(
-                when (item.mediaType) {
-                    MediaType.MOVIE -> "Movie"
-                    MediaType.ANIME -> "Anime"
-                    MediaType.DRAMA -> "Drama"
-                    else -> "Series"
-                }
+            val meta = buildString {
+                if (!item.year.isNullOrBlank()) append("${item.year} • ")
+                append(
+                    when (item.mediaType) {
+                        MediaType.MOVIE -> "Movie"
+                        MediaType.ANIME -> "Anime"
+                        MediaType.DRAMA -> "Drama"
+                        else -> "Series"
+                    }
+                )
+            }
+
+            Text(
+                text = meta,
+                color = TextMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-
-        Text(
-            text = meta,
-            color = TextMuted,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

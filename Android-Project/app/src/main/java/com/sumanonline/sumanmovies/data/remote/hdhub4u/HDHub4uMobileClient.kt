@@ -63,7 +63,8 @@ class HDHub4uMobileClient {
 
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
-    private val primaryBaseUrl = "https://new15.hdhub4u.cl"
+    private val primaryBaseUrl: String
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HDHub4u", "https://new15.hdhub4u.cl")
 
     private val searchApiBase = "https://search.pingora.fyi/collections/post/documents/search"
 
@@ -682,7 +683,8 @@ class HDHub4uMobileClient {
         for ((lockerUrl, labelText) in targetLinks) {
             val lowerLabel = labelText.lowercase().trim()
             val lowerUrl = lockerUrl.lowercase().trim()
-            if (lowerLabel == "4k movies" || lowerUrl.contains("4khdhub.one") || (lowerLabel.contains("4k movies") && lowerUrl.contains("4khdhub"))) {
+            val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
+            if (lowerLabel == "4k movies" || lowerUrl.contains(fourKHost) || (lowerLabel.contains("4k movies") && lowerUrl.contains("4khdhub"))) {
                 continue
             }
 
@@ -801,7 +803,8 @@ class HDHub4uMobileClient {
         val lowerHref = href.lowercase().trim()
         val lowerText = text.lowercase().trim()
 
-        if (lowerText == "4k movies" || lowerHref.contains("4khdhub.one") || (lowerHref.contains("4khdhub") && lowerText.contains("4k"))) {
+        val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
+        if (lowerText == "4k movies" || lowerHref.contains(fourKHost) || (lowerHref.contains("4khdhub") && lowerText.contains("4k"))) {
             return false
         }
 

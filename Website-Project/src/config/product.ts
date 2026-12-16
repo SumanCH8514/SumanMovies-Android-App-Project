@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.5",
-  repositoryVersionCode: 8,
+  repositoryVersionName: "1.2.6",
+  repositoryVersionCode: 9,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -461,6 +461,28 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.6",
+    date: "2026-12-16",
+    summary:
+      "Adds UHDMovies and VegaMovies providers with R2 priority, Dynamic Provider Domain Sync, live Chromecast artwork notifications with TV audio/aspect/volume/seek sync, AniList-powered Anime discovery, Play4U scrub previews, and full AMOLED Black OLED support.",
+    added: [
+      "UHDMovies and VegaMovies providers with dedicated catalogs, filters, and R2 / Google Direct / PixelDrain resolution.",
+      "Dynamic Provider Domain Sync (ProviderDomainManager) fetching live provider URLs from the backend API with 6-hour local caching.",
+      "Live Chromecast notification with artwork, real-time timer, Pause/Stop actions, tap-to-open player controls, and TV audio track, aspect ratio, volume, and seek sync.",
+      "AniList-powered Anime Discovery (Top 10 Trending, Studio Spotlight, Seasonal, Latest Released, infinite catalog), Play4U seekbar thumbnail previews, and Settings Direct Player / Direct Download dropdowns.",
+    ],
+    changed: [
+      "Prioritized R2 Cloud sources on VegaMovies and HiStream across initial playback, episode transitions, and fallback.",
+      "Enforced pure #000000 AMOLED Black backgrounds across all screens, cards, and modals.",
+      "Added animated Suman Online Web Services splash screen and automatic provider pre-selection from provider pages.",
+    ],
+    fixed: [
+      "Fixed Chromecast auto-next episode quality/mirror consistency, Episode 2 timestamp reset, phone-unlock sync, and clean TV switching when starting a new video.",
+      "Fixed UHDMovies link unwrapping (3-argument sc() and multi-hop chain), Play4U server availability, and ReAnime server visibility.",
+      "Fixed Chromecast disconnect resume position and centered the Cast device picker dialog on open.",
+    ],
+  },
   {
     version: "1.2.5",
     date: "2026-12-10",

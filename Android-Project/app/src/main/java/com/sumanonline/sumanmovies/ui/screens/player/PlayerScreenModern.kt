@@ -575,6 +575,25 @@ fun MoviePlayerScreen(
         isPlayerSettingsOpen
     val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
 
+    LaunchedEffect(castState.isCasting, castState.remoteVolume) {
+        if (castState.isCasting) {
+            gestureHolder.applyRemoteVolumeSync(castState.remoteVolume)
+        }
+    }
+
+    LaunchedEffect(castState.isCasting) {
+        gestureHolder.onVolumeGestureFractionChanged = if (castState.isCasting) {
+            { fraction -> viewModel.setCastVolume(fraction) }
+        } else {
+            null
+        }
+        gestureHolder.onHardwareVolumeFractionChanged = if (castState.isCasting) {
+            { fraction -> viewModel.setCastVolume(fraction) }
+        } else {
+            null
+        }
+    }
+
     LaunchedEffect(resizeModeIndex) {
         playerViewRef?.resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
     }
@@ -623,7 +642,7 @@ fun MoviePlayerScreen(
                         lastForwardTime = now
                         showForwardIndicator = true
                         showRewindIndicator = false
-                        viewModel.playerManager.skipForward(step)
+                        viewModel.seekRelativeUnified(step * 1000L)
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastForwardTime >= 700L) {
@@ -637,7 +656,7 @@ fun MoviePlayerScreen(
                         lastRewindTime = now
                         showRewindIndicator = true
                         showForwardIndicator = false
-                        viewModel.playerManager.skipBackward(step)
+                        viewModel.seekRelativeUnified(-step * 1000L)
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastRewindTime >= 700L) {
@@ -1343,6 +1362,25 @@ fun SeriesPlayerScreen(
         isSpeedDialogOpen ||
         isPlayerSettingsOpen
     val gestureHolder = rememberPlayerGestureStateHolder(isInPipMode = isInPipMode)
+
+    LaunchedEffect(castState.isCasting, castState.remoteVolume) {
+        if (castState.isCasting) {
+            gestureHolder.applyRemoteVolumeSync(castState.remoteVolume)
+        }
+    }
+
+    LaunchedEffect(castState.isCasting) {
+        gestureHolder.onVolumeGestureFractionChanged = if (castState.isCasting) {
+            { fraction -> viewModel.setCastVolume(fraction) }
+        } else {
+            null
+        }
+        gestureHolder.onHardwareVolumeFractionChanged = if (castState.isCasting) {
+            { fraction -> viewModel.setCastVolume(fraction) }
+        } else {
+            null
+        }
+    }
     val episodesListState = rememberLazyListState()
 
     val targetEpisodeIndex = remember(
@@ -1427,7 +1465,7 @@ fun SeriesPlayerScreen(
                         lastForwardTime = now
                         showForwardIndicator = true
                         showRewindIndicator = false
-                        viewModel.playerManager.skipForward(step)
+                        viewModel.seekRelativeUnified(step * 1000L)
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastForwardTime >= 700L) {
@@ -1441,7 +1479,7 @@ fun SeriesPlayerScreen(
                         lastRewindTime = now
                         showRewindIndicator = true
                         showForwardIndicator = false
-                        viewModel.playerManager.skipBackward(step)
+                        viewModel.seekRelativeUnified(-step * 1000L)
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastRewindTime >= 700L) {

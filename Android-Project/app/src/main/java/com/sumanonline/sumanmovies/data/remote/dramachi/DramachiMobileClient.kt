@@ -36,7 +36,12 @@ class DramachiMobileClient(
     private val userAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
-    private fun normalizedBaseUrl(): String = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+    private fun normalizedBaseUrl(): String =
+        com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl(
+            "Dramachi",
+            baseUrl,
+            keepTrailingSlash = true
+        )
 
     private fun executeGet(url: String): Pair<Int, String?> {
         val req = Request.Builder()

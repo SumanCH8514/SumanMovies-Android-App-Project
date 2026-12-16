@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -50,6 +53,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -61,6 +66,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -247,6 +255,15 @@ fun SettingsScreen(
                         accentColor = accent,
                         onCheckedChange = { viewModel.toggleExplicitContent() }
                     )
+                    SettingsDivider()
+                    SettingsProviderDropdownItem(
+                        icon = Icons.Default.PlayCircleOutline,
+                        title = "Direct Player",
+                        subtitle = "Auto-play directly using your selected provider.",
+                        selectedProvider = state.directPlayerProvider,
+                        accentColor = accent,
+                        onSelectProvider = { viewModel.setDirectPlayerProvider(it) }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -265,6 +282,15 @@ fun SettingsScreen(
                         subtitle = "Target quality format for one-click downloading.",
                         value = state.downloadQuality,
                         onClick = { viewModel.setShowDownloadQualityDialog(true) }
+                    )
+                    SettingsDivider()
+                    SettingsProviderDropdownItem(
+                        icon = Icons.Default.Download,
+                        title = "Direct Download",
+                        subtitle = "Auto-download directly using your selected provider.",
+                        selectedProvider = state.directDownloadProvider,
+                        accentColor = accent,
+                        onSelectProvider = { viewModel.setDirectDownloadProvider(it) }
                     )
                     SettingsDivider()
                     SettingsSwitchItem(
@@ -741,6 +767,121 @@ private fun SettingsSwitchItem(
                 uncheckedBorderColor = BorderDark
             )
         )
+    }
+}
+
+@Composable
+private fun SettingsProviderDropdownItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selectedProvider: com.sumanonline.sumanmovies.data.models.StreamingServer?,
+    accentColor: Color,
+    onSelectProvider: (com.sumanonline.sumanmovies.data.models.StreamingServer?) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val providerChoices = remember {
+        listOf<com.sumanonline.sumanmovies.data.models.StreamingServer?>(null) + listOf(
+            com.sumanonline.sumanmovies.data.models.StreamingServer.PLAY4U,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIEBOX,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.HISTREAM,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.UHDMOVIES,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.VEGAMOVIEZ,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.HDHUB4U,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.FOURKHDHUB,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIESMOD,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIESLEECH,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.ANIMEXIN,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.REANIME,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.DRAMACHI,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.KMDL
+        )
+    }
+    val selectedLabel = selectedProvider?.displayName ?: "None"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = true }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(text = subtitle, color = TextMuted, fontSize = 11.sp)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BgDark)
+                    .border(
+                        1.dp,
+                        if (selectedProvider != null) accentColor.copy(alpha = 0.65f) else BorderDark,
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable { expanded = true }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = selectedLabel,
+                    color = if (selectedProvider != null) accentColor else TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Select Provider",
+                    tint = if (selectedProvider != null) accentColor else TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = CardElevated
+            ) {
+                providerChoices.forEach { option ->
+                    val isSelected = selectedProvider == option
+                    DropdownMenuItem(
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = option?.displayName ?: "None",
+                                    color = if (isSelected) accentColor else TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                if (isSelected) {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            onSelectProvider(option)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 

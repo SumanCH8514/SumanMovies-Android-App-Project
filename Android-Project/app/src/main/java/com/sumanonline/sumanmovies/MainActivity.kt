@@ -63,6 +63,13 @@ class MainActivity : ComponentActivity() {
             )
             val appearanceMode by prefs.appearanceMode.collectAsState()
             val selectedAccent by prefs.selectedAccent.collectAsState()
+            val amoledBlack by prefs.amoledBlack.collectAsState()
+            val bottomBarStyle by prefs.bottomBarStyle.collectAsState()
+            val blurGlass by prefs.blurAndGlassEffect.collectAsState()
+            val card3DDepth by prefs.card3DDepth.collectAsState()
+            val auroraBackground by prefs.auroraBackground.collectAsState()
+            val showLabels by prefs.showLabels.collectAsState()
+            val animationSpeed by prefs.animationSpeed.collectAsState()
             var showCinematicSplash by remember { mutableStateOf(pendingTvLoginUri == null) }
 
             val isDark = when (appearanceMode) {
@@ -79,11 +86,27 @@ class MainActivity : ComponentActivity() {
                         val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
                         insetsController.isAppearanceLightStatusBars = !isDark && !showCinematicSplash
                         insetsController.isAppearanceLightNavigationBars = !isDark && !showCinematicSplash
+                        val bgInt = when {
+                            !isDark -> 0xFFF1F5F9.toInt()
+                            amoledBlack -> android.graphics.Color.BLACK
+                            else -> 0xFF08080A.toInt()
+                        }
+                        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bgInt))
                     }
                 }
             }
 
-            SumanMoviesTheme(accent = selectedAccent, isDark = isDark) {
+            SumanMoviesTheme(
+                accent = selectedAccent,
+                isDark = isDark,
+                amoledBlack = amoledBlack,
+                bottomBarStyle = bottomBarStyle,
+                blurGlassEnabled = blurGlass,
+                card3DDepth = card3DDepth,
+                auroraBackground = auroraBackground,
+                showLabels = showLabels,
+                animationSpeedScale = animationSpeed.scale
+            ) {
                 val navController = rememberNavController()
 
                 val homeViewModel: HomeViewModel = viewModel(

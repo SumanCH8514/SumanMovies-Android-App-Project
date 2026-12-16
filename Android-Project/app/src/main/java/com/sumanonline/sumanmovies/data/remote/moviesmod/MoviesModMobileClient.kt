@@ -38,7 +38,8 @@ class MoviesModMobileClient {
         })
         .build()
 
-    private val baseUrl = "https://moviesmod.fi"
+    private val baseUrl: String
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("MoviesMod", "https://moviesmod.fi")
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
     suspend fun getCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {

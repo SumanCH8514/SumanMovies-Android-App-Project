@@ -39,7 +39,8 @@ class MoviesLeechMobileClient {
         })
         .build()
 
-    private val baseUrl = "https://moviesleech.help"
+    private val baseUrl: String
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("MoviesLeech", "https://moviesleech.help")
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
     suspend fun getCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> = withContext(Dispatchers.IO) {

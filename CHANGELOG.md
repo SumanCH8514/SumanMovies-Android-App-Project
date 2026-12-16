@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.6] - 2026-12-16
+
+### Overview
+Delivers **UHDMovies** and **VegaMovies** providers with top-priority R2 playback, **Dynamic Provider Domain Sync** via Cloudflare Workers, **Chromecast Pro Controls** (live artwork notification, TV audio track switching, aspect ratio, volume & double-tap seek sync, and consistent R2/1080p auto-next), **AniList-powered Anime Discovery**, **Play4U scrub thumbnail previews**, **Direct Player / Direct Download** provider dropdowns in Settings, and true **AMOLED Black** across the entire app.
+
+### Added
+- **UHDMovies & VegaMovies Providers**: Added dedicated catalog screens, genre/quality filters, season & episode parsing, and optimized R2 / Google Direct / PixelDrain stream resolution.
+- **Dynamic Provider Domain Sync (`ProviderDomainManager`)**: Syncs live provider URLs from the backend API with 6-hour local caching so domain changes take effect without rebuilding the app.
+- **Live Chromecast Artwork Notification & Player Restore**: Persistent Cast notification displaying movie/series artwork, live playback timer, Pause/Play & Stop Cast actions, and tap-to-open player controls.
+- **Chromecast TV Controls Sync**: Synced mobile aspect ratio changes, volume up/down gestures, double-tap forward/backward seeks, and real-time audio track switching directly with the TV.
+- **AniList Anime Discovery & Play4U Scrub Previews**: Added Top 10 Trending, Studio Spotlight, Seasonal Anime, Latest Released Anime, infinite scroll catalog pagination, and Play4U seekbar preview thumbnails.
+- **Direct Player & Direct Download Dropdowns + Play4U Filters**: Moved Direct Player to Settings with provider dropdown selection, added Direct Download provider selection, and added Platform/Language/Genre filters to Play4U.
+
+### Changed
+- **R2 Top Priority**: Prioritized R2 Cloud sources on VegaMovies and HiStream across initial playback, episode auto-advance, and Cast fallback.
+- **AMOLED Pure Black Mode**: Enforced true `#000000` OLED background across all screens, modals, cards, and bottom sheets when AMOLED Black is enabled.
+- **Cinematic Splash & Provider Pre-Selection**: Added animated Suman Online Web Services splash transition and automatic provider pre-selection when opening Details from a provider page.
+
+### Fixed
+- **Chromecast Series Auto-Next, Unlock & Video Switching**: Preserved quality (`1080p`) and mirror (`R2`) on auto-next, fixed Episode 2 starting at Episode 1's timestamp while screen-locked, synced TV episode/position on phone unlock, and stopped previous TV playback cleanly when switching to a new video.
+- **UHDMovies, Play4U & ReAnime Availability**: Fixed `en.thenaukriadda.in` 3-argument `sc()` / multi-hop unwrapping on UHDMovies, repaired Play4U server resolution, and restored ReAnime server visibility for anime titles.
+- **Cast Disconnect Resume & Picker Alignment**: Resumed local playback from the exact TV timestamp on disconnect and centered the Cast device picker dialog on open.
+
+---
+
 ## [1.2.5] - 2026-12-10
 
 ### Overview

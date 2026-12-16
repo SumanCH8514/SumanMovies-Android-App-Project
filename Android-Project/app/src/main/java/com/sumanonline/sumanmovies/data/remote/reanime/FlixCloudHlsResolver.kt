@@ -421,7 +421,7 @@ object FlixCloudHlsResolver {
                         </html>
                     """.trimIndent()
                     loadDataWithBaseURL(
-                        "https://reanime.wtf/",
+                        com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf", keepTrailingSlash = true),
                         framedHtml,
                         "text/html",
                         "utf-8",

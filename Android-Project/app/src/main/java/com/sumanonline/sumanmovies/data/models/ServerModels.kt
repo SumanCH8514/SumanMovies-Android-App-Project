@@ -17,7 +17,9 @@ enum class StreamingServer(
     ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
     HISTREAM("histream", "HiStream", "Direct MKV / HD"),
     NXSHA("nxsha", "Nxsha", "Direct DL"),
-    XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct");
+    XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct"),
+    UHDMOVIES("uhdmovies", "UHDMovies", "4K HDR / Direct"),
+    VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2");
 
     companion object {
         fun fromId(id: String?): StreamingServer {
@@ -41,6 +43,8 @@ enum class StreamingServer(
                     HDHUB4U,
                     FOURKHDHUB,
                     HISTREAM,
+                    UHDMOVIES,
+                    VEGAMOVIEZ,
                     KMDL,
                     MOVIESLEECH,
                     MOVIESMOD,
@@ -53,6 +57,8 @@ enum class StreamingServer(
                         MOVIEBOX,
                         DRAMACHI,
                         HISTREAM,
+                        UHDMOVIES,
+                        VEGAMOVIEZ,
                         HDHUB4U,
                         FOURKHDHUB,
                         MOVIESLEECH,
@@ -65,6 +71,8 @@ enum class StreamingServer(
                         PLAY4U,
                         MOVIEBOX,
                         HISTREAM,
+                        UHDMOVIES,
+                        VEGAMOVIEZ,
                         HDHUB4U,
                         FOURKHDHUB,
                         MOVIESLEECH,
@@ -148,10 +156,11 @@ fun isAnimeCandidate(
     if (mediaType == MediaType.ANIME) return true
     if (id?.startsWith("reanime:", ignoreCase = true) == true) return true
     if (id?.startsWith("animexin:", ignoreCase = true) == true) return true
+    if (id?.startsWith("anilist:", ignoreCase = true) == true) return true
     if (genres?.any { it.contains("anime", ignoreCase = true) || it.contains("animation", ignoreCase = true) } == true) return true
     val lower = title.lowercase().trim()
     val commonAnime = listOf(
-        "pokemon", "pokémon", "pocket monster", "naruto", "one piece", "bleach", "dragon ball",
+        "overgeared", "pokemon", "pokémon", "pocket monster", "naruto", "one piece", "bleach", "dragon ball",
         "attack on titan", "shingeki", "demon slayer", "kimetsu", "jujutsu", "my hero academia",
         "boku no hero", "solo leveling", "hunter x hunter", "death note", "fullmetal alchemist",
         "chainsaw man", "tokyo ghoul", "sword art online", "black clover", "haikyuu", "dr. stone",

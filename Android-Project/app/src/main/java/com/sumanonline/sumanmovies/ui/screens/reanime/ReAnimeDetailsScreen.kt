@@ -1577,14 +1577,16 @@ private fun EmbeddedAnimePlayer(
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val u = request?.url?.toString() ?: ""
-                                    if (u.startsWith("https://flixcloud.cc") || u.startsWith("https://reanime.wtf") || u.startsWith("https://megaplay.buzz")) {
+                                    val reanimeBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf")
+                                    if (u.startsWith("https://flixcloud.cc") || u.startsWith(reanimeBase) || u.startsWith("https://reanime.wtf") || u.startsWith("https://megaplay.buzz")) {
                                         return false
                                     }
                                     return true
                                 }
                             }
                             tag = embedUrl
-                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else "https://reanime.wtf/"
+                            val reanimeReferer = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf", keepTrailingSlash = true)
+                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else reanimeReferer
                             val framedHtml = """
                                 <!DOCTYPE html>
                                 <html>
@@ -1600,7 +1602,8 @@ private fun EmbeddedAnimePlayer(
                     update = { wv ->
                         if (wv.tag != embedUrl) {
                             wv.tag = embedUrl
-                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else "https://reanime.wtf/"
+                            val reanimeReferer = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf", keepTrailingSlash = true)
+                            val baseReferer = if (embedUrl.contains("megaplay.buzz", ignoreCase = true)) "https://megaplay.buzz/" else reanimeReferer
                             val framedHtml = """
                                 <!DOCTYPE html>
                                 <html>

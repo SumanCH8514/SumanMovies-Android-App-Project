@@ -89,18 +89,52 @@ class DetailsViewModel(
         MediaType.MOVIE
     }
 
+    private fun serverForProviderPrefix(id: String): StreamingServer? {
+        val prefix = id.substringBefore(":", "").lowercase().trim()
+        return when (prefix) {
+            "play4u" -> StreamingServer.PLAY4U
+            "moviebox" -> StreamingServer.MOVIEBOX
+            "hdhub4u" -> StreamingServer.HDHUB4U
+            "fourkhdhub", "4khdhub" -> StreamingServer.FOURKHDHUB
+            "dramachi" -> StreamingServer.DRAMACHI
+            "reanime" -> StreamingServer.REANIME
+            "kmdl" -> StreamingServer.KMDL
+            "moviesleech" -> StreamingServer.MOVIESLEECH
+            "moviesmod" -> StreamingServer.MOVIESMOD
+            "animexin" -> StreamingServer.ANIMEXIN
+            "histream" -> StreamingServer.HISTREAM
+            "xprimehub" -> StreamingServer.XPRIMEHUB
+            "uhdmovies" -> StreamingServer.UHDMOVIES
+            "vegamoviez" -> StreamingServer.VEGAMOVIEZ
+            else -> null
+        }
+    }
+
     init {
         val hasSaved = repository.hasSavedServerSelection(mediaId)
-        val initialServer = if (mediaId.startsWith("xprimehub:")) {
-            StreamingServer.XPRIMEHUB
-        } else if (mediaId.startsWith("histream:")) {
-            StreamingServer.HISTREAM
-        } else if (hasSaved) {
-            userManuallySelectedServer = true
-            repository.getSelectedServer(mediaId)
-        } else {
-            val initialCategory = resolveContentCategory("", mediaType, null, mediaId)
-            StreamingServer.getAvailableServers(initialCategory).firstOrNull() ?: StreamingServer.PLAY4U
+        val prefixServer = serverForProviderPrefix(mediaId)
+        val initialServer = when {
+            mediaId.startsWith("xprimehub:") -> {
+                userManuallySelectedServer = true
+                StreamingServer.XPRIMEHUB
+            }
+            hasSaved -> {
+                userManuallySelectedServer = true
+                repository.getSelectedServer(mediaId)
+            }
+            prefixServer != null -> {
+                userManuallySelectedServer = true
+                prefixServer
+            }
+            else -> {
+                val directPlayer = repository.getDirectPlayerProvider()
+                if (directPlayer != null) {
+                    directPlayer
+                } else {
+                    val initialCategory = resolveContentCategory("", mediaType, null, mediaId)
+                    StreamingServer.getAvailableServers(initialCategory).firstOrNull() ?: StreamingServer.PLAY4U
+                }
+            }
         }
         _uiState.value = _uiState.value.copy(selectedServer = initialServer)
         loadDetails()
@@ -803,8 +837,52 @@ class DetailsViewModel(
         selectServer(server, openModalIfSupported = false)
     }
 
+    fun onDownloadClicked(context: Context) {
+        val directDownload = repository.getDirectDownloadProvider()
+        if (directDownload == null) {
+            openDownloadModal(_uiState.value.selectedServer)
+            return
+        }
+        val d = _uiState.value.details ?: run {
+            openDownloadModal(directDownload)
+            return
+        }
+        val cachedStreams = _uiState.value.serverStates[directDownload]?.streams.orEmpty()
+        val bestCached = pickBestStream(cachedStreams)
+        if (bestCached != null) {
+            _uiState.value = _uiState.value.copy(qualityModalServer = directDownload)
+            downloadStreamOption(context, bestCached, null)
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isStreamsLoading = true, qualityModalServer = directDownload)
+            val isMovie = d.mediaType == MediaType.MOVIE
+            val season = if (isMovie) 0 else _uiState.value.selectedSeason
+            val ep = if (isMovie) 0 else (_uiState.value.seasons
+                .firstOrNull { it.seasonNumber == season }?.episodes?.firstOrNull()?.episodeNumber ?: 1)
+            val yr = d.year ?: d.releaseDate?.take(4)
+            val resolved = repository.resolveServer(
+                server = directDownload,
+                title = d.title,
+                season = season,
+                episode = ep,
+                providerId = d.id,
+                releaseYear = yr,
+                forceRefresh = false,
+                absoluteEpisode = if (isMovie) null else calculateAbsoluteEpisode(season, ep)
+            )
+            _uiState.value = _uiState.value.copy(isStreamsLoading = false)
+            val best = pickBestStream(resolved.streams)
+            if (best != null) {
+                downloadStreamOption(context, best, null)
+            } else {
+                openDownloadModal(directDownload)
+            }
+        }
+    }
+
     fun startDownload(context: Context) {
-        openDownloadModal(_uiState.value.selectedServer)
+        onDownloadClicked(context)
     }
 
     fun openExternalPlayer(context: Context) {
@@ -856,20 +934,28 @@ class DetailsViewModel(
                 d.seasons
             } else emptyList()
 
+            val prefixServer = serverForProviderPrefix(mediaId)
             val initialServer = if (mediaId.startsWith("xprimehub:")) {
+                userManuallySelectedServer = true
                 StreamingServer.XPRIMEHUB
-            } else if (mediaId.startsWith("histream:") && !userManuallySelectedServer) {
-                StreamingServer.HISTREAM
+            } else if (!userManuallySelectedServer && prefixServer != null) {
+                userManuallySelectedServer = true
+                prefixServer
             } else if (!userManuallySelectedServer && d != null) {
-                val category = resolveContentCategory(
-                    title = d.title,
-                    mediaType = d.mediaType,
-                    genres = d.genres,
-                    id = d.id,
-                    originalLanguage = d.originalLanguage,
-                    originCountry = d.originCountry
-                )
-                StreamingServer.getAvailableServers(category).firstOrNull() ?: _uiState.value.selectedServer
+                val directPlayer = repository.getDirectPlayerProvider()
+                if (directPlayer != null) {
+                    directPlayer
+                } else {
+                    val category = resolveContentCategory(
+                        title = d.title,
+                        mediaType = d.mediaType,
+                        genres = d.genres,
+                        id = d.id,
+                        originalLanguage = d.originalLanguage,
+                        originCountry = d.originCountry
+                    )
+                    StreamingServer.getAvailableServers(category).firstOrNull() ?: _uiState.value.selectedServer
+                }
             } else {
                 _uiState.value.selectedServer
             }
@@ -943,11 +1029,12 @@ class DetailsViewModel(
                 originalLanguage = details?.originalLanguage,
                 originCountry = details?.originCountry ?: emptyList()
             )
-            val allServers = if (mediaId.startsWith("xprimehub:")) {
+            val baseServers = if (mediaId.startsWith("xprimehub:")) {
                 listOf(StreamingServer.XPRIMEHUB)
             } else {
                 StreamingServer.getAvailableServers(contentCategory)
             }
+            val allServers = if (currentServer in baseServers) baseServers else listOf(currentServer) + baseServers
 
             val initialStates = _uiState.value.serverStates.toMutableMap()
             allServers.forEach { srv ->
@@ -1019,7 +1106,9 @@ class DetailsViewModel(
         val baseCandidates = fullStreams.ifEmpty { streams }
         val prioritizeR2 = baseCandidates.any {
             it.provider.equals("xprimehub", ignoreCase = true) ||
-                it.provider.equals("histream", ignoreCase = true)
+                it.provider.equals("histream", ignoreCase = true) ||
+                it.provider.equals("uhdmovies", ignoreCase = true) ||
+                it.provider.equals("vegamoviez", ignoreCase = true)
         }
         val candidates = if (prioritizeR2) {
             baseCandidates.filter {
@@ -1044,9 +1133,18 @@ class DetailsViewModel(
         onLaunchPlayer: (MediaItem, StreamSource, StreamingServer) -> Unit
     ) {
         val d = _uiState.value.details ?: return
+        val preferredDirect = repository.getDirectPlayerProvider()
         val currentServer = _uiState.value.selectedServer
-        val state = _uiState.value.serverStates[currentServer]
-        val allAvailable = state?.streams ?: _uiState.value.availableStreams
+        val currentStreams = _uiState.value.serverStates[currentServer]?.streams ?: _uiState.value.availableStreams
+        val directStreams = preferredDirect?.let { _uiState.value.serverStates[it]?.streams }.orEmpty()
+        val (activeServer, allAvailable) = if (currentStreams.isNotEmpty()) {
+            currentServer to currentStreams
+        } else if (directStreams.isNotEmpty() && preferredDirect != null) {
+            preferredDirect to directStreams
+        } else {
+            currentServer to currentStreams
+        }
+        val state = _uiState.value.serverStates[activeServer]
         val stream = pickBestStream(allAvailable)
 
         if (stream != null) {
@@ -1074,10 +1172,10 @@ class DetailsViewModel(
                     } else {
                         stream
                     }
-                    onLaunchPlayer(item, finalStream, currentServer)
+                    onLaunchPlayer(item, finalStream, activeServer)
                 }
             } else {
-                onLaunchPlayer(item, stream, currentServer)
+                onLaunchPlayer(item, stream, activeServer)
             }
         } else {
             val availableAlternatives = _uiState.value.serverStates.filter {

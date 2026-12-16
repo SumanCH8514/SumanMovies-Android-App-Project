@@ -95,6 +95,23 @@ class PlayerVolumeController(context: Context) {
         return clamped to GestureMath.fractionToPercent(appliedFraction)
     }
 
+    fun syncToFractionSilently(fraction: Float) {
+        val am = audioManager ?: return
+        if (isVolumeFixed()) return
+        val clamped = fraction.coerceIn(0f, 1f)
+        val minVol = getMinStreamVolume()
+        val maxVol = getMaxStreamVolume()
+        val span = (maxVol - minVol).coerceAtLeast(1)
+        val targetIndex = (minVol + clamped * span).roundToInt().coerceIn(minVol, maxVol)
+        if (targetIndex != getCurrentStreamVolume()) {
+            try {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+                lastAppliedStreamVolume = targetIndex
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun registerExternalVolumeObserver(onChanged: (Float, Int, Boolean) -> Unit) {
         externalListener = onChanged
         if (receiverRegistered) return

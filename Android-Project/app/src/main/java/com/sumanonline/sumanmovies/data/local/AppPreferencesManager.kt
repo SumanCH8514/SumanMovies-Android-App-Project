@@ -3,7 +3,10 @@ package com.sumanonline.sumanmovies.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Environment
+import com.sumanonline.sumanmovies.data.models.StreamingServer
+import com.sumanonline.sumanmovies.ui.screens.customization.AnimationSpeed
 import com.sumanonline.sumanmovies.ui.screens.customization.AppearanceMode
+import com.sumanonline.sumanmovies.ui.screens.customization.BottomBarStyle
 import com.sumanonline.sumanmovies.ui.screens.customization.HomeTabsStyle
 import com.sumanonline.sumanmovies.ui.screens.customization.PlayerUiStyle
 import com.sumanonline.sumanmovies.ui.theme.AppAccent
@@ -186,6 +189,71 @@ class AppPreferencesManager(private val context: Context) {
     )
     val lastCloudSyncAt: StateFlow<Long> = _lastCloudSyncAt.asStateFlow()
 
+    private val _amoledBlack = MutableStateFlow(
+        prefs.getBoolean(KEY_AMOLED_BLACK, false)
+    )
+    val amoledBlack: StateFlow<Boolean> = _amoledBlack.asStateFlow()
+
+    private val _bottomBarStyle = MutableStateFlow(
+        try {
+            BottomBarStyle.valueOf(
+                prefs.getString(KEY_BOTTOM_BAR_STYLE, BottomBarStyle.CLASSIC_GLOW_OFF.name)
+                    ?: BottomBarStyle.CLASSIC_GLOW_OFF.name
+            )
+        } catch (_: Exception) {
+            BottomBarStyle.CLASSIC_GLOW_OFF
+        }
+    )
+    val bottomBarStyle: StateFlow<BottomBarStyle> = _bottomBarStyle.asStateFlow()
+
+    private val _blurAndGlassEffect = MutableStateFlow(
+        prefs.getBoolean(KEY_BLUR_GLASS_EFFECT, false)
+    )
+    val blurAndGlassEffect: StateFlow<Boolean> = _blurAndGlassEffect.asStateFlow()
+
+    private val _card3DDepth = MutableStateFlow(
+        prefs.getBoolean(KEY_CARD_3D_DEPTH, false)
+    )
+    val card3DDepth: StateFlow<Boolean> = _card3DDepth.asStateFlow()
+
+    private val _auroraBackground = MutableStateFlow(
+        prefs.getBoolean(KEY_AURORA_BACKGROUND, false)
+    )
+    val auroraBackground: StateFlow<Boolean> = _auroraBackground.asStateFlow()
+
+    private val _showLabels = MutableStateFlow(
+        prefs.getBoolean(KEY_SHOW_LABELS, true)
+    )
+    val showLabels: StateFlow<Boolean> = _showLabels.asStateFlow()
+
+    private val _directPlayerProvider = MutableStateFlow<StreamingServer?>(
+        prefs.getString(KEY_DIRECT_PLAYER_PROVIDER, null)?.let { raw ->
+            if (raw.isBlank() || raw.equals("NONE", ignoreCase = true)) null
+            else runCatching { StreamingServer.valueOf(raw) }.getOrNull()
+        }
+    )
+    val directPlayerProvider: StateFlow<StreamingServer?> = _directPlayerProvider.asStateFlow()
+
+    private val _directDownloadProvider = MutableStateFlow<StreamingServer?>(
+        prefs.getString(KEY_DIRECT_DOWNLOAD_PROVIDER, null)?.let { raw ->
+            if (raw.isBlank() || raw.equals("NONE", ignoreCase = true)) null
+            else runCatching { StreamingServer.valueOf(raw) }.getOrNull()
+        }
+    )
+    val directDownloadProvider: StateFlow<StreamingServer?> = _directDownloadProvider.asStateFlow()
+
+    private val _animationSpeed = MutableStateFlow(
+        try {
+            AnimationSpeed.valueOf(
+                prefs.getString(KEY_ANIMATION_SPEED, AnimationSpeed.NORMAL.name)
+                    ?: AnimationSpeed.NORMAL.name
+            )
+        } catch (_: Exception) {
+            AnimationSpeed.NORMAL
+        }
+    )
+    val animationSpeed: StateFlow<AnimationSpeed> = _animationSpeed.asStateFlow()
+
     var onPreferencesChanged: (() -> Unit)? = null
 
     private var suppressSyncCallback = false
@@ -257,6 +325,60 @@ class AppPreferencesManager(private val context: Context) {
     fun setSelectedLanguage(lang: String) {
         prefs.edit().putString(KEY_SELECTED_LANGUAGE, lang).apply()
         _selectedLanguage.value = lang
+        notifyPreferencesChanged()
+    }
+
+    fun setAmoledBlack(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AMOLED_BLACK, enabled).apply()
+        _amoledBlack.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setBottomBarStyle(style: BottomBarStyle) {
+        prefs.edit().putString(KEY_BOTTOM_BAR_STYLE, style.name).apply()
+        _bottomBarStyle.value = style
+        notifyPreferencesChanged()
+    }
+
+    fun setBlurAndGlassEffect(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BLUR_GLASS_EFFECT, enabled).apply()
+        _blurAndGlassEffect.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setCard3DDepth(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CARD_3D_DEPTH, enabled).apply()
+        _card3DDepth.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setAuroraBackground(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AURORA_BACKGROUND, enabled).apply()
+        _auroraBackground.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setShowLabels(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_LABELS, enabled).apply()
+        _showLabels.value = enabled
+        notifyPreferencesChanged()
+    }
+
+    fun setDirectPlayerProvider(provider: StreamingServer?) {
+        prefs.edit().putString(KEY_DIRECT_PLAYER_PROVIDER, provider?.name ?: "NONE").apply()
+        _directPlayerProvider.value = provider
+        notifyPreferencesChanged()
+    }
+
+    fun setDirectDownloadProvider(provider: StreamingServer?) {
+        prefs.edit().putString(KEY_DIRECT_DOWNLOAD_PROVIDER, provider?.name ?: "NONE").apply()
+        _directDownloadProvider.value = provider
+        notifyPreferencesChanged()
+    }
+
+    fun setAnimationSpeed(speed: AnimationSpeed) {
+        prefs.edit().putString(KEY_ANIMATION_SPEED, speed.name).apply()
+        _animationSpeed.value = speed
         notifyPreferencesChanged()
     }
 
@@ -455,6 +577,15 @@ class AppPreferencesManager(private val context: Context) {
             "wifiOnly" to _wifiOnly.value,
             "showPlayerBackdrop" to _showPlayerBackdrop.value,
             "explicitContentEnabled" to _explicitContentEnabled.value,
+            "amoledBlack" to _amoledBlack.value,
+            "bottomBarStyle" to _bottomBarStyle.value.name,
+            "blurAndGlassEffect" to _blurAndGlassEffect.value,
+            "card3DDepth" to _card3DDepth.value,
+            "auroraBackground" to _auroraBackground.value,
+            "showLabels" to _showLabels.value,
+            "directPlayerProvider" to (_directPlayerProvider.value?.name ?: "NONE"),
+            "directDownloadProvider" to (_directDownloadProvider.value?.name ?: "NONE"),
+            "animationSpeed" to _animationSpeed.value.name,
             "updatedAt" to updatedAt
         )
     }
@@ -705,5 +836,14 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_LAST_SIGNED_IN_UID = "key_last_signed_in_uid"
         private const val KEY_LAST_CLOUD_SYNC_AT = "key_last_cloud_sync_at"
         private const val KEY_PREFERENCES_UPDATED_AT = "key_preferences_updated_at"
+        private const val KEY_AMOLED_BLACK = "key_amoled_black"
+        private const val KEY_BOTTOM_BAR_STYLE = "key_bottom_bar_style"
+        private const val KEY_BLUR_GLASS_EFFECT = "key_blur_glass_effect"
+        private const val KEY_CARD_3D_DEPTH = "key_card_3d_depth"
+        private const val KEY_AURORA_BACKGROUND = "key_aurora_background"
+        private const val KEY_SHOW_LABELS = "key_show_labels"
+        private const val KEY_DIRECT_PLAYER_PROVIDER = "key_direct_player_provider_v2"
+        private const val KEY_DIRECT_DOWNLOAD_PROVIDER = "key_direct_download_provider"
+        private const val KEY_ANIMATION_SPEED = "key_animation_speed"
     }
 }

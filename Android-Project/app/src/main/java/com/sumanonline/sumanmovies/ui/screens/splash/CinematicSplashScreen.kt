@@ -1,20 +1,28 @@
 package com.sumanonline.sumanmovies.ui.screens.splash
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,9 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -33,8 +41,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.R
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun CinematicSplashScreen(
@@ -42,36 +55,79 @@ fun CinematicSplashScreen(
     modifier: Modifier = Modifier
 ) {
     var visible by remember { mutableStateOf(true) }
+    val logoScale = remember { Animatable(0.86f) }
+    val logoAlpha = remember { Animatable(0f) }
+    val titleAlpha = remember { Animatable(0f) }
+    val titleOffsetY = remember { Animatable(18f) }
+    val footerReveal = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        delay(1400)
+        launch {
+            logoScale.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            logoAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            delay(120)
+            titleAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            delay(120)
+            titleOffsetY.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+            )
+        }
+        launch {
+            delay(500)
+            footerReveal.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing)
+            )
+        }
+        delay(2150)
         visible = false
-        delay(300)
+        delay(420)
         onFinished()
     }
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(300)),
-        exit = fadeOut(animationSpec = tween(300)),
+        enter = fadeIn(animationSpec = tween(200)),
+        exit = fadeOut(animationSpec = tween(420, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 1.04f, animationSpec = tween(420, easing = FastOutSlowInEasing)),
         modifier = modifier
     ) {
-        val painter = painterResource(id = R.drawable.sumanmovies_splash)
         val interactionSource = remember { MutableInteractionSource() }
+        val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF010B2E),
-                            Color(0xFF031954),
-                            Color(0xFF031445),
-                            Color(0xFF010924)
+                .background(Color.Black)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF22242E).copy(alpha = 0.65f),
+                                Color(0xFF101117).copy(alpha = 0.30f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.48f),
+                            radius = size.minDimension * 0.65f
                         )
                     )
-                )
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null
@@ -80,99 +136,83 @@ fun CinematicSplashScreen(
                     onFinished()
                 }
         ) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                    contentDescription = "SumanMovies",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(142.dp)
+                        .graphicsLayer {
+                            scaleX = logoScale.value
+                            scaleY = logoScale.value
+                            alpha = logoAlpha.value
+                        }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "SumanMovies",
+                    style = TextStyle(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFFFFFFFF),
+                                Color(0xFFD1D5DB),
+                                Color(0xFF9CA3AF)
+                            )
+                        ),
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    modifier = Modifier.graphicsLayer {
+                        alpha = titleAlpha.value
+                        translationY = titleOffsetY.value
+                    }
+                )
+            }
+
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        drawContent()
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF0B46B5).copy(alpha = 0.36f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.5f, size.height * 0.08f),
-                                radius = size.width * 0.85f
-                            )
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFB84700).copy(alpha = 0.24f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.92f, size.height * 0.96f),
-                                radius = size.width * 0.65f
-                            )
-                        )
-                    }
-            )
-
-            Image(
-                painter = painter,
-                contentDescription = "SumanMovies",
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomInset + 36.dp)
                     .graphicsLayer {
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawWithContent {
                         drawContent()
-                        val intrinsic = painter.intrinsicSize
-                        val imageAspect = if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                            intrinsic.width / intrinsic.height
-                        } else {
-                            9f / 16f
-                        }
-                        val boxAspect = if (size.height > 0f) size.width / size.height else imageAspect
-                        val fittedWidth: Float
-                        val fittedHeight: Float
-                        if (boxAspect < imageAspect) {
-                            fittedWidth = size.width
-                            fittedHeight = size.width / imageAspect
-                        } else {
-                            fittedHeight = size.height
-                            fittedWidth = size.height * imageAspect
-                        }
-                        val left = (size.width - fittedWidth) * 0.5f
-                        val top = (size.height - fittedHeight) * 0.5f
-                        val rectSize = Size(fittedWidth, fittedHeight)
-
-                        if (fittedHeight < size.height - 2f) {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.07f to Color.Black,
-                                    0.93f to Color.Black,
-                                    1f to Color.Transparent,
-                                    startY = top,
-                                    endY = top + fittedHeight
-                                ),
-                                topLeft = Offset(left, top),
-                                size = rectSize,
-                                blendMode = BlendMode.DstIn
-                            )
-                        }
-                        if (fittedWidth < size.width - 2f) {
+                        val progress = footerReveal.value
+                        if (progress <= 0f) {
+                            drawRect(Color.Transparent, blendMode = BlendMode.Clear)
+                        } else if (progress < 1f) {
+                            val edge = (progress * 1.25f).coerceIn(0f, 1.25f)
+                            val solidStop = (edge - 0.25f).coerceIn(0f, 1f)
+                            val fadeStop = edge.coerceIn(0f, 1f)
                             drawRect(
                                 brush = Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    0.07f to Color.Black,
-                                    0.93f to Color.Black,
-                                    1f to Color.Transparent,
-                                    startX = left,
-                                    endX = left + fittedWidth
+                                    0f to Color.Black,
+                                    solidStop to Color.Black,
+                                    fadeStop to Color.Transparent,
+                                    1f to Color.Transparent
                                 ),
-                                topLeft = Offset(left, top),
-                                size = rectSize,
                                 blendMode = BlendMode.DstIn
                             )
                         }
                     }
-            )
+            ) {
+                Text(
+                    text = "Suman Online Web Services",
+                    color = Color(0xFF9CA3AF),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.5.sp
+                )
+            }
         }
     }
 }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -30,16 +32,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,16 +58,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
+import com.sumanonline.sumanmovies.data.remote.play4u.Play4UPlatform
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
 import com.sumanonline.sumanmovies.ui.theme.BgDark
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
@@ -66,6 +82,7 @@ import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Play4UScreen(
     viewModel: Play4UViewModel,
@@ -92,6 +109,14 @@ fun Play4UScreen(
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    val primaryTabs = remember {
+        listOf(Play4UFilterTab.ALL, Play4UFilterTab.MOVIES, Play4UFilterTab.SERIES)
+    }
+    val secondaryTabs = remember {
+        listOf(Play4UFilterTab.HOLLYWOOD, Play4UFilterTab.BOLLYWOOD)
+    }
 
     Box(
         modifier = modifier
@@ -180,10 +205,10 @@ fun Play4UScreen(
                     BasicTextField(
                         value = state.query,
                         onValueChange = { viewModel.onQueryChange(it) },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = ImeAction.Search
                         ),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                        keyboardActions = KeyboardActions(
                             onSearch = { viewModel.searchImmediately() }
                         ),
                         modifier = Modifier.weight(1f),
@@ -201,7 +226,7 @@ fun Play4UScreen(
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             innerTextField()
@@ -230,26 +255,102 @@ fun Play4UScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(Play4UFilterTab.values()) { tab ->
-                    val isSelected = state.selectedTab == tab && state.query.isBlank()
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isSelected) accent else CardDark)
-                            .border(
-                                BorderStroke(1.dp, if (isSelected) accent else CardElevated),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .clickable { viewModel.selectTab(tab) }
-                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = tab.label,
-                            color = if (isSelected) Color.White else TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                items(primaryTabs, key = { it.name }) { tab ->
+                    val isSelected = if (tab == Play4UFilterTab.ALL) {
+                        state.selectedTab == tab &&
+                            state.selectedPlatform == null &&
+                            state.selectedLanguage == null &&
+                            state.selectedGenre == null &&
+                            state.query.isBlank()
+                    } else {
+                        state.selectedTab == tab && state.query.isBlank()
+                    }
+                    Play4UFilterTabChip(
+                        label = tab.label,
+                        isSelected = isSelected,
+                        accent = accent,
+                        onClick = { viewModel.selectTab(tab) }
+                    )
+                }
+
+                if (state.availablePlatforms.isNotEmpty()) {
+                    item(key = "play4u_platform_filter") {
+                        val isPlatformSelected = state.selectedPlatform != null && state.query.isBlank()
+                        val platformLabel = state.selectedPlatform?.name ?: "Platform"
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isPlatformSelected) accent else CardDark)
+                                .border(
+                                    BorderStroke(1.dp, if (isPlatformSelected) accent else CardElevated),
+                                    CircleShape
+                                )
+                                .clickable { viewModel.openPlatformSheet() }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                state.selectedPlatform?.takeIf { isPlatformSelected }?.let { plat ->
+                                    Play4UPlatformLogo(
+                                        platform = plat,
+                                        sizeDp = 16
+                                    )
+                                }
+                                Text(
+                                    text = platformLabel,
+                                    color = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isPlatformSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Platform",
+                                    tint = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.availableLanguages.isNotEmpty()) {
+                    item(key = "play4u_language_filter") {
+                        val isLangSelected = state.selectedLanguage != null && state.query.isBlank()
+                        val langLabel = state.selectedLanguage?.name ?: "Languages"
+                        Play4UDropdownChip(
+                            label = langLabel,
+                            isSelected = isLangSelected,
+                            accent = accent,
+                            contentDescription = "Select Language",
+                            onClick = { viewModel.openLanguageSheet() }
                         )
                     }
+                }
+
+                if (state.availableGenres.isNotEmpty()) {
+                    item(key = "play4u_genre_filter") {
+                        val isGenreSelected = state.selectedGenre != null && state.query.isBlank()
+                        val genreLabel = state.selectedGenre?.name ?: "Genre"
+                        Play4UDropdownChip(
+                            label = genreLabel,
+                            isSelected = isGenreSelected,
+                            accent = accent,
+                            contentDescription = "Select Genre",
+                            onClick = { viewModel.openGenreSheet() }
+                        )
+                    }
+                }
+
+                items(secondaryTabs, key = { it.name }) { tab ->
+                    val isSelected = state.selectedTab == tab && state.query.isBlank()
+                    Play4UFilterTabChip(
+                        label = tab.label,
+                        isSelected = isSelected,
+                        accent = accent,
+                        onClick = { viewModel.selectTab(tab) }
+                    )
                 }
             }
 
@@ -260,11 +361,28 @@ fun Play4UScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val catalogTitle = when {
+                    state.query.isNotBlank() -> "Search Results"
+                    else -> {
+                        val parts = buildList {
+                            state.selectedPlatform?.let { add(it.name) }
+                            state.selectedLanguage?.let { add(it.name) }
+                            state.selectedGenre?.let { add(it.name) }
+                            if (state.selectedTab != Play4UFilterTab.ALL || isEmpty()) {
+                                add(state.selectedTab.label)
+                            }
+                        }
+                        "${parts.joinToString(" • ")} Catalog"
+                    }
+                }
                 Text(
-                    text = if (state.query.isNotBlank()) "Search Results" else "${state.selectedTab.label} Catalog",
+                    text = catalogTitle,
                     color = TextSecondary,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 if (state.totalCount > 0) {
                     Text(
@@ -363,6 +481,383 @@ fun Play4UScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (state.isPlatformSheetOpen) {
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.closePlatformSheet() },
+                sheetState = sheetState,
+                containerColor = CardDark,
+                contentColor = TextPrimary,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = bottomInset + 24.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Browse by Platform",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Select a streaming platform on Play4U",
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(onClick = { viewModel.closePlatformSheet() }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = TextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.availablePlatforms, key = { it.key }) { platform ->
+                            val isCurrent = state.selectedPlatform?.key == platform.key
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isCurrent) accent.copy(alpha = 0.16f) else CardElevated)
+                                    .border(
+                                        BorderStroke(1.dp, if (isCurrent) accent else BorderDark),
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { viewModel.selectPlatform(platform) }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Play4UPlatformLogo(
+                                            platform = platform,
+                                            sizeDp = 28
+                                        )
+                                        Text(
+                                            text = platform.name,
+                                            color = if (isCurrent) accent else TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.selectedPlatform != null) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        TextButton(
+                            onClick = { viewModel.selectPlatform(null) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Clear Platform Filter",
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isLanguageSheetOpen) {
+            Play4UOptionGridBottomSheet(
+                title = "Browse by Language",
+                subtitle = "Filter Play4U titles by audio/language",
+                options = state.availableLanguages,
+                selectedOption = state.selectedLanguage,
+                clearLabel = "Clear Language Filter",
+                accent = accent,
+                bottomInset = bottomInset,
+                onSelect = { viewModel.selectLanguage(it) },
+                onClear = { viewModel.selectLanguage(null) },
+                onDismiss = { viewModel.closeLanguageSheet() }
+            )
+        }
+
+        if (state.isGenreSheetOpen) {
+            Play4UOptionGridBottomSheet(
+                title = "Browse by Genre",
+                subtitle = "Select a genre to filter Play4U catalog",
+                options = state.availableGenres,
+                selectedOption = state.selectedGenre,
+                clearLabel = "Clear Genre Filter",
+                accent = accent,
+                bottomInset = bottomInset,
+                onSelect = { viewModel.selectGenre(it) },
+                onClear = { viewModel.selectGenre(null) },
+                onDismiss = { viewModel.closeGenreSheet() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun Play4UFilterTabChip(
+    label: String,
+    isSelected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (isSelected) accent else CardDark)
+            .border(
+                BorderStroke(1.dp, if (isSelected) accent else CardElevated),
+                CircleShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) Color.Black else TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun Play4UDropdownChip(
+    label: String,
+    isSelected: Boolean,
+    accent: Color,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (isSelected) accent else CardDark)
+            .border(
+                BorderStroke(1.dp, if (isSelected) accent else CardElevated),
+                CircleShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                color = if (isSelected) Color.Black else TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            )
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = contentDescription,
+                tint = if (isSelected) Color.Black else TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Play4UPlatformLogo(
+    platform: Play4UPlatform,
+    sizeDp: Int
+) {
+    if (!platform.logoUrl.isNullOrBlank()) {
+        AsyncImage(
+            model = platform.logoUrl,
+            contentDescription = platform.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(BorderStroke(0.8.dp, BorderDark), RoundedCornerShape(6.dp))
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(platform.bgHex))
+                .border(BorderStroke(0.8.dp, BorderDark), RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = platform.badgeText ?: platform.name.take(3).uppercase(),
+                color = Color(platform.fgHex),
+                fontSize = (sizeDp * 0.34f).sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Play4UOptionGridBottomSheet(
+    title: String,
+    subtitle: String,
+    options: List<ProviderCatalogGenre>,
+    selectedOption: ProviderCatalogGenre?,
+    clearLabel: String,
+    accent: Color,
+    bottomInset: Dp,
+    onSelect: (ProviderCatalogGenre) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardDark,
+        contentColor = TextPrimary,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = bottomInset + 24.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = title,
+                        color = TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = subtitle,
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = TextSecondary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(options, key = { it.filterValue }) { option ->
+                    val isCurrent = selectedOption?.filterValue == option.filterValue
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isCurrent) accent.copy(alpha = 0.16f) else CardElevated)
+                            .border(
+                                BorderStroke(1.dp, if (isCurrent) accent else BorderDark),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelect(option) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = option.name,
+                                color = if (isCurrent) accent else TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isCurrent) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedOption != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                TextButton(
+                    onClick = onClear,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = clearLabel,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
                 }
             }
         }

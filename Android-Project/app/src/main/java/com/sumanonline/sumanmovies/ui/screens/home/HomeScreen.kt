@@ -102,7 +102,26 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val shouldLoadMoreAnime by androidx.compose.runtime.remember {
+                androidx.compose.runtime.derivedStateOf {
+                    val total = listState.layoutInfo.totalItemsCount
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    total > 0 && lastVisible >= total - 4
+                }
+            }
+            LaunchedEffect(shouldLoadMoreAnime, state.selectedCategory, state.exploreAnimeHasMore, state.isLoadingMoreAnimeCatalog) {
+                if (state.selectedCategory == "Anime" &&
+                    shouldLoadMoreAnime &&
+                    state.exploreAnimeHasMore &&
+                    !state.isLoadingMoreAnimeCatalog
+                ) {
+                    viewModel.loadNextExploreAnimePage()
+                }
+            }
+
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 80.dp)
             ) {
@@ -311,11 +330,11 @@ fun HomeScreen(
                         mediaSectionItem("Top Rated TV Series", state.topRatedTv, "top_rated_tv", onMediaClick, onSeeAllCategory)
                     }
                     "Anime" -> {
-                        mediaSectionItem("Trending Anime", state.trendingAnime, "trending_anime", onMediaClick, onSeeAllCategory)
-                        mediaSectionItem("New Season Anime", state.newSeasonAnime, "new_season_anime", onMediaClick, onSeeAllCategory)
-                        mediaSectionItem("Popular Anime", state.popularAnime, "popular_anime", onMediaClick, onSeeAllCategory)
-                        mediaSectionItem("Japanese Anime", state.japaneseAnime, "japanese_anime", onMediaClick, onSeeAllCategory)
-                        mediaSectionItem("Chinese Anime & Donghua", state.chineseAnime, "chinese_anime", onMediaClick, onSeeAllCategory)
+                        animeHomeSections(
+                            state = state,
+                            onMediaClick = onMediaClick,
+                            onSeeAllCategory = onSeeAllCategory
+                        )
                     }
                     "Drama" -> {
                         mediaSectionItem("K-Drama", state.kDrama, "k_drama", onMediaClick, onSeeAllCategory)
@@ -449,7 +468,7 @@ fun HomeScreen(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.mediaSectionItem(
+internal fun androidx.compose.foundation.lazy.LazyListScope.mediaSectionItem(
     title: String,
     items: List<MediaItem>,
     categoryKey: String,

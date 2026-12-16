@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HomeUiState(
     val selectedCategory: String = "Movies",
@@ -79,6 +80,21 @@ data class HomeUiState(
     val popularAnime: List<MediaItem> = emptyList(),
     val japaneseAnime: List<MediaItem> = emptyList(),
     val chineseAnime: List<MediaItem> = emptyList(),
+    val hallOfFameAnime: List<MediaItem> = emptyList(),
+    val actionAnime: List<MediaItem> = emptyList(),
+    val fantasyAnime: List<MediaItem> = emptyList(),
+    val romanceAnime: List<MediaItem> = emptyList(),
+    val darkMysteryAnime: List<MediaItem> = emptyList(),
+    val comedyAnime: List<MediaItem> = emptyList(),
+    val actionAnimeMovies: List<MediaItem> = emptyList(),
+    val fantasyAnimeMovies: List<MediaItem> = emptyList(),
+    val studioPosters: Map<String, List<String>> = emptyMap(),
+    val seasonPosters: Map<String, List<String>> = emptyMap(),
+    val exploreAnimeCatalog: List<MediaItem> = emptyList(),
+    val exploreAnimePage: Int = 0,
+    val exploreAnimeHasMore: Boolean = true,
+    val exploreAnimeTotalCount: Int = 0,
+    val isLoadingMoreAnimeCatalog: Boolean = false,
 
     val kDrama: List<MediaItem> = emptyList(),
     val chineseDrama: List<MediaItem> = emptyList(),
@@ -853,17 +869,27 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
             }
             try {
                 coroutineScope {
-                    val trendingAnimeDef = async(Dispatchers.IO) { repository.getTrendingAnime() }
-                    val newSeasonAnimeDef = async(Dispatchers.IO) { repository.getNewSeasonAnime() }
-                    val popularAnimeDef = async(Dispatchers.IO) { repository.getPopularAnime() }
+                    val bundleDef = async(Dispatchers.IO) { repository.getAnimeHomeBundle() }
+                    val exploreDef = async(Dispatchers.IO) { repository.getExploreAnimeCatalog(page = 1, perPage = 24) }
                     val japaneseAnimeDef = async(Dispatchers.IO) { repository.getJapaneseAnime() }
                     val chineseAnimeDef = async(Dispatchers.IO) { repository.getChineseAnime() }
 
-                    val trendingAnime = trendingAnimeDef.await()
-                    val newSeasonAnime = newSeasonAnimeDef.await()
-                    val popularAnime = popularAnimeDef.await()
+                    val bundle = bundleDef.await()
+                    val explorePage1 = exploreDef.await()
                     val japaneseAnime = japaneseAnimeDef.await()
                     val chineseAnime = chineseAnimeDef.await()
+
+                    val trendingAnime = bundle.top10Trending.ifEmpty { repository.getTrendingAnime() }
+                    val newSeasonAnime = bundle.latestReleased.ifEmpty { repository.getNewSeasonAnime() }
+                    val popularAnime = bundle.actionPulse.ifEmpty { repository.getPopularAnime() }
+                    val hallOfFame = bundle.hallOfFame
+                    val actionAnime = bundle.actionPulse
+                    val fantasyAnime = bundle.fantasyRealm
+                    val romanceAnime = bundle.pureRomance
+                    val darkMystery = bundle.darkThrills
+                    val comedyAnime = bundle.comedyZone
+                    val actionMovies = bundle.actionMovies
+                    val fantasyMovies = bundle.fantasyMovies
 
                     val isAnimeActive = _uiState.value.selectedCategory == "Anime"
                     val finalHeroItems = if (isAnimeActive) extractFeatured(trendingAnime, popularAnime) else _uiState.value.heroItems
@@ -878,6 +904,20 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                         popularAnime = popularAnime,
                         japaneseAnime = japaneseAnime,
                         chineseAnime = chineseAnime,
+                        hallOfFameAnime = hallOfFame,
+                        actionAnime = actionAnime,
+                        fantasyAnime = fantasyAnime,
+                        romanceAnime = romanceAnime,
+                        darkMysteryAnime = darkMystery,
+                        comedyAnime = comedyAnime,
+                        actionAnimeMovies = actionMovies,
+                        fantasyAnimeMovies = fantasyMovies,
+                        studioPosters = bundle.studioPosters,
+                        seasonPosters = bundle.seasonPosters,
+                        exploreAnimeCatalog = explorePage1.first,
+                        exploreAnimePage = if (explorePage1.first.isNotEmpty()) 1 else 0,
+                        exploreAnimeHasMore = explorePage1.second,
+                        exploreAnimeTotalCount = explorePage1.third,
                         isLoading = if (isAnimeActive) false else _uiState.value.isLoading
                     )
                     if (isAnimeActive) {
@@ -888,6 +928,31 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                 if (_uiState.value.selectedCategory == "Anime") {
                     _uiState.value = _uiState.value.copy(isLoading = false)
                 }
+            }
+        }
+    }
+
+    fun loadNextExploreAnimePage() {
+        val snapshot = _uiState.value
+        if (snapshot.selectedCategory != "Anime") return
+        if (snapshot.isLoadingMoreAnimeCatalog || !snapshot.exploreAnimeHasMore) return
+        val nextPage = snapshot.exploreAnimePage + 1
+        _uiState.value = snapshot.copy(isLoadingMoreAnimeCatalog = true)
+        viewModelScope.launch {
+            try {
+                val (newItems, hasMore, total) = withContext(Dispatchers.IO) {
+                    repository.getExploreAnimeCatalog(page = nextPage, perPage = 24)
+                }
+                val combined = (_uiState.value.exploreAnimeCatalog + newItems).distinctBy { it.id }
+                _uiState.value = _uiState.value.copy(
+                    exploreAnimeCatalog = combined,
+                    exploreAnimePage = nextPage,
+                    exploreAnimeHasMore = hasMore && newItems.isNotEmpty(),
+                    exploreAnimeTotalCount = if (total > 0) total else _uiState.value.exploreAnimeTotalCount,
+                    isLoadingMoreAnimeCatalog = false
+                )
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(isLoadingMoreAnimeCatalog = false)
             }
         }
     }

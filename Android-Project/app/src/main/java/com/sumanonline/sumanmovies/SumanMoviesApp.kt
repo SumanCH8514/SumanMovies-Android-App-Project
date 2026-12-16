@@ -23,6 +23,8 @@ import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClie
 import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
+import com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient
+import com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import com.sumanonline.sumanmovies.data.repository.PlaybackResolver
@@ -77,6 +79,12 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
     lateinit var hiStreamClient: HiStreamMobileClient
         private set
 
+    lateinit var uhdMoviesClient: UHDMoviesMobileClient
+        private set
+
+    lateinit var vegaMoviezClient: VegaMoviezMobileClient
+        private set
+
     lateinit var downloadManager: AppDownloadManager
         private set
 
@@ -126,6 +134,10 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
 
         database = AppDatabase.getInstance(this)
         preferencesManager = AppPreferencesManager(this)
+        com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.init(this, BuildConfig.BACKEND_BASE_URL)
+        appScope.launch(Dispatchers.IO) {
+            com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.syncIfNeeded()
+        }
         updateManager = AppUpdateManager()
         tmdbRepository = TmdbRepository(apiKey = BuildConfig.TMDB_API_KEY)
         backendRepository = BackendRepository(baseUrl = BuildConfig.BACKEND_BASE_URL)
@@ -138,6 +150,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         moviesModClient = MoviesModMobileClient()
         animeXinClient = AnimeXinMobileClient()
         hiStreamClient = HiStreamMobileClient()
+        uhdMoviesClient = UHDMoviesMobileClient()
+        vegaMoviezClient = VegaMoviezMobileClient()
         downloadManager = AppDownloadManager(this, database.downloadDao(), preferencesManager)
         serverSelectionManager = ServerSelectionManager(this)
         val searchHistoryManager = com.sumanonline.sumanmovies.data.repository.SearchHistoryManager(this)
@@ -163,7 +177,9 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             moviesLeechClient = moviesLeechClient,
             moviesModClient = moviesModClient,
             animeXinClient = animeXinClient,
-            hiStreamClient = hiStreamClient
+            hiStreamClient = hiStreamClient,
+            uhdMoviesClient = uhdMoviesClient,
+            vegaMoviezClient = vegaMoviezClient
         )
         mediaRepository = MediaRepository(
             database = database,
@@ -182,7 +198,10 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             moviesModClient = moviesModClient,
             animeXinClient = animeXinClient,
             hiStreamClient = hiStreamClient,
-            userSyncManager = userSyncManager
+            uhdMoviesClient = uhdMoviesClient,
+            vegaMoviezClient = vegaMoviezClient,
+            userSyncManager = userSyncManager,
+            preferencesManager = preferencesManager
         )
     }
 
@@ -192,12 +211,14 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
                 val request = chain.request()
                 val host = request.url.host
                 val newRequestBuilder = request.newBuilder()
-                if (host.contains("animexin.dev")) {
+                val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin", "animexin.dev")
+                val xPrimeHubHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("XPrimeHub", "xprimehub.rest")
+                if (host.contains(animeXinHost, ignoreCase = true) || host.contains("animexin", ignoreCase = true)) {
                     newRequestBuilder.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                    newRequestBuilder.header("Referer", "https://animexin.dev/")
-                } else if (host.contains("imgbb.fit", ignoreCase = true) || host.contains("xprimehub.rest", ignoreCase = true)) {
+                    newRequestBuilder.header("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", "https://animexin.dev", keepTrailingSlash = true))
+                } else if (host.contains("imgbb.fit", ignoreCase = true) || host.contains(xPrimeHubHost, ignoreCase = true) || host.contains("xprimehub", ignoreCase = true)) {
                     newRequestBuilder.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                    newRequestBuilder.header("Referer", "https://xprimehub.rest/")
+                    newRequestBuilder.header("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("XPrimeHub", "https://xprimehub.rest", keepTrailingSlash = true))
                 }
                 chain.proceed(newRequestBuilder.build())
             }

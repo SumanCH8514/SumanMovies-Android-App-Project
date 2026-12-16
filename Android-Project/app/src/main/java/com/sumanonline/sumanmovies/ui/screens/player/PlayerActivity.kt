@@ -179,6 +179,17 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.syncCastOnPhoneUnlock()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.syncCastOnPhoneUnlock()
+    }
+
     override fun onStop() {
         super.onStop()
         val isCasting = viewModel.castState.value.isCasting

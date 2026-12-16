@@ -64,7 +64,7 @@ data class PlayerAudioTrack(
     val isSelected: Boolean,
     val isSupported: Boolean = true,
     val mimeType: String? = null,
-    val mediaTrackGroup: TrackGroup,
+    val mediaTrackGroup: TrackGroup? = null,
     val trackIndex: Int
 )
 
@@ -764,7 +764,8 @@ class ExoPlayerManager(private val context: Context) {
             targetIndex = idx
         }
 
-        val override = TrackSelectionOverride(targetGroup, targetIndex)
+        val resolvedGroup = targetGroup ?: return
+        val override = TrackSelectionOverride(resolvedGroup, targetIndex)
         val resolvedLang = resolveAudioLanguageCode(track.language, track.label, track.displayName)
 
         val paramsBuilder = (player.trackSelectionParameters as? DefaultTrackSelector.Parameters)?.buildUpon()

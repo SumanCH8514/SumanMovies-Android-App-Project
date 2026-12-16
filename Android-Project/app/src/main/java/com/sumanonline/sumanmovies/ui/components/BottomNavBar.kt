@@ -3,7 +3,9 @@ package com.sumanonline.sumanmovies.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -44,15 +46,23 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.ui.navigation.Screen
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
+import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalBlurGlassEnabled
+import com.sumanonline.sumanmovies.ui.theme.LocalBottomBarStyle
+import com.sumanonline.sumanmovies.ui.theme.LocalShowLabels
+import kotlin.math.roundToInt
 
 sealed class NavTab(
     val route: String,
@@ -82,27 +92,73 @@ fun BottomNavBar(
         NavTab.Profile
     )
     val accent = LocalAppAccent.current.color
-    val topBorderColor = BorderDark
+    val barStyle = LocalBottomBarStyle.current
+    val blurGlass = LocalBlurGlassEnabled.current
+    val showLabels = LocalShowLabels.current
+    val speedScale = LocalAnimationSpeedScale.current
+    val animMs = (180 * speedScale).roundToInt().coerceAtLeast(0)
+    val topBorderColor = if (barStyle.hasGlow) accent.copy(alpha = 0.45f) else BorderDark
+    val surfaceColor = if (blurGlass) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
 
-    Box(
-        modifier = modifier
+    val containerModifier = if (barStyle.isFloating) {
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .shadow(
+                elevation = if (barStyle.hasGlow) 14.dp else 8.dp,
+                shape = RoundedCornerShape(28.dp),
+                ambientColor = if (barStyle.hasGlow) accent else Color.Black,
+                spotColor = if (barStyle.hasGlow) accent else Color.Black
+            )
+            .clip(RoundedCornerShape(28.dp))
+            .background(surfaceColor)
+            .border(
+                BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.horizontalGradient(
+                        if (barStyle.hasGlow) {
+                            listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.65f), accent.copy(alpha = 0.35f))
+                        } else {
+                            listOf(BorderDark, BorderDark.copy(alpha = 0.6f), BorderDark)
+                        }
+                    )
+                ),
+                RoundedCornerShape(28.dp)
+            )
+            .height(if (showLabels) 62.dp else 54.dp)
+    } else {
+        modifier
             .fillMaxWidth()
             .drawBehind {
+                if (barStyle.hasGlow) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent)
+                        )
+                    )
+                }
                 drawLine(
                     color = topBorderColor,
                     start = Offset(0f, 0f),
                     end = Offset(size.width, 0f),
-                    strokeWidth = 1f
+                    strokeWidth = if (barStyle.hasGlow) 2f else 1f
                 )
             }
-            .background(MaterialTheme.colorScheme.surface)
+            .background(surfaceColor)
             .navigationBarsPadding()
-            .height(58.dp)
-    ) {
+            .height(if (showLabels) 62.dp else 56.dp)
+    }
+
+    Box(modifier = containerModifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .fillMaxHeight(),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -111,23 +167,23 @@ fun BottomNavBar(
                 val interactionSource = remember { MutableInteractionSource() }
 
                 val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) accent.copy(alpha = 0.16f) else Color.Transparent,
-                    animationSpec = tween(durationMillis = 180),
+                    targetValue = if (isSelected) accent.copy(alpha = if (barStyle.hasGlow) 0.22f else 0.16f) else Color.Transparent,
+                    animationSpec = tween(durationMillis = animMs),
                     label = "navPillBg"
                 )
                 val iconTint by animateColorAsState(
                     targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = animMs),
                     label = "navIconTint"
                 )
                 val iconScale by animateFloatAsState(
                     targetValue = if (isSelected) 1.05f else 1.0f,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = animMs),
                     label = "navIconScale"
                 )
                 val dotAlpha by animateFloatAsState(
                     targetValue = if (isSelected) 1f else 0f,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = tween(durationMillis = animMs),
                     label = "navDotAlpha"
                 )
 
@@ -189,14 +245,26 @@ fun BottomNavBar(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(3.dp)
-                            .clip(CircleShape)
-                            .alpha(dotAlpha)
-                            .background(accent)
-                    )
+                    if (showLabels) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            color = iconTint,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(3.dp)
+                                .clip(CircleShape)
+                                .alpha(dotAlpha)
+                                .background(accent)
+                        )
+                    }
                 }
             }
         }

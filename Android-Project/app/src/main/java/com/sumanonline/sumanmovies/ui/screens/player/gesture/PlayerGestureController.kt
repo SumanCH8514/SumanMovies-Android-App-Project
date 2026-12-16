@@ -62,6 +62,12 @@ class PlayerGestureStateHolder(
     private var singleTapJob: Job? = null
     private var initialGestureValue: Float = 0.5f
 
+    @Volatile
+    private var suppressExternalBroadcastSyncUntilMs: Long = 0L
+
+    var onVolumeGestureFractionChanged: ((Float) -> Unit)? = null
+    var onHardwareVolumeFractionChanged: ((Float) -> Unit)? = null
+
     fun startPendingTouch(zone: GestureZone) {
         if (zone == GestureZone.LEFT) {
             brightnessController.captureOriginalIfNeeded()
@@ -138,6 +144,7 @@ class PlayerGestureStateHolder(
                     isFixedVolumeDevice = volumeController.isVolumeFixed(),
                     isIndicatorVisible = true
                 )
+                onVolumeGestureFractionChanged?.invoke(trackedFraction)
             }
             else -> Unit
         }
@@ -173,6 +180,22 @@ class PlayerGestureStateHolder(
             volumePercent = percent,
             isVolumeMuted = muted,
             isFixedVolumeDevice = volumeController.isVolumeFixed()
+        )
+        if (System.currentTimeMillis() > suppressExternalBroadcastSyncUntilMs &&
+            uiState.phase != PlayerGesturePhase.VOLUME_ADJUSTING
+        ) {
+            onHardwareVolumeFractionChanged?.invoke(fraction)
+        }
+    }
+
+    fun applyRemoteVolumeSync(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        suppressExternalBroadcastSyncUntilMs = System.currentTimeMillis() + 600L
+        volumeController.syncToFractionSilently(clamped)
+        uiState = uiState.copy(
+            volumeFraction = clamped,
+            volumePercent = GestureMath.fractionToPercent(clamped),
+            isVolumeMuted = clamped <= 0.01f
         )
     }
 

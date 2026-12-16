@@ -318,6 +318,57 @@ app.get("/api/v1/providers", (c) => {
   });
 });
 
+app.get("/api/v1/providers/domains", (c) => {
+  const defaults: Record<string, string> = {
+    Play4U: "https://play4u.org/",
+    HDHub4u: "https://new15.hdhub4u.cl/",
+    "4KHDHub": "https://4khdhub.one/",
+    Dramachi: "https://api.nodeobjects.com/",
+    ReAnime: "https://reanime.wtf/",
+    KMDL: "https://kmdl.eu.org/",
+    MoviesLeech: "https://moviesleech.help/",
+    MoviesMod: "https://moviesmod.fi/",
+    AnimeXin: "https://animexin.dev/",
+    HiStream: "https://histream.lol/",
+    Nxsha: "https://nxsha.space/",
+    XPrimeHub: "https://xprimehub.rest/",
+    UHDMovies: "https://uhdmovies.forum/",
+  };
+
+  const envObj = (c.env || {}) as Record<string, unknown>;
+  const raw = envObj.PROVIDERS ?? envObj.providers;
+  let parsed: Record<string, string> = {};
+
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    try {
+      const candidate = JSON.parse(raw);
+      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+        parsed = candidate as Record<string, string>;
+      }
+    } catch {
+    }
+  } else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    parsed = raw as Record<string, string>;
+  }
+
+  const envProviders: Record<string, string> = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    if (typeof v === "string" && v.trim().startsWith("http")) {
+      envProviders[k.trim()] = v.trim();
+    }
+  }
+
+  const hasEnvProviders = Object.keys(envProviders).length > 0;
+  const providers = hasEnvProviders ? envProviders : defaults;
+
+  c.header("Cache-Control", "public, max-age=300");
+  return c.json({
+    providers,
+    source: hasEnvProviders ? "env" : "default",
+    ttlSeconds: 21600,
+  });
+});
+
 app.route("/api/v1/search", searchRouter);
 app.route("/api/v1/media", mediaRouter);
 app.route("/api/v1/streams", streamsRouter);

@@ -25,22 +25,38 @@ val RawBorderLight = Color(0xFFCBD5E1)
 val BgDark: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (LocalThemeIsDark.current) RawBgDark else RawBgLight
+    get() = when {
+        !LocalThemeIsDark.current -> RawBgLight
+        LocalAmoledBlack.current -> Color.Black
+        else -> RawBgDark
+    }
 
 val SurfaceDark: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (LocalThemeIsDark.current) RawSurfaceDark else RawSurfaceLight
+    get() = when {
+        !LocalThemeIsDark.current -> RawSurfaceLight
+        LocalAmoledBlack.current -> Color.Black
+        else -> RawSurfaceDark
+    }
 
 val CardDark: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (LocalThemeIsDark.current) RawCardDark else RawCardLight
+    get() = when {
+        !LocalThemeIsDark.current -> RawCardLight
+        LocalAmoledBlack.current -> Color(0xFF0A0A0E)
+        else -> RawCardDark
+    }
 
 val CardElevated: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (LocalThemeIsDark.current) RawCardElevated else RawCardElevatedLight
+    get() = when {
+        !LocalThemeIsDark.current -> RawCardElevatedLight
+        LocalAmoledBlack.current -> Color(0xFF121218)
+        else -> RawCardElevated
+    }
 
 val TextPrimary: Color
     @Composable

@@ -25,6 +25,7 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,31 @@ data class CastDeviceItem(
     val isConnecting: Boolean
 )
 
+data class CastAudioTrack(
+    val id: Long,
+    val language: String?,
+    val name: String,
+    val isSelected: Boolean
+)
+
+data class ActiveCastSnapshot(
+    val mediaId: String,
+    val title: String,
+    val mediaTypeName: String,
+    val posterUrl: String?,
+    val backdropUrl: String?,
+    val releaseYear: String?,
+    val tmdbId: Int?,
+    val season: Int,
+    val episode: Int,
+    val episodeTitle: String?,
+    val serverName: String?,
+    val serverDisplayName: String?,
+    val currentStream: StreamSource?,
+    val availableStreams: List<StreamSource>,
+    val subtitles: List<SubtitleTrack>
+)
+
 data class CastUiState(
     val isCastSupported: Boolean = false,
     val isDiscovering: Boolean = false,
@@ -58,7 +84,16 @@ data class CastUiState(
     val remoteDurationMs: Long = 0L,
     val remoteVolume: Float = 1f,
     val remoteIsEnded: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val remoteMediaId: String? = null,
+    val remoteSeason: Int = 0,
+    val remoteEpisode: Int = 0,
+    val remoteEpisodeTitle: String? = null,
+    val remoteServerName: String? = null,
+    val remoteQuality: String? = null,
+    val remoteMirrorName: String? = null,
+    val remoteArtworkUrl: String? = null,
+    val remoteAudioTracks: List<CastAudioTrack> = emptyList()
 )
 
 class CastManager private constructor(context: Context) {
@@ -87,11 +122,45 @@ class CastManager private constructor(context: Context) {
     private var onMediaErrorCallback: (() -> Unit)? = null
     private var proxyWatchdogJob: Job? = null
 
+    private val castSessionListener = object : com.google.android.gms.cast.Cast.Listener() {
+        override fun onVolumeChanged() {
+            val session = activeSession ?: return
+            val vol = session.volume.toFloat().coerceIn(0f, 1f)
+            if (kotlin.math.abs(_castState.value.remoteVolume - vol) > 0.01f) {
+                _castState.value = _castState.value.copy(remoteVolume = vol)
+            }
+        }
+    }
+
+    @Volatile
+    var activeCastSnapshot: ActiveCastSnapshot? = null
+        private set
+
+    fun updateActiveSnapshot(snapshot: ActiveCastSnapshot) {
+        activeCastSnapshot = snapshot
+        val art = snapshot.posterUrl ?: snapshot.backdropUrl
+        if (!art.isNullOrBlank() && _castState.value.remoteArtworkUrl != art) {
+            _castState.value = _castState.value.copy(remoteArtworkUrl = art)
+        }
+    }
+
+    @Volatile
+    private var lastValidRemotePositionMs: Long = 0L
+
+    @Volatile
+    private var sessionEndedNotified: Boolean = false
+
     private val progressListener = RemoteMediaClient.ProgressListener { progressMs, durationMs ->
         val current = _castState.value
+        val safeProgress = if (progressMs > 0L) {
+            lastValidRemotePositionMs = progressMs
+            progressMs
+        } else {
+            current.remotePositionMs
+        }
         _castState.value = current.copy(
-            remotePositionMs = progressMs.coerceAtLeast(0L),
-            remoteDurationMs = durationMs.coerceAtLeast(0L)
+            remotePositionMs = safeProgress.coerceAtLeast(0L),
+            remoteDurationMs = if (durationMs > 0L) durationMs else current.remoteDurationMs
         )
     }
 
@@ -110,21 +179,76 @@ class CastManager private constructor(context: Context) {
                 idleReason == MediaStatus.IDLE_REASON_ERROR
 
             val pos = client.approximateStreamPosition.coerceAtLeast(0L)
+            if (pos > 0L) {
+                lastValidRemotePositionMs = pos
+            }
             val dur = client.streamDuration.coerceAtLeast(0L)
             val vol = (activeSession?.volume ?: 1.0).toFloat().coerceIn(0f, 1f)
 
+            val custom = status?.mediaInfo?.customData
+            val customMediaId = custom?.optString("mediaId")?.takeIf { it.isNotBlank() }
+            val customSeason = custom?.optInt("season", 0) ?: 0
+            val customEpisode = custom?.optInt("episode", 0) ?: 0
+            val customEpTitle = custom?.optString("episodeTitle")?.takeIf { it.isNotBlank() }
+            val customServer = custom?.optString("serverName")?.takeIf { it.isNotBlank() }
+            val customQuality = custom?.optString("quality")?.takeIf { it.isNotBlank() }
+            val customMirror = custom?.optString("mirrorName")?.takeIf { it.isNotBlank() }
+            val remoteTitle = status?.mediaInfo?.metadata?.getString(MediaMetadata.KEY_TITLE)?.takeIf { it.isNotBlank() }
+            val remoteArt = status?.mediaInfo?.metadata?.images?.firstOrNull()?.url?.toString()?.takeIf { it.isNotBlank() }
+            val activeIds = status?.activeTrackIds?.toSet() ?: emptySet()
+            val parsedAudioTracks = status?.mediaInfo?.mediaTracks
+                ?.filter { it.type == MediaTrack.TYPE_AUDIO }
+                ?.mapIndexed { idx, mt ->
+                    val name = mt.name?.takeIf { it.isNotBlank() }
+                        ?: mt.language?.uppercase()?.takeIf { it.isNotBlank() }
+                        ?: "Audio ${idx + 1}"
+                    CastAudioTrack(
+                        id = mt.id,
+                        language = mt.language,
+                        name = name,
+                        isSelected = activeIds.contains(mt.id)
+                    )
+                }
+                ?: emptyList()
+
             val prev = _castState.value
+            if (prev.remoteIsBuffering &&
+                !prev.remoteMediaId.isNullOrBlank() &&
+                !customMediaId.isNullOrBlank() &&
+                customMediaId != prev.remoteMediaId
+            ) {
+                return
+            }
+            if (prev.remoteIsBuffering &&
+                prev.remoteSeason > 0 &&
+                prev.remoteEpisode > 0 &&
+                customSeason > 0 &&
+                customEpisode > 0 &&
+                (customSeason != prev.remoteSeason || customEpisode != prev.remoteEpisode)
+            ) {
+                return
+            }
             if (isPlaying || isError) {
                 proxyWatchdogJob?.cancel()
             }
             _castState.value = prev.copy(
+                castingTitle = remoteTitle ?: prev.castingTitle,
                 remoteIsPlaying = isPlaying,
                 remoteIsBuffering = if (isError) false else isBuffering,
                 remotePositionMs = if (pos > 0L) pos else prev.remotePositionMs,
                 remoteDurationMs = if (dur > 0L) dur else prev.remoteDurationMs,
                 remoteVolume = vol,
                 remoteIsEnded = isEnded,
-                errorMessage = if (isError) "TV cannot play this stream format. Trying another source..." else prev.errorMessage
+                errorMessage = if (isError) "TV cannot play this stream format. Trying another source..." else prev.errorMessage,
+                remoteMediaId = customMediaId ?: prev.remoteMediaId,
+                remoteSeason = if (customSeason > 0) customSeason else prev.remoteSeason,
+                remoteEpisode = if (customEpisode > 0) customEpisode else prev.remoteEpisode,
+                remoteEpisodeTitle = customEpTitle ?: prev.remoteEpisodeTitle,
+                remoteServerName = customServer ?: prev.remoteServerName,
+                remoteQuality = customQuality ?: prev.remoteQuality,
+                remoteMirrorName = customMirror ?: prev.remoteMirrorName,
+                remoteArtworkUrl = remoteArt ?: prev.remoteArtworkUrl,
+                remoteAudioTracks = if (parsedAudioTracks.isNotEmpty()) parsedAudioTracks else prev.remoteAudioTracks
             )
 
             if (isError && prev.isCasting) {
@@ -181,9 +305,7 @@ class CastManager private constructor(context: Context) {
         override fun onSessionEnding(session: CastSession) {}
 
         override fun onSessionEnded(session: CastSession, error: Int) {
-            val lastPos = _castState.value.remotePositionMs
-            detachSession()
-            onSessionEndedCallback?.invoke(lastPos)
+            notifySessionEndedIfNeeded()
         }
 
         override fun onSessionResuming(session: CastSession, sessionId: String) {
@@ -303,14 +425,33 @@ class CastManager private constructor(context: Context) {
 
     fun disconnect() {
         mainHandler.post {
-            val lastPos = _castState.value.remotePositionMs
+            val lastPos = captureLastPositionMs()
             try {
                 castContext?.sessionManager?.endCurrentSession(true)
             } catch (_: Exception) {}
             try {
                 mediaRouter?.unselect(MediaRouter.UNSELECT_REASON_DISCONNECTED)
             } catch (_: Exception) {}
-            detachSession()
+            notifySessionEndedIfNeeded(explicitPosMs = lastPos)
+        }
+    }
+
+    private fun captureLastPositionMs(): Long {
+        val clientPos = try {
+            activeRemoteClient?.approximateStreamPosition?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Exception) {
+            0L
+        }
+        return maxOf(clientPos, _castState.value.remotePositionMs, lastValidRemotePositionMs)
+    }
+
+    private fun notifySessionEndedIfNeeded(explicitPosMs: Long? = null) {
+        if (sessionEndedNotified) return
+        val lastPos = maxOf(explicitPosMs ?: 0L, captureLastPositionMs())
+        val wasActive = activeSession != null || _castState.value.isCasting || lastPos > 0L
+        sessionEndedNotified = true
+        detachSession()
+        if (wasActive) {
             onSessionEndedCallback?.invoke(lastPos)
         }
     }
@@ -322,8 +463,32 @@ class CastManager private constructor(context: Context) {
         subtitleText: String?,
         posterUrl: String?,
         backdropUrl: String?,
-        startPositionMs: Long
+        startPositionMs: Long,
+        mediaId: String? = null,
+        season: Int = 0,
+        episode: Int = 0,
+        episodeTitle: String? = null,
+        serverName: String? = null
     ) {
+        val safeInitialStart = startPositionMs.coerceAtLeast(0L)
+        lastValidRemotePositionMs = safeInitialStart
+        _castState.value = _castState.value.copy(
+            castingTitle = title,
+            remoteIsBuffering = true,
+            remoteIsPlaying = false,
+            remoteIsEnded = false,
+            errorMessage = null,
+            remotePositionMs = safeInitialStart,
+            remoteDurationMs = 0L,
+            remoteMediaId = mediaId ?: _castState.value.remoteMediaId,
+            remoteSeason = if (season > 0) season else _castState.value.remoteSeason,
+            remoteEpisode = if (episode > 0) episode else _castState.value.remoteEpisode,
+            remoteEpisodeTitle = episodeTitle ?: _castState.value.remoteEpisodeTitle,
+            remoteServerName = serverName ?: _castState.value.remoteServerName,
+            remoteQuality = stream.quality.ifBlank { null },
+            remoteMirrorName = stream.mirrorName,
+            remoteArtworkUrl = posterUrl ?: backdropUrl ?: _castState.value.remoteArtworkUrl
+        )
         ioScope.launch {
             proxyWatchdogJob?.cancel()
             proxyServer.clearRegistrations()
@@ -376,13 +541,23 @@ class CastManager private constructor(context: Context) {
                     needsProxy -> proxyServer.registerSubtitle(sub.url, nonInternalHeaders)
                     else -> null
                 } ?: return@mapIndexedNotNull null
-                MediaTrack.Builder((idx + 1).toLong(), MediaTrack.TYPE_TEXT)
+                MediaTrack.Builder((1000 + idx).toLong(), MediaTrack.TYPE_TEXT)
                     .setName(sub.label.ifBlank { sub.language })
                     .setSubtype(MediaTrack.SUBTYPE_SUBTITLES)
                     .setContentId(trackUrl)
                     .setContentType("text/vtt")
                     .setLanguage(sub.language.take(5).ifBlank { "en" })
                     .build()
+            }
+
+            val customData = JSONObject().apply {
+                if (!mediaId.isNullOrBlank()) put("mediaId", mediaId)
+                if (season > 0) put("season", season)
+                if (episode > 0) put("episode", episode)
+                if (!episodeTitle.isNullOrBlank()) put("episodeTitle", episodeTitle)
+                if (!serverName.isNullOrBlank()) put("serverName", serverName)
+                if (stream.quality.isNotBlank()) put("quality", stream.quality)
+                if (!stream.mirrorName.isNullOrBlank()) put("mirrorName", stream.mirrorName)
             }
 
             val mediaInfo = MediaInfo.Builder(castUrl)
@@ -398,6 +573,7 @@ class CastManager private constructor(context: Context) {
                     }
                 }
                 .setMetadata(metadata)
+                .setCustomData(customData)
                 .build()
 
             val loadRequest = MediaLoadRequestData.Builder()
@@ -410,12 +586,21 @@ class CastManager private constructor(context: Context) {
                 val session = activeSession ?: castContext?.sessionManager?.currentCastSession
                 val client = session?.remoteMediaClient ?: activeRemoteClient ?: return@post
 
+                val safeStart = startPositionMs.coerceAtLeast(0L)
+                lastValidRemotePositionMs = safeStart
                 _castState.value = _castState.value.copy(
                     castingTitle = title,
                     remoteIsBuffering = true,
                     remoteIsEnded = false,
                     errorMessage = null,
-                    remotePositionMs = startPositionMs.coerceAtLeast(0L)
+                    remotePositionMs = safeStart,
+                    remoteMediaId = mediaId ?: _castState.value.remoteMediaId,
+                    remoteSeason = if (season > 0) season else _castState.value.remoteSeason,
+                    remoteEpisode = if (episode > 0) episode else _castState.value.remoteEpisode,
+                    remoteEpisodeTitle = episodeTitle ?: _castState.value.remoteEpisodeTitle,
+                    remoteServerName = serverName ?: _castState.value.remoteServerName,
+                    remoteQuality = stream.quality.ifBlank { null },
+                    remoteMirrorName = stream.mirrorName
                 )
                 client.load(loadRequest).setResultCallback { result ->
                     if (!result.status.isSuccess) {
@@ -470,13 +655,21 @@ class CastManager private constructor(context: Context) {
     fun seekTo(positionMs: Long) {
         mainHandler.post {
             val client = activeRemoteClient ?: return@post
-            client.seek(positionMs.coerceAtLeast(0L))
-            _castState.value = _castState.value.copy(remotePositionMs = positionMs.coerceAtLeast(0L))
+            val safePos = positionMs.coerceAtLeast(0L)
+            lastValidRemotePositionMs = safePos
+            client.seek(safePos)
+            _castState.value = _castState.value.copy(remotePositionMs = safePos)
         }
     }
 
     fun seekRelative(deltaMs: Long) {
-        val target = (_castState.value.remotePositionMs + deltaMs).coerceAtLeast(0L)
+        val current = maxOf(_castState.value.remotePositionMs, lastValidRemotePositionMs)
+        val dur = _castState.value.remoteDurationMs
+        val target = if (dur > 0L) {
+            (current + deltaMs).coerceIn(0L, dur)
+        } else {
+            (current + deltaMs).coerceAtLeast(0L)
+        }
         seekTo(target)
     }
 
@@ -539,7 +732,11 @@ class CastManager private constructor(context: Context) {
     }
 
     private fun attachSession(session: CastSession) {
+        sessionEndedNotified = false
+        lastValidRemotePositionMs = 0L
+        activeSession?.removeCastListener(castSessionListener)
         activeSession = session
+        session.addCastListener(castSessionListener)
         activeRemoteClient?.unregisterCallback(remoteMediaCallback)
         activeRemoteClient?.removeProgressListener(progressListener)
 
@@ -567,7 +764,160 @@ class CastManager private constructor(context: Context) {
             true
         )
         refreshRoutes()
+        remoteMediaCallback.onStatusUpdated()
+        client?.requestStatus()
         onSessionConnectedCallback?.invoke()
+    }
+
+    fun hasActiveRemoteMedia(forMediaId: String? = null): Boolean {
+        val client = activeRemoteClient ?: activeSession?.remoteMediaClient ?: return false
+        val status = client.mediaStatus ?: return false
+        val ps = status.playerState
+        val active = ps == MediaStatus.PLAYER_STATE_PLAYING ||
+            ps == MediaStatus.PLAYER_STATE_PAUSED ||
+            ps == MediaStatus.PLAYER_STATE_BUFFERING ||
+            ps == MediaStatus.PLAYER_STATE_LOADING
+        if (!active) return false
+        if (forMediaId.isNullOrBlank()) return true
+        val remoteId = status.mediaInfo?.customData?.optString("mediaId")?.takeIf { it.isNotBlank() }
+        return if (remoteId != null) {
+            remoteId == forMediaId
+        } else {
+            activeCastSnapshot?.mediaId == forMediaId
+        }
+    }
+
+    fun stopAndPrepareForNewMedia(mediaId: String, title: String, artworkUrl: String?) {
+        proxyWatchdogJob?.cancel()
+        proxyWatchdogJob = null
+        proxyServer.clearRegistrations()
+        activeCastSnapshot = null
+        lastValidRemotePositionMs = 0L
+        _castState.value = _castState.value.copy(
+            castingTitle = title,
+            remoteIsPlaying = false,
+            remoteIsBuffering = true,
+            remoteIsEnded = false,
+            remotePositionMs = 0L,
+            remoteDurationMs = 0L,
+            errorMessage = null,
+            remoteMediaId = mediaId,
+            remoteSeason = 0,
+            remoteEpisode = 0,
+            remoteEpisodeTitle = null,
+            remoteAudioTracks = emptyList(),
+            remoteArtworkUrl = artworkUrl
+        )
+        mainHandler.post {
+            val client = activeRemoteClient ?: activeSession?.remoteMediaClient ?: return@post
+            val ps = client.mediaStatus?.playerState
+            if (ps == MediaStatus.PLAYER_STATE_PLAYING ||
+                ps == MediaStatus.PLAYER_STATE_PAUSED ||
+                ps == MediaStatus.PLAYER_STATE_BUFFERING ||
+                ps == MediaStatus.PLAYER_STATE_LOADING
+            ) {
+                client.stop()
+            }
+        }
+    }
+
+    fun syncRemotePlaybackState() {
+        mainHandler.post {
+            val client = activeRemoteClient ?: activeSession?.remoteMediaClient ?: return@post
+            remoteMediaCallback.onStatusUpdated()
+            client.requestStatus()
+        }
+    }
+
+    fun selectAudioTrack(
+        language: String?,
+        label: String?,
+        displayName: String?,
+        preferredIndex: Int = -1,
+        castTrackId: Long? = null
+    ) {
+        mainHandler.post {
+            val client = activeRemoteClient ?: activeSession?.remoteMediaClient ?: return@post
+            val status = client.mediaStatus ?: return@post
+            val allTracks = status.mediaInfo?.mediaTracks.orEmpty()
+            val audioTracks = allTracks.filter { it.type == MediaTrack.TYPE_AUDIO }
+            if (audioTracks.isEmpty()) {
+                _castState.value = _castState.value.copy(
+                    errorMessage = "TV receiver does not expose audio tracks for this stream"
+                )
+                return@post
+            }
+
+            val cleanLang = normalizeIsoLang(language)
+            val cleanLabel = label?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+            val cleanDisplay = displayName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+
+            val targetTrack = (if (castTrackId != null) audioTracks.firstOrNull { it.id == castTrackId } else null)
+                ?: audioTracks.firstOrNull { mt ->
+                    val mtLang = normalizeIsoLang(mt.language)
+                    val mtName = mt.name?.trim()?.lowercase()
+                    (cleanLang != null && mtLang != null && mtLang == cleanLang) ||
+                        (cleanLabel != null && mtName != null && mtDisplayMatch(mtName, cleanLabel)) ||
+                        (cleanDisplay != null && mtName != null && mtDisplayMatch(mtName, cleanDisplay))
+                }
+                ?: audioTracks.getOrNull(preferredIndex)
+                ?: return@post
+
+            val audioTrackIds = audioTracks.map { it.id }.toSet()
+            val preservedOtherIds = status.activeTrackIds?.filter { !audioTrackIds.contains(it) } ?: emptyList()
+            val nextActiveIds = (preservedOtherIds + targetTrack.id).distinct().toLongArray()
+
+            _castState.value = _castState.value.copy(
+                remoteAudioTracks = _castState.value.remoteAudioTracks.map {
+                    it.copy(isSelected = it.id == targetTrack.id)
+                }
+            )
+            client.setActiveMediaTracks(nextActiveIds).setResultCallback { result ->
+                if (result.status.isSuccess) {
+                    client.requestStatus()
+                } else {
+                    _castState.value = _castState.value.copy(
+                        errorMessage = "Unable to switch audio track on TV (${result.status.statusCode})"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun normalizeIsoLang(raw: String?): String? {
+        val code = raw?.trim()?.lowercase()?.substringBefore("-")?.substringBefore("_")
+            ?.takeIf { it.isNotBlank() && it != "und" } ?: return null
+        return when (code) {
+            "hin", "hindi" -> "hi"
+            "eng", "english" -> "en"
+            "jpn", "japanese" -> "ja"
+            "kor", "korean" -> "ko"
+            "spa", "spanish" -> "es"
+            "fra", "fre", "french" -> "fr"
+            "deu", "ger", "german" -> "de"
+            "ita", "italian" -> "it"
+            "por", "portuguese" -> "pt"
+            "rus", "russian" -> "ru"
+            "ara", "arabic" -> "ar"
+            "zho", "chi", "chinese" -> "zh"
+            "tam", "tamil" -> "ta"
+            "tel", "telugu" -> "te"
+            "ben", "bengali" -> "bn"
+            "mar", "marathi" -> "mr"
+            "kan", "kannada" -> "kn"
+            "mal", "malayalam" -> "ml"
+            "pan", "punjabi" -> "pa"
+            "urd", "urdu" -> "ur"
+            "tha", "thai" -> "th"
+            "ind", "indonesian" -> "id"
+            "vie", "vietnamese" -> "vi"
+            "tur", "turkish" -> "tr"
+            else -> if (code.length >= 2) code.take(2) else code
+        }
+    }
+
+    private fun mtDisplayMatch(mtName: String, cleanDisplay: String): Boolean {
+        return mtName == cleanDisplay || mtName.contains(cleanDisplay) || cleanDisplay.contains(mtName)
     }
 
     private fun detachSession() {
@@ -576,9 +926,12 @@ class CastManager private constructor(context: Context) {
         activeRemoteClient?.unregisterCallback(remoteMediaCallback)
         activeRemoteClient?.removeProgressListener(progressListener)
         activeRemoteClient = null
+        activeSession?.removeCastListener(castSessionListener)
         activeSession = null
         proxyServer.stop()
         CastForegroundService.stop(appContext)
+        activeCastSnapshot = null
+        lastValidRemotePositionMs = 0L
         _castState.value = _castState.value.copy(
             isConnecting = false,
             isCasting = false,
@@ -588,7 +941,16 @@ class CastManager private constructor(context: Context) {
             remoteIsBuffering = false,
             remotePositionMs = 0L,
             remoteDurationMs = 0L,
-            remoteIsEnded = false
+            remoteIsEnded = false,
+            remoteMediaId = null,
+            remoteSeason = 0,
+            remoteEpisode = 0,
+            remoteEpisodeTitle = null,
+            remoteServerName = null,
+            remoteQuality = null,
+            remoteMirrorName = null,
+            remoteArtworkUrl = null,
+            remoteAudioTracks = emptyList()
         )
         refreshRoutes()
     }
