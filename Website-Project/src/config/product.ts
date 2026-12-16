@@ -93,7 +93,7 @@ export const productFeatures: ProductFeature[] = [
     id: "watch-history-watchlist",
     title: "Continue Watching & Watchlist",
     description:
-      "Room database v5 tracks playback position, episode progress, and exact streaming server/audio choices with optional Firestore cloud sync.",
+      "Room database v6 tracks playback position, episode progress, and exact streaming server/audio choices with optional Firestore cloud sync.",
     category: "discovery",
     iconName: "Bookmark",
   },
@@ -147,9 +147,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "chromecast-support",
-    title: "Chromecast & Screen-Off Survival",
+    title: "Chromecast Pro & Screen-Off Survival",
     description:
-      "Cast from both players with a centered device picker, TV volume slider, screen-off foreground service, and automatic Cast-compatible fallback.",
+      "Cast with a centered device picker, live artwork notification, TV audio/aspect/volume/seek sync, screen-off foreground service, and R2/1080p auto-next.",
     category: "player",
     iconName: "Cast",
   },
@@ -470,7 +470,7 @@ export const repositoryChangelog: ChangelogEntry[] = [
       "UHDMovies and VegaMovies providers with dedicated catalogs, filters, and R2 / Google Direct / PixelDrain resolution.",
       "Dynamic Provider Domain Sync (ProviderDomainManager) fetching live provider URLs from the backend API with 6-hour local caching.",
       "Live Chromecast notification with artwork, real-time timer, Pause/Stop actions, tap-to-open player controls, and TV audio track, aspect ratio, volume, and seek sync.",
-      "AniList-powered Anime Discovery (Top 10 Trending, Studio Spotlight, Seasonal, Latest Released, infinite catalog), Play4U seekbar thumbnail previews, and Settings Direct Player / Direct Download dropdowns.",
+      "AniList-powered Anime Discovery (Top 10 Trending, Studio Spotlight, Seasonal, Latest Released, infinite catalog), Play4U seekbar thumbnail previews, automatic startup update notifications, and Settings Direct Player / Direct Download dropdowns.",
     ],
     changed: [
       "Prioritized R2 Cloud sources on VegaMovies and HiStream across initial playback, episode transitions, and fallback.",
