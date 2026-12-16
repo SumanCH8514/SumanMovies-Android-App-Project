@@ -30,6 +30,8 @@ local.properties
 **/*.p12
 **/*.key
 **/*.pem
+**/keystore.properties
+keystore.properties
 **/google-services.json
 
 # Temporary & Logs

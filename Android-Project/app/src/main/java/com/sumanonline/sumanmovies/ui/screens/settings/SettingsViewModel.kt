@@ -259,6 +259,74 @@ class SettingsViewModel(
     }
 
     private var updateDownloadObserverJob: Job? = null
+    private var hasRunStartupUpdateCheck = false
+
+    fun checkForUpdatesSilentlyOnLaunch(
+        context: Context? = null,
+        currentVersion: String = com.sumanonline.sumanmovies.BuildConfig.VERSION_NAME
+    ) {
+        if (hasRunStartupUpdateCheck) return
+        hasRunStartupUpdateCheck = true
+        viewModelScope.launch {
+            val result = updateManager.checkForUpdates(currentVersion)
+            if (result.hasUpdate) {
+                _uiState.value = _uiState.value.copy(
+                    updateInfo = result,
+                    showUpdateDialog = true,
+                    showUpToDateDialog = false
+                )
+                val cleanVer = result.latestVersion.trim().removePrefix("v").removePrefix("V")
+                observeUpdateDownload("app_update_v$cleanVer")
+                if (context != null) {
+                    postUpdateAvailableNotification(context, result.latestVersion)
+                }
+            }
+        }
+    }
+
+    private fun postUpdateAvailableNotification(context: Context, latestVersion: String) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
+            val nm = context.getSystemService(android.app.NotificationManager::class.java) ?: return
+            val channelId = "sumanmovies_app_updates"
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val channel = android.app.NotificationChannel(
+                    channelId,
+                    "App Updates",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Notifies when a new version of SumanMovies is available"
+                }
+                nm.createNotificationChannel(channel)
+            }
+            val tapIntent = Intent(context, com.sumanonline.sumanmovies.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = android.app.PendingIntent.getActivity(
+                context,
+                4201,
+                tapIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val cleanVer = latestVersion.trim().removePrefix("v").removePrefix("V")
+            val notification = androidx.core.app.NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(com.sumanonline.sumanmovies.R.mipmap.ic_launcher)
+                .setContentTitle("SumanMovies v$cleanVer Available")
+                .setContentText("A new update is ready. Tap to view release notes & download.")
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            nm.notify(4201, notification)
+        } catch (_: Exception) {}
+    }
 
     fun checkForUpdates(currentVersion: String = com.sumanonline.sumanmovies.BuildConfig.VERSION_NAME) {
         viewModelScope.launch {

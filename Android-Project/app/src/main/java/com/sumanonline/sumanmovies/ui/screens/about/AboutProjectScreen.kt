@@ -288,20 +288,20 @@ fun AboutProjectScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     ArchitectureHighlightItem(
-                        title = "Multi-Provider Aggregation",
-                        desc = "Play4U, MovieBox, KMDL, MoviesLeech, AnimeXin, MoviesMod, ReAnime, and Live TV IPTV channels with resilient fallback."
+                        title = "Multi-Provider Aggregation & Dynamic Domains",
+                        desc = "Play4U, MovieBox, HiStream, XPrimeHub, UHDMovies, VegaMovies, HDHub4u, 4KHDHub, Dramachi, KMDL, ReAnime, AnimeXin, MoviesLeech, MoviesMod, and Live TV with real-time backend domain sync."
                     )
                     ArchitectureHighlightItem(
-                        title = "Media3 ExoPlayer Engine",
-                        desc = "Hardware decoding, dynamic caching, multi-track audio switching, styled subtitle rendering, and seek thumbnail previews."
+                        title = "Media3 ExoPlayer & Chromecast Pro",
+                        desc = "Hardware decoding, seekbar preview thumbnails, styled subtitles, multi-track audio, plus live Chromecast artwork notifications, TV audio/aspect/volume/seek sync, and R2/1080p auto-next."
                     )
                     ArchitectureHighlightItem(
-                        title = "HLS Remuxing Downloader",
-                        desc = "Foreground segmented HLS stream downloader with MP4 remuxing, retry backoff, and notification progress."
+                        title = "HLS Remuxing & In-App Updater",
+                        desc = "Foreground segmented HLS & direct R2/Google downloader with MP4 remuxing, pause/resume notifications, and automatic GitHub release update installer."
                     )
                     ArchitectureHighlightItem(
-                        title = "Offline Persistence (Room v5)",
-                        desc = "Structured Room database storing watch history, playback checkpoints, bookmarks, and custom color preferences."
+                        title = "Offline Room & Cloud Sync",
+                        desc = "Room database persistence paired with Firebase Auth/Firestore sync for watch history, bookmarks, player settings, and QR-linked Android TV devices."
                     )
                 }
             }
@@ -317,20 +317,6 @@ fun AboutProjectScreen(
                         .background(CardElevated)
                         .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
                 ) {
-                    AboutActionRow(
-                        icon = Icons.Default.Code,
-                        title = "GitHub Repository",
-                        subtitle = "Source code, releases, and issue tracker",
-                        accentColor = accent,
-                        onClick = {
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/SumanCH8514/SumanMovies-Android-App-Project")
-                            )
-                            context.startActivity(intent)
-                        }
-                    )
-                    AboutDivider()
                     AboutActionRow(
                         icon = Icons.Default.Web,
                         title = "Official Web Companion",

@@ -166,6 +166,10 @@ class MainActivity : ComponentActivity() {
                 if (showCinematicSplash) {
                     CinematicSplashScreen(onFinished = { showCinematicSplash = false })
                 } else {
+                    val settingsState by settingsViewModel.uiState.collectAsState()
+                    LaunchedEffect(Unit) {
+                        settingsViewModel.checkForUpdatesSilentlyOnLaunch(this@MainActivity)
+                    }
                     LaunchedEffect(pendingTvLoginUri) {
                         val deepLink = pendingTvLoginUri
                         if (!deepLink.isNullOrBlank()) {
@@ -187,6 +191,17 @@ class MainActivity : ComponentActivity() {
                         settingsViewModel = settingsViewModel,
                         customizationViewModel = customizationViewModel
                     )
+                    if (settingsState.showUpdateDialog && settingsState.updateInfo != null) {
+                        com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog(
+                            info = settingsState.updateInfo!!,
+                            accent = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            onDismiss = { settingsViewModel.dismissUpdateDialog() },
+                            onDownloadNow = { settingsViewModel.startUpdateDownload(this@MainActivity) },
+                            downloadProgress = settingsState.updateDownloadProgress,
+                            onPauseResume = { settingsViewModel.togglePauseResumeUpdateDownload() },
+                            onInstallNow = { settingsViewModel.installDownloadedUpdate(this@MainActivity) }
+                        )
+                    }
                 }
             }
         }

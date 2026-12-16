@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -8,6 +11,22 @@ plugins {
 
 val appVersionCode = 9
 val appVersionName = "1.2.6"
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
+}
+val releaseStoreFilePath = keystoreProperties.getProperty("storeFile") ?: System.getenv("SIGNING_STORE_FILE")
+val releaseStorePassword = keystoreProperties.getProperty("storePassword") ?: System.getenv("SIGNING_STORE_PASSWORD")
+val releaseKeyAlias = keystoreProperties.getProperty("keyAlias") ?: System.getenv("SIGNING_KEY_ALIAS")
+val releaseKeyPassword = keystoreProperties.getProperty("keyPassword") ?: System.getenv("SIGNING_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStoreFilePath).exists()
 
 android {
     namespace = "com.sumanonline.sumanmovies"
@@ -27,9 +46,27 @@ android {
         buildConfigField("String", "BACKEND_BASE_URL", "\"https://api.moviebox.sumanonline.com\"")
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -113,9 +150,14 @@ dependencies {
 
 tasks.register<Copy>("copyReleaseApk") {
     dependsOn("assembleRelease")
-    from("${layout.buildDirectory.get()}/outputs/apk/release/app-release-unsigned.apk")
+    val signedApk = "${layout.buildDirectory.get()}/outputs/apk/release/app-release.apk"
+    val unsignedApk = "${layout.buildDirectory.get()}/outputs/apk/release/app-release-unsigned.apk"
+    from(if (hasReleaseSigning) signedApk else unsignedApk)
     into(file("${rootDir}/../apk"))
-    rename { "SumanMovies-v${appVersionName}-release-unsigned.apk" }
+    rename {
+        if (hasReleaseSigning) "SumanMovies-v${appVersionName}-release.apk"
+        else "SumanMovies-v${appVersionName}-release-unsigned.apk"
+    }
 }
 
 tasks.register<Copy>("copyDebugApk") {

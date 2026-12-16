@@ -74,7 +74,10 @@ service cloud.firestore {
           'preferredAudioLanguage', 'subtitlesByDefault', 'defaultPlaybackSpeed',
           'doubleTapSeekDuration', 'backgroundPlayback', 'hardwareAcceleration',
           'downloadQuality', 'autoDeleteWatchedDownloads', 'wifiOnly',
-          'showPlayerBackdrop', 'explicitContentEnabled', 'updatedAt'
+          'showPlayerBackdrop', 'explicitContentEnabled',
+          'amoledBlack', 'bottomBarStyle', 'blurAndGlassEffect', 'card3DDepth',
+          'auroraBackground', 'showLabels', 'directPlayerProvider',
+          'directDownloadProvider', 'animationSpeed', 'updatedAt'
         ])
         && request.resource.data.keys().hasAll(['uid', 'updatedAt'])
         && validNonNegNum('updatedAt')
@@ -86,6 +89,10 @@ service cloud.firestore {
         && validOptStr('preferredSubtitleLanguage', 40)
         && validOptStr('preferredAudioLanguage', 40)
         && validOptStr('downloadQuality', 32)
+        && validOptStr('bottomBarStyle', 40)
+        && validOptStr('directPlayerProvider', 40)
+        && validOptStr('directDownloadProvider', 40)
+        && validOptStr('animationSpeed', 32)
         && (!('applyPaletteToPlayer' in request.resource.data) || request.resource.data.applyPaletteToPlayer is bool)
         && (!('autoPlayNextEpisode' in request.resource.data) || request.resource.data.autoPlayNextEpisode is bool)
         && (!('autoSkipIntro' in request.resource.data) || request.resource.data.autoSkipIntro is bool)
@@ -97,6 +104,11 @@ service cloud.firestore {
         && (!('wifiOnly' in request.resource.data) || request.resource.data.wifiOnly is bool)
         && (!('showPlayerBackdrop' in request.resource.data) || request.resource.data.showPlayerBackdrop is bool)
         && (!('explicitContentEnabled' in request.resource.data) || request.resource.data.explicitContentEnabled is bool)
+        && (!('amoledBlack' in request.resource.data) || request.resource.data.amoledBlack is bool)
+        && (!('blurAndGlassEffect' in request.resource.data) || request.resource.data.blurAndGlassEffect is bool)
+        && (!('card3DDepth' in request.resource.data) || request.resource.data.card3DDepth is bool)
+        && (!('auroraBackground' in request.resource.data) || request.resource.data.auroraBackground is bool)
+        && (!('showLabels' in request.resource.data) || request.resource.data.showLabels is bool)
         && (!('defaultPlaybackSpeed' in request.resource.data) || (request.resource.data.defaultPlaybackSpeed is number && request.resource.data.defaultPlaybackSpeed > 0 && request.resource.data.defaultPlaybackSpeed <= 4))
         && (!('doubleTapSeekDuration' in request.resource.data) || (request.resource.data.doubleTapSeekDuration is number && request.resource.data.doubleTapSeekDuration >= 1 && request.resource.data.doubleTapSeekDuration <= 120));
     }
