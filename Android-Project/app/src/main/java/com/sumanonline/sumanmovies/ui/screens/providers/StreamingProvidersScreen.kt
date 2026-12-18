@@ -118,6 +118,17 @@ fun StreamingProvidersScreen(
                 onAction = onNavigateToPlay4U
             ),
             ProviderInfo(
+                id = "reanime",
+                name = "ReAnime",
+                badge = "Anime HD",
+                status = "Online • Anime Dedicated",
+                description = "Dedicated anime streaming server with complete continuous episodes, Japanese subs & English dubs.",
+                icon = Icons.Default.AutoAwesome,
+                tags = listOf("Anime Series", "Continuous Episodes", "Japanese Sub", "English Dub"),
+                actionLabel = "Browse Anime",
+                onAction = { onNavigateToReAnime?.invoke() ?: onNavigateToPlay4U() }
+            ),
+            ProviderInfo(
                 id = "moviebox",
                 name = "MovieBox",
                 badge = "1080p DASH",
@@ -204,17 +215,6 @@ fun StreamingProvidersScreen(
                 tags = listOf("K-Drama", "C-Drama", "Multi-Language Subs", "Full Seasons"),
                 actionLabel = "Browse Dramas",
                 onAction = { onNavigateToDramachi?.invoke() ?: onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToPlay4U() }
-            ),
-            ProviderInfo(
-                id = "reanime",
-                name = "ReAnime",
-                badge = "Anime HD",
-                status = "Online • Anime Dedicated",
-                description = "Dedicated anime streaming server with complete continuous episodes, Japanese subs & English dubs.",
-                icon = Icons.Default.AutoAwesome,
-                tags = listOf("Anime Series", "Continuous Episodes", "Japanese Sub", "English Dub"),
-                actionLabel = "Browse Anime",
-                onAction = { onNavigateToReAnime?.invoke() ?: onNavigateToPlay4U() }
             ),
             ProviderInfo(
                 id = "histream",

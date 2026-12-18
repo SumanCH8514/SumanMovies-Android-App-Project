@@ -635,8 +635,16 @@ fun AppNavigation(
                     )
                 }
 
-                composable(Screen.ReAnime.route) {
-                    val reAnimeViewModel = remember(repository) { ReAnimeViewModel(repository) }
+                composable(Screen.ReAnime.route) { backStackEntry ->
+                    val reAnimeViewModel: ReAnimeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return ReAnimeViewModel(repository) as T
+                            }
+                        }
+                    )
                     ReAnimeScreen(
                         viewModel = reAnimeViewModel,
                         onBack = { navController.popBackStack() },

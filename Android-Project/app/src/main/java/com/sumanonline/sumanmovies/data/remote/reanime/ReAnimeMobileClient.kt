@@ -219,6 +219,7 @@ class ReAnimeMobileClient {
             "movies", "movie" -> params.add("format=MOVIE")
             "series", "tv" -> params.add("format=TV")
             "latest" -> params.add("status=RELEASING")
+            "manhua", "donghua", "cn" -> params.add("country=CN")
         }
         if (!genre.isNullOrBlank()) {
             val trimmedGenre = genre.trim()

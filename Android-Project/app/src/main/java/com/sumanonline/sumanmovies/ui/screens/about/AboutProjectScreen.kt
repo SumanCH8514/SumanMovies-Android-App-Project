@@ -402,7 +402,7 @@ fun AboutProjectScreen(
                 ) {
                     item {
                         Text(
-                            text = "Major Highlights in v1.2.6:",
+                            text = "Major Highlights in v1.2.7:",
                             color = accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
@@ -410,35 +410,35 @@ fun AboutProjectScreen(
                     }
                     item {
                         Text(
-                            text = "• UHDMovies & VegaMovies Providers: Dedicated catalogs with quality/genre filters, season/episode parsing, and top-priority R2 & Google Direct links.",
+                            text = "• Aspect-Ratio Auto Fullscreen & Buffered Seek Bars: Automatically switches between portrait and landscape fullscreen based on actual video dimensions, rotation metadata, and pixel aspect ratio, with distinct buffered progress tracks across all players.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Dynamic Provider Domains & Splash: Live backend domain sync (no app update needed on domain changes) and animated Suman Online Web Services splash.",
+                            text = "• ReAnime FlixCloud Resilience & WebView Mode: Transparent mid-play ResolvingDataSource URL refresh, HTTP 429 Retry-After cooldown & TTL caching, same-server HLS ↔ Direct fallback, automatic FlixCloud WebView fallback with auto-fading controls & fullscreen rotation, and Anikoto Dub → Sub → ReAnime recovery.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Chromecast Pro Controls & Live Notification: Artwork notification with tap-to-control player, real-time TV audio track switching, aspect ratio & volume gesture sync, and consistent R2/1080p auto-next.",
+                            text = "• Vertical Player Controls, Minimal Seek Spinner & Donghua Filter: Horizontally slidable bottom controls anchored at the bottom in portrait mode, minimal spinner over video during seeks, Donghua catalog filter on ReAnime, preserved filter/scroll state on back navigation, and ReAnime promoted to #2 on Streaming Providers.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Anime Redesign, Seek Previews & AMOLED Black: AniList-powered Trending/Studios/Seasonal discovery, Play4U scrub thumbnails, Direct Player/Download provider dropdowns, and true #000000 OLED mode.",
+                            text = "• Japan JAV & KissJAV Opt-In Providers & Real-Data Skip Segments: Added 18+ gated providers with modern grid filters and removed estimated demo Skip Intro/Credits fallbacks so skip buttons only appear when backed by real API data.",
                             color = TextSecondary,
                             fontSize = 12.5.sp
                         )
                     }
                     item {
                         Text(
-                            text = "• Previous Releases (v1.2.0 – v1.2.5):",
+                            text = "• Previous Releases (v1.2.0 – v1.2.6):",
                             color = accent,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp

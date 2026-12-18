@@ -591,6 +591,27 @@ class ReAnimeDetailsViewModel(
                     return@launch
                 }
                 if (direct.isEmpty() && !isUserChoice) {
+                    val isFlixWithEmbed = !server.accessId.startsWith("megaplay:") && server.embedUrl.isNotBlank()
+                    if (isFlixWithEmbed) {
+                        val currentInfo = _uiState.value.playbackInfo
+                        val updatedInfo = currentInfo?.copy(
+                            selectedServer = server,
+                            embedUrl = server.embedUrl,
+                            directStreams = emptyList(),
+                            selectedStream = null,
+                            subtitles = bundle.subtitles,
+                            thumbnailsVttUrl = bundle.thumbnailsVttUrl
+                        )
+                        _uiState.value = _uiState.value.copy(
+                            playbackInfo = updatedInfo,
+                            selectedStream = null,
+                            isWebEmbedMode = true,
+                            isLoadingPlayback = false,
+                            playbackError = null
+                        )
+                        showAutoSkipNotice("Switched to ${server.serverName} web player")
+                        return@launch
+                    }
                     if (server.accessId.isNotBlank()) {
                         failedServerAccessIds.add(server.accessId)
                     }
@@ -708,6 +729,59 @@ class ReAnimeDetailsViewModel(
         proceedAfterPlaybackError(errorMessage)
     }
 
+    fun handleWebEmbedError(errorMessage: String) {
+        val state = _uiState.value
+        if (state.isLoadingPlayback || !state.isWebEmbedMode) return
+        val currentServer = state.selectedServer
+        val isCurrentAnikotoDub = currentServer?.accessId?.startsWith("megaplay:") == true &&
+            currentServer.dataType.equals("dub", ignoreCase = true)
+        if (currentServer != null && currentServer.accessId.isNotBlank()) {
+            failedServerAccessIds.add(currentServer.accessId)
+        }
+        val servers = state.playbackInfo?.servers.orEmpty()
+        val nextAnikotoSub = if (isCurrentAnikotoDub) {
+            servers.firstOrNull { srv ->
+                srv.accessId.isNotBlank() &&
+                    srv.accessId.startsWith("megaplay:") &&
+                    srv.dataType.equals("sub", ignoreCase = true) &&
+                    !failedServerAccessIds.contains(srv.accessId)
+            }
+        } else {
+            null
+        }
+        val nextFlixSameType = servers.firstOrNull { srv ->
+            srv.accessId.isNotBlank() &&
+                !srv.accessId.startsWith("megaplay:") &&
+                !failedServerAccessIds.contains(srv.accessId) &&
+                (currentServer == null || srv.dataType.equals(currentServer.dataType, ignoreCase = true))
+        }
+        val nextFlixAny = servers.firstOrNull { srv ->
+            srv.accessId.isNotBlank() &&
+                !srv.accessId.startsWith("megaplay:") &&
+                !failedServerAccessIds.contains(srv.accessId)
+        }
+        val nextOther = servers.firstOrNull { srv ->
+            srv.accessId.isNotBlank() && !failedServerAccessIds.contains(srv.accessId)
+        }
+        val targetServer = nextAnikotoSub ?: nextFlixSameType ?: nextFlixAny ?: nextOther
+        if (targetServer != null) {
+            userPreferredWebEmbed = false
+            _uiState.value = state.copy(isWebEmbedMode = false, playbackError = null)
+            val noticeText = if (nextAnikotoSub != null) {
+                "Anikoto Dub unavailable — trying Sub..."
+            } else {
+                "Anikoto unavailable — switching to ${targetServer.serverName}..."
+            }
+            showAutoSkipNotice(noticeText)
+            switchServer(targetServer, isUserChoice = false)
+            return
+        }
+        _uiState.value = state.copy(
+            isLoadingPlayback = false,
+            playbackError = errorMessage
+        )
+    }
+
     private fun proceedAfterPlaybackError(errorMessage: String) {
         val state = _uiState.value
         val currentStream = state.selectedStream
@@ -728,10 +802,61 @@ class ReAnimeDetailsViewModel(
             return
         }
         val currentServer = state.selectedServer
+        val isCurrentAnikotoServer = currentServer?.accessId?.startsWith("megaplay:") == true
+        val isCurrentAnikotoDub = isCurrentAnikotoServer &&
+            currentServer?.dataType.equals("dub", ignoreCase = true)
+        val isCurrentFlixServer = currentServer != null &&
+            !isCurrentAnikotoServer &&
+            currentServer.accessId.isNotBlank()
+        val flixEmbedUrl = currentServer?.embedUrl?.takeIf { it.isNotBlank() }
+            ?: state.playbackInfo?.embedUrl?.takeIf { it.contains("flixcloud", ignoreCase = true) }
+        if (isCurrentFlixServer && !flixEmbedUrl.isNullOrBlank()) {
+            val updatedInfo = state.playbackInfo?.copy(
+                embedUrl = flixEmbedUrl,
+                selectedServer = currentServer
+            )
+            _uiState.value = state.copy(
+                playbackInfo = updatedInfo,
+                isWebEmbedMode = true,
+                isLoadingPlayback = false,
+                playbackError = null
+            )
+            showAutoSkipNotice("Playing FlixCloud in web player")
+            return
+        }
         if (currentServer != null && currentServer.accessId.isNotBlank()) {
             failedServerAccessIds.add(currentServer.accessId)
         }
         val servers = state.playbackInfo?.servers.orEmpty()
+        val untriedAnikotoSub = if (isCurrentAnikotoDub) {
+            servers.firstOrNull { srv ->
+                srv.accessId.isNotBlank() &&
+                    srv.accessId.startsWith("megaplay:") &&
+                    srv.dataType.equals("sub", ignoreCase = true) &&
+                    !failedServerAccessIds.contains(srv.accessId)
+            }
+        } else {
+            null
+        }
+        val untriedReAnimeSameType = if (isCurrentAnikotoServer) {
+            servers.firstOrNull { srv ->
+                srv.accessId.isNotBlank() &&
+                    !srv.accessId.startsWith("megaplay:") &&
+                    !failedServerAccessIds.contains(srv.accessId) &&
+                    srv.dataType.equals(currentServer?.dataType, ignoreCase = true)
+            }
+        } else {
+            null
+        }
+        val untriedReAnimeAny = if (isCurrentAnikotoServer) {
+            servers.firstOrNull { srv ->
+                srv.accessId.isNotBlank() &&
+                    !srv.accessId.startsWith("megaplay:") &&
+                    !failedServerAccessIds.contains(srv.accessId)
+            }
+        } else {
+            null
+        }
         val untriedSameType = servers.firstOrNull { srv ->
             srv.accessId.isNotBlank() &&
                 !failedServerAccessIds.contains(srv.accessId) &&
@@ -744,9 +869,14 @@ class ReAnimeDetailsViewModel(
         } else {
             null
         }
-        val nextServer = untriedSameType ?: untriedOtherType
+        val nextServer = untriedAnikotoSub ?: untriedReAnimeSameType ?: untriedReAnimeAny ?: untriedSameType ?: untriedOtherType
         if (nextServer != null) {
-            showAutoSkipNotice("Switching to ${nextServer.serverName}...")
+            val noticeText = when {
+                untriedAnikotoSub != null -> "Anikoto Dub unavailable — trying Sub..."
+                isCurrentAnikotoServer -> "Anikoto unavailable — switching to ${nextServer.serverName}..."
+                else -> "Switching to ${nextServer.serverName}..."
+            }
+            showAutoSkipNotice(noticeText)
             switchServer(nextServer, isUserChoice = false)
             return
         }
@@ -984,19 +1114,9 @@ class ReAnimeDetailsViewModel(
         var activeSegment: MediaSegment? = null
 
         for (seg in segments) {
-            if (seg.contains(positionMs) && !dismissedSegmentTypes.contains(seg.type)) {
+            if (!seg.isEstimated && seg.contains(positionMs) && !dismissedSegmentTypes.contains(seg.type)) {
                 activeSegment = seg
                 break
-            }
-        }
-
-        if (activeSegment == null && durationMs > 180_000L) {
-            val hasApiIntro = segments.any { it.type == MediaSegmentType.INTRO }
-            val hasApiCredits = segments.any { it.type == MediaSegmentType.CREDITS }
-            if (!hasApiIntro && positionMs in 0L..85_000L && !dismissedSegmentTypes.contains(MediaSegmentType.INTRO)) {
-                activeSegment = MediaSegment(MediaSegmentType.INTRO, 0L, 85_000L, isEstimated = true)
-            } else if (!hasApiCredits && positionMs >= (durationMs - 90_000L) && !dismissedSegmentTypes.contains(MediaSegmentType.CREDITS)) {
-                activeSegment = MediaSegment(MediaSegmentType.CREDITS, durationMs - 90_000L, durationMs, isEstimated = true)
             }
         }
 

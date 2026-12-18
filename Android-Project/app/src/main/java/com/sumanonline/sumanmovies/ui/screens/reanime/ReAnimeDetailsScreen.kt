@@ -19,7 +19,9 @@ import android.os.Handler
 import android.util.Rational
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -487,11 +489,12 @@ fun ReAnimeDetailsScreen(
     val configuration = LocalConfiguration.current
     var videoDisplayAspectRatio by remember { mutableStateOf<Float?>(null) }
 
-    DisposableEffect(state.isFullscreen, videoDisplayAspectRatio) {
+    DisposableEffect(state.isFullscreen, videoDisplayAspectRatio, state.isWebEmbedMode) {
         val window = activity?.window
         if (state.isFullscreen) {
             val hint = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.classifyVideoOrientation(videoDisplayAspectRatio)
             val targetOrientation = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.targetActivityOrientation(hint)
+                ?: if (state.isWebEmbedMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else null
             if (targetOrientation != null && activity?.requestedOrientation != targetOrientation) {
                 activity?.requestedOrientation = targetOrientation
             }
@@ -835,6 +838,7 @@ fun ReAnimeDetailsScreen(
                     onSelectSeason = { viewModel.selectSeason(it) },
                     onRetryPlayback = { viewModel.playEpisodeNumber(state.currentlyPlayingEpisode, forceReload = true) },
                     onPlaybackError = { viewModel.handlePlaybackError(it) },
+                    onWebEmbedError = { viewModel.handleWebEmbedError(it) },
                     onPreviousEpisode = { viewModel.playPreviousEpisode() },
                     onNextEpisode = { viewModel.playNextEpisode() },
                     onDownloadEpisode = { ep, st ->
@@ -1060,6 +1064,7 @@ private fun EmbeddedAnimePlayer(
     onSelectSeason: (ReAnimeSeasonRelation) -> Unit,
     onRetryPlayback: () -> Unit,
     onPlaybackError: (String) -> Unit,
+    onWebEmbedError: (String) -> Unit,
     onPreviousEpisode: () -> Unit,
     onNextEpisode: () -> Unit,
     onDownloadEpisode: (ReAnimeEpisode, StreamSource) -> Unit,
@@ -1126,6 +1131,7 @@ private fun EmbeddedAnimePlayer(
     val latestOnUpdateProgress by rememberUpdatedState(onUpdateProgress)
     val latestOnShowAutoSkipNotice by rememberUpdatedState(onShowAutoSkipNotice)
     val latestOnPlaybackError by rememberUpdatedState(onPlaybackError)
+    val latestOnWebEmbedError by rememberUpdatedState(onWebEmbedError)
 
     val castManager = remember(context) { CastManager.getInstance(context) }
     val castState by castManager.castState.collectAsState()
@@ -1349,6 +1355,23 @@ private fun EmbeddedAnimePlayer(
             onShowAutoSkipNotice(msg)
         }
         onDismissSkipSegment()
+    }
+
+    var showWebControls by remember { mutableStateOf(true) }
+    var webControlsInteractionToken by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(state.isWebEmbedMode, state.currentlyPlayingEpisode, state.selectedServer?.accessId, isFullscreen) {
+        if (state.isWebEmbedMode) {
+            showWebControls = true
+            webControlsInteractionToken++
+        }
+    }
+
+    LaunchedEffect(state.isWebEmbedMode, showWebControls, webControlsInteractionToken, anyOverlayOpen) {
+        if (state.isWebEmbedMode && showWebControls && !anyOverlayOpen) {
+            delay(4500L)
+            showWebControls = false
+        }
     }
 
     LaunchedEffect(showControls, isPlaying, anyOverlayOpen) {
@@ -1594,8 +1617,11 @@ private fun EmbeddedAnimePlayer(
             )
     ) {
         if (state.isWebEmbedMode) {
-            val embedUrl = state.playbackInfo?.embedUrl
+            val embedUrl = state.selectedServer?.embedUrl?.takeIf { it.isNotBlank() }
+                ?: state.playbackInfo?.embedUrl
             if (!embedUrl.isNullOrBlank()) {
+                var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+                var reportedEmbedErrorUrl by remember(embedUrl) { mutableStateOf<String?>(null) }
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -1608,7 +1634,38 @@ private fun EmbeddedAnimePlayer(
                             settings.mediaPlaybackRequiresUserGesture = false
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            settings.allowFileAccess = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             settings.userAgentString = mobileUserAgent
+                            setOnTouchListener { _, event ->
+                                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                                    showWebControls = true
+                                    webControlsInteractionToken++
+                                }
+                                false
+                            }
+                            android.webkit.CookieManager.getInstance().let { cm ->
+                                cm.setAcceptCookie(true)
+                                cm.setAcceptThirdPartyCookies(this, true)
+                            }
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
+                                    customViewCallback = callback
+                                    if (!isFullscreen) {
+                                        onToggleFullscreen()
+                                    }
+                                    callback?.onCustomViewHidden()
+                                }
+
+                                override fun onHideCustomView() {
+                                    customViewCallback = null
+                                    if (isFullscreen) {
+                                        onToggleFullscreen()
+                                    }
+                                }
+                            }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val u = request?.url?.toString() ?: ""
@@ -1618,6 +1675,41 @@ private fun EmbeddedAnimePlayer(
                                     }
                                     return true
                                 }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    errorResponse: android.webkit.WebResourceResponse?
+                                ) {
+                                    val code = errorResponse?.statusCode ?: return
+                                    val reqUrl = request?.url?.toString().orEmpty()
+                                    val isAnikotoReq = reqUrl.contains("megaplay", ignoreCase = true) ||
+                                        embedUrl.contains("megaplay", ignoreCase = true)
+                                    if (isAnikotoReq && (code == 404 || code >= 500) && reportedEmbedErrorUrl != embedUrl) {
+                                        reportedEmbedErrorUrl = embedUrl
+                                        view?.post {
+                                            latestOnWebEmbedError("Anikoto returned HTTP $code")
+                                        }
+                                    }
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    if (!embedUrl.contains("megaplay", ignoreCase = true) || reportedEmbedErrorUrl == embedUrl) {
+                                        return
+                                    }
+                                    view?.postDelayed({
+                                        if (reportedEmbedErrorUrl == embedUrl) return@postDelayed
+                                        view.evaluateJavascript(
+                                            "(function(){try{var t=(document.body&&document.body.innerText||'').toLowerCase();var f=document.querySelector('iframe');if(t.indexOf('oops! something went wrong')>=0||t.indexOf('content not available')>=0||t.indexOf('video not found')>=0){return 'ERR';}if(f&&f.contentDocument&&f.contentDocument.body){var ft=(f.contentDocument.body.innerText||'').toLowerCase();if(ft.indexOf('oops! something went wrong')>=0||ft.indexOf('content not available')>=0||ft.indexOf('video not found')>=0){return 'ERR';}}return 'OK';}catch(e){return 'OK';}})()"
+                                        ) { result ->
+                                            if (result?.contains("ERR") == true && reportedEmbedErrorUrl != embedUrl) {
+                                                reportedEmbedErrorUrl = embedUrl
+                                                latestOnWebEmbedError("Anikoto unavailable (404)")
+                                            }
+                                        }
+                                    }, 1800L)
+                                }
                             }
                             tag = embedUrl
                             val reanimeReferer = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf", keepTrailingSlash = true)
@@ -1625,9 +1717,9 @@ private fun EmbeddedAnimePlayer(
                             val framedHtml = """
                                 <!DOCTYPE html>
                                 <html>
-                                <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                                <head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"></head>
                                 <body style="margin:0;padding:0;background:#000;overflow:hidden;">
-                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media" allowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
+                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen webkitallowfullscreen mozallowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
                                 </body>
                                 </html>
                             """.trimIndent()
@@ -1642,14 +1734,23 @@ private fun EmbeddedAnimePlayer(
                             val framedHtml = """
                                 <!DOCTYPE html>
                                 <html>
-                                <head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                                <head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"></head>
                                 <body style="margin:0;padding:0;background:#000;overflow:hidden;">
-                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media" allowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
+                                <iframe src="$embedUrl" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen webkitallowfullscreen mozallowfullscreen style="width:100vw;height:100vh;border:0;"></iframe>
                                 </body>
                                 </html>
                             """.trimIndent()
                             wv.loadDataWithBaseURL(baseReferer, framedHtml, "text/html", "utf-8", null)
                         }
+                    },
+                    onRelease = { wv ->
+                        try {
+                            customViewCallback?.onCustomViewHidden()
+                            customViewCallback = null
+                            wv.stopLoading()
+                            wv.loadUrl("about:blank")
+                            wv.destroy()
+                        } catch (_: Throwable) {}
                     },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1982,11 +2083,16 @@ private fun EmbeddedAnimePlayer(
             )
         }
 
-        if (state.isWebEmbedMode) {
+        AnimatedVisibility(
+            visible = state.isWebEmbedMode && showWebControls && !anyOverlayOpen,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(280)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = if (isFullscreen) 14.dp else 8.dp, end = if (isFullscreen) 18.dp else 8.dp)
+        ) {
             Row(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = if (isFullscreen) 14.dp else 8.dp, end = if (isFullscreen) 18.dp else 8.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xD9121217))
                     .border(BorderStroke(1.dp, Color(0xFF27272A)), RoundedCornerShape(10.dp))

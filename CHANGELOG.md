@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.7] - 2026-12-19
+
+### Overview
+Delivers **aspect-ratio-aware fullscreen orientation**, **buffered-progress seek bars** across all players, **FlixCloud mid-play resilience** (`ResolvingDataSource` transparent URL refresh, `HTTP 429` cooldown & TTL caching, same-server `HLS ↔ Direct` recovery, and automatic WebView fallback with auto-fading controls & landscape rotation), **Anikoto Dub → Sub → ReAnime recovery**, **slidable portrait player controls**, a **minimal seek buffering spinner**, the **ReAnime Donghua filter with full state persistence**, **real-data-only Skip Intro/Credits**, and opt-in **Japan JAV** & **KissJAV** providers.
+
+### Added
+- **Buffered Progress Seek Bars (`BufferedSeekBar`)**: Distinct played, buffered, and unbuffered tracks across Modern, Classic, ReAnime, and main player seek bars, safely handling unknown duration, dragging, seeking, and hiding remote buffer state while casting.
+- **Aspect-Ratio-Aware Fullscreen Orientation (`VideoOrientationHelper`)**: Uses Media3 video-size callbacks (accounting for rotation metadata and pixel aspect ratio) to automatically select portrait fullscreen for vertical videos and landscape for horizontal videos, preserving position, tracks, subtitles, and manual overrides.
+- **FlixCloud Mid-Play URL Refresh (`ReAnimeFlixResolvingDataSourceFactory`)**: Transparently refreshes expiring signed FlixCloud direct URLs on uncached network requests inside the ReAnime player without reloading ExoPlayer or breaking disk caching.
+- **ReAnime Donghua Filter**: Added the **Donghua** filter tab backed by the verified `country=CN` catalog query.
+- **WebView Fullscreen & Auto-Fade Controls**: Added `WebChromeClient` (`onShowCustomView`/`onHideCustomView`), third-party cookie support, iframe permissions, `onRelease` cleanup, landscape auto-rotation on fullscreen, and a 4.5-second auto-hiding top-right control bar that reappears on touch.
+- **Opt-In Japan JAV & KissJAV Providers**: Added explicit-content-gated providers (hidden by default behind **Settings → Explicit Content**) featuring modern 2-column grid filter sheets and artwork details.
+
+### Changed
+- **Slidable Portrait Player Controls**: Converted the bottom controls row in `PlayerScreenModern` to a horizontally scrollable bar on compact/portrait screens, anchored cleanly at the bottom with `maxLines = 1, softWrap = false` to prevent label wrapping and seek-bar displacement.
+- **Minimal Seek Buffering Spinner**: Updated `ModernPlayerLoader` to show the full backdrop/logo card only during initial loading, server resolution, or recovery—displaying only a subtle centered spinner over the video during forward/rewind seeks and mid-play rebuffering.
+- **Real-Data-Only Skip Intro / Credits**: Removed hardcoded estimated demo windows (`0:00–1:25` intro, last `90s`/`120s` credits) from both players so skip buttons appear strictly when real `TheIntroDB` API timestamps are returned.
+- **Streaming Providers Order**: Promoted **ReAnime** to the `#2` position right after **Play4U**.
+
+### Fixed
+- **FlixCloud HTTP 429 Rate-Limit Protection**: Added TTL caches for metadata (`90s`) and direct URLs (`60s`), `HTTP 429` `Retry-After` cooldown tracking, sequential download-option resolution, fixed `Retry-After` header read-before-close in `AppDownloadManager`, exponential retry backoff, and prevented redundant URL refreshes on persistent `429` errors.
+- **Smart ReAnime Server Recovery**: Fixed FlixCloud failing straight to another server by trying `HLS ↔ Direct` first, refreshing direct URLs once, and automatically falling back to FlixCloud WebView mode. Added **Anikoto Dub → Anikoto Sub → ReAnime (FlixCloud)** fallback across both ExoPlayer and WebView modes (detecting HTTP `404`/`5xx` and `"Oops! Something went wrong"`).
+- **ReAnime State & Scroll Persistence**: Scoped `ReAnimeViewModel` to the `NavBackStackEntry` and guarded `gridState.scrollToItem(0)` with `rememberSaveable` filter tracking so selected filters, loaded pages, and scroll position persist when pressing Back from anime details.
+
+---
+
 ## [1.2.6] - 2026-12-16
 
 ### Overview

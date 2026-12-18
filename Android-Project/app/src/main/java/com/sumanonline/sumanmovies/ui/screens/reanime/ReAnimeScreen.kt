@@ -58,6 +58,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -123,8 +124,16 @@ fun ReAnimeScreen(
         }
     }
 
-    LaunchedEffect(state.selectedTab, state.isDubOnly, state.selectedGenre) {
-        gridState.scrollToItem(0)
+    val currentFilterKey = "${state.selectedTab.name}:${state.isDubOnly}:${state.selectedGenre?.key.orEmpty()}"
+    var lastFilterKey by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(currentFilterKey)
+    }
+
+    LaunchedEffect(currentFilterKey) {
+        if (lastFilterKey != currentFilterKey) {
+            lastFilterKey = currentFilterKey
+            gridState.scrollToItem(0)
+        }
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

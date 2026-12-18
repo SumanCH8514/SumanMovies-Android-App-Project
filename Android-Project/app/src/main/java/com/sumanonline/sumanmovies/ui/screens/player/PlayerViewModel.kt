@@ -1045,7 +1045,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         val pos = current.currentPositionMs
                         val dur = current.durationMs
                         val segments = s.skipSegments
-                        val isSeries = s.mediaType == MediaType.SERIES || s.mediaType == MediaType.ANIME || s.mediaType == MediaType.DRAMA
 
                         segments.forEach { seg ->
                             val endBound = seg.endMs ?: Long.MAX_VALUE
@@ -1055,28 +1054,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
 
-                        val hasApiIntro = segments.any { it.type == MediaSegmentType.INTRO }
-                        val hasApiCredits = segments.any { it.type == MediaSegmentType.CREDITS }
-                        if (!hasApiIntro && isSeries && dur > 180_000L && pos > 87_000L) {
-                            dismissedSegmentTypes.remove(MediaSegmentType.INTRO)
-                        }
-                        val estimatedCreditsWindowMs = if (isSeries) 90_000L else 120_000L
-                        val minDurForEstimatedCredits = if (isSeries) 180_000L else 1_800_000L
-                        if (!hasApiCredits && dur > minDurForEstimatedCredits && pos < (dur - estimatedCreditsWindowMs - 2000L)) {
-                            dismissedSegmentTypes.remove(MediaSegmentType.CREDITS)
-                        }
-
-                        var activeSegment = if (segments.isNotEmpty()) {
-                            segments.firstOrNull { it.contains(pos) && !dismissedSegmentTypes.contains(it.type) }
+                        val activeSegment = if (segments.isNotEmpty()) {
+                            segments.firstOrNull { !it.isEstimated && it.contains(pos) && !dismissedSegmentTypes.contains(it.type) }
                         } else null
-
-                        if (activeSegment == null && dur > 180_000L) {
-                            if (isSeries && !hasApiIntro && pos in 0L..85_000L && !dismissedSegmentTypes.contains(MediaSegmentType.INTRO)) {
-                                activeSegment = MediaSegment(MediaSegmentType.INTRO, 0L, 85_000L, isEstimated = true)
-                            } else if (!hasApiCredits && dur > minDurForEstimatedCredits && pos >= (dur - estimatedCreditsWindowMs) && !dismissedSegmentTypes.contains(MediaSegmentType.CREDITS)) {
-                                activeSegment = MediaSegment(MediaSegmentType.CREDITS, dur - estimatedCreditsWindowMs, dur, isEstimated = true)
-                            }
-                        }
 
                         if (activeSegment != s.currentSkipSegment) {
                             _uiState.value = _uiState.value.copy(currentSkipSegment = activeSegment)

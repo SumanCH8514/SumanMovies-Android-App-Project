@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.6",
-  repositoryVersionCode: 9,
+  repositoryVersionName: "1.2.7",
+  repositoryVersionCode: 10,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -461,6 +461,31 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.7",
+    date: "2026-12-19",
+    summary:
+      "Delivers aspect-ratio-aware fullscreen orientation, buffered-progress seek bars across all players, FlixCloud ResolvingDataSource mid-play refresh with HTTP 429 rate-limit protection, automatic WebView fallback with auto-fading controls and landscape rotation, Anikoto Dub → Sub → ReAnime recovery, slidable portrait player controls, minimal seek buffering spinner, ReAnime Donghua filter with state persistence, real-data-only Skip Intro/Credits, and opt-in Japan JAV & KissJAV providers.",
+    added: [
+      "Buffered progress track in Modern, Classic, ReAnime, and main player seek bars showing distinct played, buffered, and unbuffered segments (hidden during Chromecast).",
+      "Automatic aspect-ratio-based fullscreen orientation (VideoOrientationHelper) accounting for video dimensions, rotation metadata, and pixel aspect ratio while respecting manual overrides.",
+      "ReAnime FlixCloud transparent mid-play signed-URL refresh (ReAnimeFlixResolvingDataSourceFactory) layered underneath PlayerCacheManager for uninterrupted long episodes.",
+      "ReAnime Donghua filter tab (country=CN) and WebChromeClient fullscreen support for WebView embed playback.",
+      "Opt-in Japan JAV and KissJAV providers strictly gated behind Settings → Explicit Content with modern grid filter sheets.",
+    ],
+    changed: [
+      "Promoted ReAnime to the #2 position (right after Play4U) on the Streaming Providers screen.",
+      "Replaced fixed portrait bottom player controls with horizontally slidable controls anchored cleanly at the bottom edge with non-wrapping labels.",
+      "Updated ModernPlayerLoader to display a minimal centered spinner over the live video during seeks and mid-play rebuffering instead of covering playback with the backdrop card.",
+      "Removed estimated demo Skip Intro/Credits windows so skip buttons appear only when real TheIntroDB API data is returned.",
+    ],
+    fixed: [
+      "Fixed FlixCloud HTTP 429 rate-limit amplification with metadata/direct-URL TTL caches, Retry-After cooldown tracking, sequential download probing, and proper Retry-After header reading in AppDownloadManager.",
+      "Fixed FlixCloud fallback order (HLS ↔ Direct → FlixCloud WebView) and Anikoto 404 fallback order (Dub → Sub → ReAnime/FlixCloud) across both native ExoPlayer and WebView modes.",
+      "Fixed WebView embed fullscreen not rotating to landscape and top-right WebView control bar not auto-fading after inactivity.",
+      "Fixed ReAnime losing selected filters, loaded pages, and scroll position when navigating back from anime details.",
+    ],
+  },
   {
     version: "1.2.6",
     date: "2026-12-16",
