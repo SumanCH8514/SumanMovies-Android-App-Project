@@ -284,23 +284,33 @@ fun DetailsScreen(
                                     onError = { isLogoError = true }
                                 )
                             } else {
+                                var isTitleExpanded by remember(details.id) { mutableStateOf(false) }
                                 Text(
                                     text = details.title,
                                     color = TextPrimary,
                                     fontSize = 26.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth()
+                                    maxLines = if (isTitleExpanded) Int.MAX_VALUE else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { isTitleExpanded = !isTitleExpanded }
                                 )
                             }
                         } else {
+                            var isTitleExpanded by remember(details.id) { mutableStateOf(false) }
                             Text(
                                 text = details.title,
                                 color = TextPrimary,
                                 fontSize = 26.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
+                                maxLines = if (isTitleExpanded) Int.MAX_VALUE else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { isTitleExpanded = !isTitleExpanded }
                             )
                         }
 
@@ -409,7 +419,7 @@ fun DetailsScreen(
                                 }
                             )
 
-                            if (!details.id.startsWith("xprimehub:")) {
+                            if (!details.id.startsWith("xprimehub:") && !details.id.startsWith("japanjav:") && !details.id.startsWith("kissjav:")) {
                                 ActionIconButton(
                                     icon = Icons.Default.Movie,
                                     label = "Trailer",
@@ -444,7 +454,7 @@ fun DetailsScreen(
                             originalLanguage = state.details?.originalLanguage,
                             originCountry = state.details?.originCountry ?: emptyList()
                         )
-                        val availableServers = if (details.id.startsWith("xprimehub:")) {
+                        val availableServers = if (details.id.startsWith("xprimehub:") || details.id.startsWith("japanjav:") || details.id.startsWith("kissjav:")) {
                             emptyList()
                         } else {
                             val base = StreamingServer.getAvailableServers(contentCategory)
@@ -695,7 +705,7 @@ fun DetailsScreen(
                             }
                         }
                     }
-                } else {
+                } else if (!details.id.startsWith("japanjav:") && !details.id.startsWith("kissjav:")) {
                     item {
                         Spacer(modifier = Modifier.height(26.dp))
 
@@ -992,7 +1002,7 @@ fun DetailsScreen(
                     }
                 }
 
-                if (details.similar.isNotEmpty()) {
+                if (details.similar.isNotEmpty() && details.recommendations.isNotEmpty()) {
                     item {
                         Spacer(modifier = Modifier.height(26.dp))
 
@@ -2727,6 +2737,8 @@ private fun DownloadFullScreenModal(
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
+                            StreamingServer.JAPANJAV -> "Japan JAV"
+                            StreamingServer.KISSJAV -> "KissJAV"
                             StreamingServer.UHDMOVIES -> "UHDMovies"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"

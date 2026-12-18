@@ -91,6 +91,8 @@ fun StreamingProvidersScreen(
     onNavigateToDramachi: (() -> Unit)? = null,
     onNavigateToHiStream: (() -> Unit)? = null,
     onNavigateToXPrimeHub: (() -> Unit)? = null,
+    onNavigateToJapanJav: (() -> Unit)? = null,
+    onNavigateToKissJav: (() -> Unit)? = null,
     onNavigateToUHDMovies: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
@@ -272,6 +274,32 @@ fun StreamingProvidersScreen(
                         tags = listOf("18+ Explicit", "Direct MKV", "All Categories", "Fast CDN"),
                         actionLabel = "Explore XPrimeHub",
                         onAction = { onNavigateToXPrimeHub?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "japanjav",
+                        name = "Japan JAV",
+                        badge = "18+ HLS",
+                        status = "Online • Explicit 18+",
+                        description = "Japanese JAV catalog with Censored, Uncensored, Amateur, Collections, and direct HD HLS streaming.",
+                        icon = Icons.Default.VideoLibrary,
+                        tags = listOf("18+ Explicit", "Censored", "Uncensored", "Amateur"),
+                        actionLabel = "Explore Japan JAV",
+                        onAction = { onNavigateToJapanJav?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "kissjav",
+                        name = "KissJAV",
+                        badge = "18+ MP4",
+                        status = "Online • Explicit 18+",
+                        description = "Korean Porn, KVIP, JVIP, FC2PPV, and Uncensored JAV catalog with direct high-speed MP4 playback.",
+                        icon = Icons.Default.VideoLibrary,
+                        tags = listOf("18+ Explicit", "KVIP / JVIP", "Korean", "Direct MP4"),
+                        actionLabel = "Explore KissJAV",
+                        onAction = { onNavigateToKissJav?.invoke() ?: onNavigateToPlay4U() }
                     )
                 )
             }

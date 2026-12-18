@@ -16,6 +16,7 @@ import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.milliseconds
 
 enum class ReAnimeEpisodeFilter(val label: String) {
@@ -174,11 +176,14 @@ class ReAnimeDetailsViewModel(
     private var lastSavedTimestamp: Long = 0L
     private val dismissedSegmentTypes = mutableSetOf<MediaSegmentType>()
     private val failedServerAccessIds = mutableSetOf<String>()
+    private val failedStreamUrls = mutableSetOf<String>()
+    private val retriedFlixDirectKeys = mutableSetOf<String>()
     private var autoSkipNoticeJob: Job? = null
     private var loadDetailsJob: Job? = null
     private var episodePlaybackJob: Job? = null
     private var skipSegmentsJob: Job? = null
     private var switchServerJob: Job? = null
+    private var selectStreamJob: Job? = null
     private var playbackRequestToken: Long = 0L
     private var detailsRequestToken: Long = 0L
     private var preferredServerName: String? = null
@@ -220,6 +225,7 @@ class ReAnimeDetailsViewModel(
         episodePlaybackJob?.cancel()
         skipSegmentsJob?.cancel()
         switchServerJob?.cancel()
+        selectStreamJob?.cancel()
         playbackRequestToken++
         val requestToken = ++detailsRequestToken
         currentTrackedPositionMs = 0L
@@ -227,6 +233,9 @@ class ReAnimeDetailsViewModel(
         lastSavedTimestamp = 0L
         dismissedSegmentTypes.clear()
         failedServerAccessIds.clear()
+        failedStreamUrls.clear()
+        retriedFlixDirectKeys.clear()
+        selectStreamJob?.cancel()
 
         loadDetailsJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
@@ -433,6 +442,9 @@ class ReAnimeDetailsViewModel(
         lastSavedTimestamp = 0L
         dismissedSegmentTypes.clear()
         failedServerAccessIds.clear()
+        failedStreamUrls.clear()
+        retriedFlixDirectKeys.clear()
+        selectStreamJob?.cancel()
 
         val chunkIdx = chunkIndexForEpisode(episodeNumber)
         val filterHintType = when (currentState.filterType) {
@@ -556,8 +568,11 @@ class ReAnimeDetailsViewModel(
             preferredServerName = server.serverName
             preferredServerType = server.dataType
             failedServerAccessIds.clear()
+            failedStreamUrls.clear()
+            retriedFlixDirectKeys.clear()
         }
         switchServerJob?.cancel()
+        selectStreamJob?.cancel()
         val requestToken = playbackRequestToken
         val targetEpisode = _uiState.value.currentlyPlayingEpisode
         val preservedPosition = currentTrackedPositionMs.coerceAtLeast(_uiState.value.resumePositionMs)
@@ -632,6 +647,87 @@ class ReAnimeDetailsViewModel(
         val state = _uiState.value
         if (state.isLoadingPlayback || state.isWebEmbedMode) return
         val currentServer = state.selectedServer
+        val failedStream = state.selectedStream
+        if (failedStream != null && failedStream.url.isNotBlank()) {
+            failedStreamUrls.add(failedStream.url)
+        }
+        if (failedStream?.provider == "reanime" && failedStream.mirrorName?.startsWith("FlixCloud-HLS:") == true) {
+            val accessId = failedStream.mirrorName.removePrefix("FlixCloud-HLS:")
+            if (accessId.isNotBlank()) {
+                com.sumanonline.sumanmovies.data.remote.reanime.FlixCloudHlsResolver.invalidateCache(accessId)
+            }
+        }
+        val flixAccessId = if (failedStream != null) extractFlixDirectAccessId(failedStream, currentServer) else null
+        if (failedStream != null && flixAccessId != null) {
+            val retryKey = "${state.currentlyPlayingEpisode}:$flixAccessId"
+            if (retriedFlixDirectKeys.add(retryKey)) {
+                val requestToken = playbackRequestToken
+                val targetEpisode = state.currentlyPlayingEpisode
+                val preservedPosition = currentTrackedPositionMs.coerceAtLeast(state.resumePositionMs)
+                selectStreamJob?.cancel()
+                selectStreamJob = viewModelScope.launch {
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingPlayback = true,
+                        playbackError = null,
+                        resumePositionMs = preservedPosition
+                    )
+                    val freshUrl = try {
+                        repository.refreshReAnimeDirectUrl(flixAccessId)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (requestToken != playbackRequestToken || _uiState.value.currentlyPlayingEpisode != targetEpisode) {
+                        return@launch
+                    }
+                    if (!freshUrl.isNullOrBlank()) {
+                        val refreshedStream = failedStream.copy(url = freshUrl)
+                        val updatedInfo = _uiState.value.playbackInfo?.let { info ->
+                            info.copy(
+                                directStreams = info.directStreams.map {
+                                    if (it.url == failedStream.url || (it.mirrorName == failedStream.mirrorName && it.directFile)) refreshedStream else it
+                                },
+                                selectedStream = refreshedStream
+                            )
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            playbackInfo = updatedInfo,
+                            selectedStream = refreshedStream,
+                            isLoadingPlayback = false,
+                            playbackError = null,
+                            resumePositionMs = preservedPosition
+                        )
+                        showAutoSkipNotice("Refreshed FlixCloud link...")
+                        return@launch
+                    }
+                    _uiState.value = _uiState.value.copy(isLoadingPlayback = false)
+                    proceedAfterPlaybackError(errorMessage)
+                }
+                return
+            }
+        }
+        proceedAfterPlaybackError(errorMessage)
+    }
+
+    private fun proceedAfterPlaybackError(errorMessage: String) {
+        val state = _uiState.value
+        val currentStream = state.selectedStream
+        val nextSameServerStream = state.playbackInfo?.directStreams.orEmpty().firstOrNull { candidate ->
+            candidate.url.isNotBlank() &&
+                candidate.url != currentStream?.url &&
+                !failedStreamUrls.contains(candidate.url)
+        }
+        if (nextSameServerStream != null) {
+            val preservedPosition = currentTrackedPositionMs.coerceAtLeast(state.resumePositionMs)
+            showAutoSkipNotice("Trying ${nextSameServerStream.format} stream...")
+            _uiState.value = state.copy(
+                selectedStream = nextSameServerStream,
+                resumePositionMs = preservedPosition,
+                isLoadingPlayback = false,
+                playbackError = null
+            )
+            return
+        }
+        val currentServer = state.selectedServer
         if (currentServer != null && currentServer.accessId.isNotBlank()) {
             failedServerAccessIds.add(currentServer.accessId)
         }
@@ -671,11 +767,88 @@ class ReAnimeDetailsViewModel(
     }
 
     fun selectStream(stream: StreamSource) {
-        val preservedPosition = currentTrackedPositionMs.coerceAtLeast(_uiState.value.resumePositionMs)
-        _uiState.value = _uiState.value.copy(
-            selectedStream = stream,
-            resumePositionMs = preservedPosition
-        )
+        selectStreamJob?.cancel()
+        val state = _uiState.value
+        val preservedPosition = currentTrackedPositionMs.coerceAtLeast(state.resumePositionMs)
+        val flixAccessId = extractFlixDirectAccessId(stream, state.selectedServer)
+        val needsRefresh = flixAccessId != null && isFlixDirectUrlExpiringSoon(stream.url)
+        if (!needsRefresh || flixAccessId == null) {
+            _uiState.value = state.copy(
+                selectedStream = stream,
+                resumePositionMs = preservedPosition,
+                playbackError = null
+            )
+            return
+        }
+        val requestToken = playbackRequestToken
+        val targetEpisode = state.currentlyPlayingEpisode
+        selectStreamJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isLoadingPlayback = true,
+                playbackError = null,
+                resumePositionMs = preservedPosition
+            )
+            val freshUrl = try {
+                repository.refreshReAnimeDirectUrl(flixAccessId)
+            } catch (_: Exception) {
+                null
+            }
+            if (requestToken != playbackRequestToken || _uiState.value.currentlyPlayingEpisode != targetEpisode) {
+                return@launch
+            }
+            val finalStream = if (!freshUrl.isNullOrBlank()) stream.copy(url = freshUrl) else stream
+            val updatedInfo = _uiState.value.playbackInfo?.let { info ->
+                info.copy(
+                    directStreams = info.directStreams.map {
+                        if (it.url == stream.url || (it.mirrorName == stream.mirrorName && it.directFile)) finalStream else it
+                    },
+                    selectedStream = finalStream
+                )
+            }
+            _uiState.value = _uiState.value.copy(
+                playbackInfo = updatedInfo,
+                selectedStream = finalStream,
+                isLoadingPlayback = false,
+                playbackError = null,
+                resumePositionMs = preservedPosition
+            )
+        }
+    }
+
+    fun resolveFlixDirectAccessId(stream: StreamSource): String? {
+        return extractFlixDirectAccessId(stream, _uiState.value.selectedServer)
+    }
+
+    fun refreshFlixDirectUrlBlocking(accessId: String): String? {
+        return runBlocking(Dispatchers.IO) {
+            try {
+                repository.refreshReAnimeDirectUrl(accessId)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    private fun extractFlixDirectAccessId(
+        stream: StreamSource,
+        selectedServer: ReAnimeServerOption?
+    ): String? {
+        if (!stream.directFile || stream.provider != "reanime") return null
+        val mirror = stream.mirrorName ?: return null
+        if (mirror.startsWith("FlixCloud:")) {
+            return mirror.removePrefix("FlixCloud:").trim().takeIf { it.isNotBlank() }
+        }
+        if (mirror.startsWith("FlixCloud")) {
+            return selectedServer?.accessId?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("megaplay:") }
+        }
+        return null
+    }
+
+    private fun isFlixDirectUrlExpiringSoon(url: String): Boolean {
+        val expMatch = Regex("""[?&]exp=(\d+)""").find(url) ?: return false
+        val expSec = expMatch.groupValues[1].toLongOrNull() ?: return false
+        val nowSec = System.currentTimeMillis() / 1000L
+        return (expSec - nowSec) <= 60L
     }
 
     fun togglePlayerMode() {

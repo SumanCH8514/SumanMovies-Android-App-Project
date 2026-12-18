@@ -2015,62 +2015,6 @@ class ReAnimeMobileClient {
         val hasMegaPlay = servers.any { it.accessId.startsWith("megaplay:") }
 
         coroutineScope {
-            val flixDeferred = flixGrouped.entries.map { (accessId, group) ->
-                async {
-                    val hasDub = group.any { it.dataType.equals("dub", ignoreCase = true) }
-                    val hasSub = group.any { !it.dataType.equals("dub", ignoreCase = true) }
-                    val langTitle = when {
-                        hasDub && hasSub -> "Dual Audio (Dub/Sub)"
-                        hasDub -> "English Dub"
-                        else -> "Japanese Sub"
-                    }
-                    val serverTag = group.map { it.serverName }.distinct().joinToString("/")
-                    val meta = FlixCloudHlsResolver.fetchMetadataV2(client, accessId, mobileUserAgent)
-                    val directUrl = if (meta != null) {
-                        FlixCloudHlsResolver.resolveDirectDownloadUrl(
-                            redirectClient = redirectClient,
-                            accessId = accessId,
-                            meta = meta,
-                            userAgent = mobileUserAgent
-                        )
-                    } else null
-
-                    if (directUrl.isNullOrBlank()) return@async null
-
-                    val filename = meta?.filename
-                    val isMkv = (filename?.endsWith(".mp4", ignoreCase = true) != true)
-                    val format = if (isMkv) "MKV" else "MP4"
-                    val resolution = meta?.resolution?.takeIf { it.isNotBlank() } ?: "1080p"
-
-                    var sizeHuman = meta?.sizeHuman?.takeIf { it.isNotBlank() }
-                    var sizeBytes: Long? = null
-                    if (sizeHuman == null) {
-                        val (probedBytes, probedHuman) = probeDirectContentSize(directUrl, "https://flixcloud.cc/")
-                        sizeBytes = probedBytes
-                        sizeHuman = probedHuman
-                    }
-
-                    val sizeLabel = if (!sizeHuman.isNullOrBlank()) " [$sizeHuman]" else ""
-                    StreamSource(
-                        quality = resolution,
-                        format = format,
-                        url = directUrl,
-                        headers = mapOf(
-                            "Referer" to "https://flixcloud.cc/",
-                            "User-Agent" to mobileUserAgent
-                        ),
-                        directFile = true,
-                        label = filename?.takeIf { it.isNotBlank() } ?: "ReAnime $resolution Direct$sizeLabel",
-                        provider = "reanime",
-                        audioLangs = langTitle,
-                        title = filename,
-                        sizeBytes = sizeBytes,
-                        sizeFormatted = sizeHuman,
-                        mirrorName = if (serverTag.isNotBlank()) "FlixCloud ($serverTag)" else "FlixCloud"
-                    )
-                }
-            }
-
             val anikotoDubDeferred = async {
                 if (!hasMegaPlay && anilistId == null && title.isNullOrBlank()) return@async emptyList()
                 try {
@@ -2099,7 +2043,64 @@ class ReAnimeMobileClient {
                 }
             }
 
-            val flixResults = flixDeferred.awaitAll().filterNotNull()
+            val flixResults = mutableListOf<StreamSource>()
+            for ((accessId, group) in flixGrouped.entries) {
+                if (FlixCloudHlsResolver.isRateLimited()) break
+                val hasDub = group.any { it.dataType.equals("dub", ignoreCase = true) }
+                val hasSub = group.any { !it.dataType.equals("dub", ignoreCase = true) }
+                val langTitle = when {
+                    hasDub && hasSub -> "Dual Audio (Dub/Sub)"
+                    hasDub -> "English Dub"
+                    else -> "Japanese Sub"
+                }
+                val serverTag = group.map { it.serverName }.distinct().joinToString("/")
+                val meta = FlixCloudHlsResolver.fetchMetadataV2(client, accessId, mobileUserAgent)
+                val directUrl = if (meta != null) {
+                    FlixCloudHlsResolver.resolveDirectDownloadUrl(
+                        redirectClient = redirectClient,
+                        accessId = accessId,
+                        meta = meta,
+                        userAgent = mobileUserAgent
+                    )
+                } else null
+
+                if (directUrl.isNullOrBlank()) continue
+
+                val filename = meta?.filename
+                val isMkv = (filename?.endsWith(".mp4", ignoreCase = true) != true)
+                val format = if (isMkv) "MKV" else "MP4"
+                val resolution = meta?.resolution?.takeIf { it.isNotBlank() } ?: "1080p"
+
+                var sizeHuman = meta?.sizeHuman?.takeIf { it.isNotBlank() }
+                var sizeBytes: Long? = null
+                if (sizeHuman == null && !FlixCloudHlsResolver.isRateLimited()) {
+                    val (probedBytes, probedHuman) = probeDirectContentSize(directUrl, "https://flixcloud.cc/")
+                    sizeBytes = probedBytes
+                    sizeHuman = probedHuman
+                }
+
+                val sizeLabel = if (!sizeHuman.isNullOrBlank()) " [$sizeHuman]" else ""
+                flixResults.add(
+                    StreamSource(
+                        quality = resolution,
+                        format = format,
+                        url = directUrl,
+                        headers = mapOf(
+                            "Referer" to "https://flixcloud.cc/",
+                            "User-Agent" to mobileUserAgent
+                        ),
+                        directFile = true,
+                        label = filename?.takeIf { it.isNotBlank() } ?: "ReAnime $resolution Direct$sizeLabel",
+                        provider = "reanime",
+                        audioLangs = langTitle,
+                        title = filename,
+                        sizeBytes = sizeBytes,
+                        sizeFormatted = sizeHuman,
+                        mirrorName = if (serverTag.isNotBlank()) "FlixCloud ($serverTag)" else "FlixCloud"
+                    )
+                )
+            }
+
             val anikotoResults = anikotoDubDeferred.await() + anikotoSubDeferred.await()
             val combined = (flixResults + anikotoResults).distinctBy { "${it.url}#${it.audioLangs}" }
             combined.sortedByDescending { it.directFile }
@@ -2142,12 +2143,17 @@ class ReAnimeMobileClient {
         isDub: Boolean,
         probeTracker: ProviderProbeTracker? = null
     ): FlixPlaybackBundle = withContext(Dispatchers.IO) {
+        val cachedHls = FlixCloudHlsResolver.getCachedHls(accessId)
         val (meta, subsAndVtt) = coroutineScope {
             val metaDeferred = async {
                 FlixCloudHlsResolver.fetchMetadataV2(client, accessId, mobileUserAgent, probeTracker)
             }
             val subsDeferred = async {
-                FlixCloudHlsResolver.parseEmbedSubtitlesAndVtt(client, accessId, mobileUserAgent)
+                if (cachedHls != null) {
+                    cachedHls.subtitles to cachedHls.thumbnailsVttUrl
+                } else {
+                    FlixCloudHlsResolver.parseEmbedSubtitlesAndVtt(client, accessId, mobileUserAgent)
+                }
             }
             metaDeferred.await() to subsDeferred.await()
         }

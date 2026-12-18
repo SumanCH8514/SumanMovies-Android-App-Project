@@ -24,6 +24,8 @@ sealed class Screen(val route: String) {
     object Dramachi : Screen("dramachi")
     object HiStream : Screen("histream")
     object XPrimeHub : Screen("xprimehub")
+    object JapanJav : Screen("japanjav")
+    object KissJav : Screen("kissjav")
     object UHDMovies : Screen("uhdmovies")
     object VegaMoviez : Screen("vegamoviez")
     object ReAnimeDetails : Screen("reanime_details/{mediaId}") {

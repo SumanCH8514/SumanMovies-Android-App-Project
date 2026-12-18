@@ -104,6 +104,8 @@ class DetailsViewModel(
             "animexin" -> StreamingServer.ANIMEXIN
             "histream" -> StreamingServer.HISTREAM
             "xprimehub" -> StreamingServer.XPRIMEHUB
+            "japanjav" -> StreamingServer.JAPANJAV
+            "kissjav" -> StreamingServer.KISSJAV
             "uhdmovies" -> StreamingServer.UHDMOVIES
             "vegamoviez" -> StreamingServer.VEGAMOVIEZ
             else -> null
@@ -117,6 +119,14 @@ class DetailsViewModel(
             mediaId.startsWith("xprimehub:") -> {
                 userManuallySelectedServer = true
                 StreamingServer.XPRIMEHUB
+            }
+            mediaId.startsWith("japanjav:") -> {
+                userManuallySelectedServer = true
+                StreamingServer.JAPANJAV
+            }
+            mediaId.startsWith("kissjav:") -> {
+                userManuallySelectedServer = true
+                StreamingServer.KISSJAV
             }
             hasSaved -> {
                 userManuallySelectedServer = true
@@ -232,7 +242,9 @@ class DetailsViewModel(
         }
         if (currentServer == StreamingServer.PLAY4U ||
             currentServer == StreamingServer.DRAMACHI ||
-            currentServer == StreamingServer.XPRIMEHUB
+            currentServer == StreamingServer.XPRIMEHUB ||
+            currentServer == StreamingServer.JAPANJAV ||
+            currentServer == StreamingServer.KISSJAV
         ) {
             playDirect(context, currentServer, onLaunchPlayer)
         } else {
@@ -938,6 +950,12 @@ class DetailsViewModel(
             val initialServer = if (mediaId.startsWith("xprimehub:")) {
                 userManuallySelectedServer = true
                 StreamingServer.XPRIMEHUB
+            } else if (mediaId.startsWith("japanjav:")) {
+                userManuallySelectedServer = true
+                StreamingServer.JAPANJAV
+            } else if (mediaId.startsWith("kissjav:")) {
+                userManuallySelectedServer = true
+                StreamingServer.KISSJAV
             } else if (!userManuallySelectedServer && prefixServer != null) {
                 userManuallySelectedServer = true
                 prefixServer
@@ -1031,6 +1049,10 @@ class DetailsViewModel(
             )
             val baseServers = if (mediaId.startsWith("xprimehub:")) {
                 listOf(StreamingServer.XPRIMEHUB)
+            } else if (mediaId.startsWith("japanjav:")) {
+                listOf(StreamingServer.JAPANJAV)
+            } else if (mediaId.startsWith("kissjav:")) {
+                listOf(StreamingServer.KISSJAV)
             } else {
                 StreamingServer.getAvailableServers(contentCategory)
             }

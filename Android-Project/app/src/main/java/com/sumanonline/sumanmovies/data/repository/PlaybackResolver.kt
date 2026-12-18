@@ -48,6 +48,8 @@ class PlaybackResolver(
     private val dramachiClient = DramachiMobileClient()
     private val megaPlayClient = MegaPlayAnikotoClient()
     private val xPrimeHubClient = XPrimeHubMobileClient()
+    private val japanJavClient = com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavMobileClient()
+    private val kissJavClient = com.sumanonline.sumanmovies.data.remote.kissjav.KissJavMobileClient()
     private val serverCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServerState>>()
     private val cacheTtlMs = 15 * 60 * 1000L
 
@@ -89,7 +91,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.REANIME || server == StreamingServer.UHDMOVIES || server == StreamingServer.VEGAMOVIEZ) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.UHDMOVIES || server == StreamingServer.VEGAMOVIEZ) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -105,6 +107,8 @@ class PlaybackResolver(
                     StreamingServer.HISTREAM -> resolveHiStream(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.NXSHA -> emptyList<StreamSource>() to emptyList<SubtitleTrack>()
                     StreamingServer.XPRIMEHUB -> resolveXPrimeHub(providerId, tracker)
+                    StreamingServer.JAPANJAV -> resolveJapanJav(providerId, tracker)
+                    StreamingServer.KISSJAV -> resolveKissJav(providerId, tracker)
                     StreamingServer.UHDMOVIES -> resolveUHDMovies(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(title, season, episode, providerId, releaseYear, tracker)
                 }
@@ -1098,6 +1102,28 @@ class PlaybackResolver(
         tracker: ProviderProbeTracker
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         val streams = xPrimeHubClient.resolveStreams(
+            idOrSlug = providerId.orEmpty(),
+            probeTracker = tracker
+        )
+        return streams to emptyList()
+    }
+
+    private suspend fun resolveJapanJav(
+        providerId: String?,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val streams = japanJavClient.resolveStreams(
+            idOrSlug = providerId.orEmpty(),
+            probeTracker = tracker
+        )
+        return streams to emptyList()
+    }
+
+    private suspend fun resolveKissJav(
+        providerId: String?,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val streams = kissJavClient.resolveStreams(
             idOrSlug = providerId.orEmpty(),
             probeTracker = tracker
         )

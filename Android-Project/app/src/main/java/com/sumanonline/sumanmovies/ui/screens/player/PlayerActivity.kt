@@ -24,9 +24,13 @@ import com.sumanonline.sumanmovies.ui.theme.SumanMoviesTheme
 
 class PlayerActivity : ComponentActivity() {
     private val viewModel: PlayerViewModel by viewModels()
+    private var previousScreenOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private var hasUserOverriddenOrientation: Boolean = false
+    private var hasAppliedAutoOrientationForVideo: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        previousScreenOrientation = requestedOrientation
 
         volumeControlStream = AudioManager.STREAM_MUSIC
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -125,11 +129,42 @@ class PlayerActivity : ComponentActivity() {
             val savedAccent = prefs?.selectedAccent?.collectAsState()?.value ?: AppAccent.SUNSET_GOLD
             val accent = if (applyPalette) savedAccent else AppAccent.SUNSET_GOLD
             val playerUiStyle = prefs?.playerUiStyle?.collectAsState()?.value ?: PlayerUiStyle.MODERN
+            val playbackState = viewModel.playerManager.playbackState.collectAsState().value
+            val uiState = viewModel.uiState.collectAsState().value
+            val castState = viewModel.castState.collectAsState().value
+            val currentVideoKey = "${uiState.mediaId}_${uiState.seasonNumber}_${uiState.episodeNumber}_${uiState.currentStream?.url ?: ""}"
+
+            androidx.compose.runtime.LaunchedEffect(currentVideoKey) {
+                hasUserOverriddenOrientation = false
+                hasAppliedAutoOrientationForVideo = false
+            }
+
+            androidx.compose.runtime.LaunchedEffect(
+                playbackState.videoDisplayAspectRatio,
+                currentVideoKey,
+                castState.isCasting
+            ) {
+                val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
+                if (castState.isCasting || inPip || hasUserOverriddenOrientation || hasAppliedAutoOrientationForVideo) {
+                    return@LaunchedEffect
+                }
+                val hint = VideoOrientationHelper.classifyVideoOrientation(playbackState.videoDisplayAspectRatio)
+                val targetOrientation = VideoOrientationHelper.targetActivityOrientation(hint)
+                if (targetOrientation != null) {
+                    hasAppliedAutoOrientationForVideo = true
+                    if (requestedOrientation != targetOrientation) {
+                        requestedOrientation = targetOrientation
+                    }
+                }
+            }
 
             SumanMoviesTheme(accent = accent) {
                 PlayerScreen(
                     viewModel = viewModel,
-                    onBack = { finish() },
+                    onBack = {
+                        restorePreviousOrientation()
+                        finish()
+                    },
                     playerUiStyle = playerUiStyle,
                     onEnterPip = { enterPipMode() },
                     onToggleFullscreen = { toggleFullscreen() },
@@ -151,11 +186,23 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun toggleFullscreen() {
+        hasUserOverriddenOrientation = true
         requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         } else {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
+    }
+
+    private fun restorePreviousOrientation() {
+        requestedOrientation = previousScreenOrientation
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            restorePreviousOrientation()
+        }
+        super.onDestroy()
     }
 
     private fun shareContent(title: String, mediaId: String) {

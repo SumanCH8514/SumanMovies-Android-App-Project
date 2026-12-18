@@ -52,7 +52,8 @@ data class PlayerPlaybackState(
     val errorMessage: String? = null,
     val recoveryMessage: String? = null,
     val isSeekable: Boolean = true,
-    val isSeeking: Boolean = false
+    val isSeeking: Boolean = false,
+    val videoDisplayAspectRatio: Float? = null
 )
 
 data class PlayerAudioTrack(
@@ -235,6 +236,13 @@ class ExoPlayerManager(private val context: Context) {
                         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
                             val seekable = isCurrentMediaItemSeekable && availableCommands.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
                             _playbackState.value = _playbackState.value.copy(isSeekable = seekable)
+                        }
+
+                        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                            val ratio = VideoOrientationHelper.computeDisplayAspectRatio(videoSize)
+                            if (ratio != null) {
+                                _playbackState.value = _playbackState.value.copy(videoDisplayAspectRatio = ratio)
+                            }
                         }
 
                         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -904,7 +912,8 @@ class ExoPlayerManager(private val context: Context) {
             isEnded = false,
             currentPositionMs = safeStartPos,
             durationMs = 0L,
-            bufferedPositionMs = 0L
+            bufferedPositionMs = 0L,
+            videoDisplayAspectRatio = null
         )
 
         if (subtitles.isNotEmpty()) {
@@ -1240,7 +1249,8 @@ class ExoPlayerManager(private val context: Context) {
             errorMessage = null,
             recoveryMessage = null,
             isSeeking = false,
-            isSeekable = true
+            isSeekable = true,
+            videoDisplayAspectRatio = null
         )
     }
 

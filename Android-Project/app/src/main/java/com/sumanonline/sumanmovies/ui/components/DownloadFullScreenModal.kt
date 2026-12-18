@@ -387,6 +387,8 @@ fun DownloadFullScreenModal(
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
+                            StreamingServer.JAPANJAV -> "Japan JAV"
+                            StreamingServer.KISSJAV -> "KissJAV"
                             StreamingServer.UHDMOVIES -> "UHDMovies"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"

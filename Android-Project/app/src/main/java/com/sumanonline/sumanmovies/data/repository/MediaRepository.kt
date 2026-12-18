@@ -36,6 +36,13 @@ import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.theintrodb.TheIntroDbClient
+import com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavDirectoryItem
+import com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavFilterGroup
+import com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavHomeSection
+import com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavMobileClient
+import com.sumanonline.sumanmovies.data.remote.kissjav.KissJavFilterGroup
+import com.sumanonline.sumanmovies.data.remote.kissjav.KissJavHomeSection
+import com.sumanonline.sumanmovies.data.remote.kissjav.KissJavMobileClient
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubFilterCatalog
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
@@ -71,6 +78,8 @@ class MediaRepository(
     private val uhdMoviesClient: com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient = com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient(),
     private val vegaMoviezClient: com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient = com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient(),
     private val xPrimeHubClient: XPrimeHubMobileClient = XPrimeHubMobileClient(),
+    private val japanJavClient: JapanJavMobileClient = JapanJavMobileClient(),
+    private val kissJavClient: KissJavMobileClient = KissJavMobileClient(),
     private val theIntroDbClient: TheIntroDbClient = TheIntroDbClient(),
     private val userSyncManager: FirestoreUserSyncManager? = null,
     private val preferencesManager: com.sumanonline.sumanmovies.data.local.AppPreferencesManager? = null
@@ -105,8 +114,14 @@ class MediaRepository(
         return database.watchHistoryDao().getContinueWatching().map { list ->
             list.filter {
                 !it.mediaId.startsWith("xprimehub:", ignoreCase = true) &&
+                    !it.mediaId.startsWith("japanjav:", ignoreCase = true) &&
+                    !it.mediaId.startsWith("kissjav:", ignoreCase = true) &&
                     !it.providerName.equals("XPRIMEHUB", ignoreCase = true) &&
-                    !it.providerName.equals("XPrimeHub", ignoreCase = true)
+                    !it.providerName.equals("XPrimeHub", ignoreCase = true) &&
+                    !it.providerName.equals("JAPANJAV", ignoreCase = true) &&
+                    !it.providerName.equals("Japan JAV", ignoreCase = true) &&
+                    !it.providerName.equals("KISSJAV", ignoreCase = true) &&
+                    !it.providerName.equals("KissJAV", ignoreCase = true)
             }.distinctBy { it.mediaId }
         }
     }
@@ -134,8 +149,14 @@ class MediaRepository(
         providerDataType: String? = null
     ) {
         if (mediaId.startsWith("xprimehub:", ignoreCase = true) ||
+            mediaId.startsWith("japanjav:", ignoreCase = true) ||
+            mediaId.startsWith("kissjav:", ignoreCase = true) ||
             providerName.equals("XPRIMEHUB", ignoreCase = true) ||
-            providerName.equals("XPrimeHub", ignoreCase = true)
+            providerName.equals("XPrimeHub", ignoreCase = true) ||
+            providerName.equals("JAPANJAV", ignoreCase = true) ||
+            providerName.equals("Japan JAV", ignoreCase = true) ||
+            providerName.equals("KISSJAV", ignoreCase = true) ||
+            providerName.equals("KissJAV", ignoreCase = true)
         ) {
             return
         }
@@ -414,6 +435,74 @@ class MediaRepository(
         page: Int = 1
     ): Pair<List<MediaItem>, Boolean> {
         val result = xPrimeHubClient.searchPaged(query = query, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
+    }
+
+    fun getJapanJavDefaultFilters(): List<JapanJavFilterGroup> {
+        return japanJavClient.getDefaultFilterGroups()
+    }
+
+    suspend fun getJapanJavFilters(): List<JapanJavFilterGroup> {
+        return japanJavClient.getFilterGroups()
+    }
+
+    suspend fun getJapanJavHomeSections(): List<JapanJavHomeSection> {
+        val sections = japanJavClient.getHomeSections()
+        sections.forEach { sec -> sec.items.forEach { cacheItem(it) } }
+        return sections
+    }
+
+    suspend fun browseJapanJav(
+        pathOrUrl: String,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = japanJavClient.browsePaged(pathOrUrl = pathOrUrl, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
+    }
+
+    suspend fun searchJapanJav(
+        query: String,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = japanJavClient.searchPaged(query = query, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
+    }
+
+    suspend fun getJapanJavDirectory(path: String): List<JapanJavDirectoryItem> {
+        return japanJavClient.getDirectoryList(path)
+    }
+
+    fun getKissJavDefaultFilters(): List<KissJavFilterGroup> {
+        return kissJavClient.getDefaultFilterGroups()
+    }
+
+    suspend fun getKissJavFilters(): List<KissJavFilterGroup> {
+        return kissJavClient.getFilterGroups()
+    }
+
+    suspend fun getKissJavHomeSections(): List<KissJavHomeSection> {
+        val sections = kissJavClient.getHomeSections()
+        sections.forEach { sec -> sec.items.forEach { cacheItem(it) } }
+        return sections
+    }
+
+    suspend fun browseKissJav(
+        pathOrUrl: String,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = kissJavClient.browsePaged(pathOrUrl = pathOrUrl, page = page)
+        result.first.forEach { cacheItem(it) }
+        return result
+    }
+
+    suspend fun searchKissJav(
+        query: String,
+        page: Int = 1
+    ): Pair<List<MediaItem>, Boolean> {
+        val result = kissJavClient.searchPaged(query = query, page = page)
         result.first.forEach { cacheItem(it) }
         return result
     }
@@ -1246,6 +1335,50 @@ class MediaRepository(
             val reDetails = reAnimeClient.getDetails(id)
             if (reDetails != null) {
                 return reDetails
+            }
+        }
+
+        if (id.startsWith("kissjav:")) {
+            val kjDetails = kissJavClient.getDetails(id)
+            if (kjDetails != null) {
+                cacheItem(
+                    MediaItem(
+                        id = kjDetails.id,
+                        tmdbId = kjDetails.tmdbId,
+                        title = kjDetails.title,
+                        mediaType = kjDetails.mediaType,
+                        year = kjDetails.year,
+                        rating = kjDetails.rating,
+                        posterUrl = kjDetails.posterUrl,
+                        backdropUrl = kjDetails.backdropUrl,
+                        overview = kjDetails.overview,
+                        provider = "kissjav"
+                    )
+                )
+                kjDetails.similar.forEach { cacheItem(it) }
+                return kjDetails
+            }
+        }
+
+        if (id.startsWith("japanjav:")) {
+            val jjDetails = japanJavClient.getDetails(id)
+            if (jjDetails != null) {
+                cacheItem(
+                    MediaItem(
+                        id = jjDetails.id,
+                        tmdbId = jjDetails.tmdbId,
+                        title = jjDetails.title,
+                        mediaType = jjDetails.mediaType,
+                        year = jjDetails.year,
+                        rating = jjDetails.rating,
+                        posterUrl = jjDetails.posterUrl,
+                        backdropUrl = jjDetails.backdropUrl,
+                        overview = jjDetails.overview,
+                        provider = "japanjav"
+                    )
+                )
+                jjDetails.similar.forEach { cacheItem(it) }
+                return jjDetails
             }
         }
 

@@ -2,8 +2,10 @@ package com.sumanonline.sumanmovies.ui.screens.player
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.view.ViewGroup
+import androidx.compose.ui.platform.LocalConfiguration
 import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
 import com.sumanonline.sumanmovies.ui.screens.player.gesture.playerSurfaceGestures
 import com.sumanonline.sumanmovies.ui.screens.player.gesture.rememberPlayerGestureStateHolder
@@ -99,6 +101,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import com.sumanonline.sumanmovies.ui.components.BufferedSeekBar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -935,12 +938,17 @@ fun MoviePlayerScreen(
                     }
                 }
 
+                val configuration = LocalConfiguration.current
+                val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
+                    configuration.screenWidthDp < 600
+                val bottomControlsScrollState = rememberScrollState()
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = (navBarInset + 6.dp).coerceAtLeast(10.dp))
-                        .padding(horizontal = 24.dp)
+                        .padding(bottom = if (isPortraitOrCompact) navBarInset.coerceAtLeast(8.dp) else (navBarInset + 6.dp).coerceAtLeast(10.dp))
+                        .padding(horizontal = if (isPortraitOrCompact) 14.dp else 24.dp)
                 ) {
                     val durationMs = (if (castState.isCasting) castState.remoteDurationMs else playbackState.durationMs).coerceAtLeast(0L)
                     val currentPosMs = if (isDraggingSlider) {
@@ -971,11 +979,22 @@ fun MoviePlayerScreen(
                             text = formatModernTime(currentPosMs, showHours = hasHours),
                             color = Color.White,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
 
-                        Slider(
+                        val isSeekEnabled = castState.isCasting || playbackState.isSeekable
+                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) goldenAccent else Color.Gray
+                        val bufferedFraction = if (!castState.isCasting && durationMs > 0L) {
+                            (playbackState.bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        BufferedSeekBar(
                             value = if (isDraggingSlider) sliderPosition else progressFraction,
+                            bufferedFraction = bufferedFraction,
+                            showBuffered = !castState.isCasting && durationMs > 0L,
                             onValueChange = { newFrac ->
                                 isDraggingSlider = true
                                 sliderPosition = newFrac
@@ -990,36 +1009,49 @@ fun MoviePlayerScreen(
                                     viewModel.seekToUnified(targetMs)
                                 }
                             },
-                            enabled = castState.isCasting || playbackState.isSeekable,
+                            enabled = isSeekEnabled,
+                            activeColor = activeTrackTone,
+                            bufferedColor = Color.White.copy(alpha = 0.38f),
+                            inactiveColor = Color(0xFF374151),
+                            thumbColor = activeTrackTone,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(20.dp)
-                                .padding(horizontal = 10.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = if (playbackState.isSeekable) goldenAccent else Color.Gray,
-                                activeTrackColor = if (playbackState.isSeekable) goldenAccent else Color.Gray,
-                                inactiveTrackColor = Color(0xFF374151)
-                            )
+                                .padding(horizontal = 10.dp)
                         )
 
                         Text(
                             text = formatModernTime(durationMs, showHours = hasHours),
                             color = Color.White,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(if (isPortraitOrCompact) 0.dp else 2.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isPortraitOrCompact) {
+                                    Modifier.horizontalScroll(bottomControlsScrollState)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        horizontalArrangement = if (isPortraitOrCompact) {
+                            Arrangement.spacedBy(10.dp)
+                        } else {
+                            Arrangement.SpaceBetween
+                        },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isPortraitOrCompact) 6.dp else 8.dp)
                         ) {
                             IconButton(
                                 onClick = { viewModel.togglePlayPauseUnified() },
@@ -1123,7 +1155,9 @@ fun MoviePlayerScreen(
                                     text = speedText,
                                     color = Color.White,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -1151,7 +1185,9 @@ fun MoviePlayerScreen(
                                     text = audioLangCode,
                                     color = goldenAccent,
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -1183,7 +1219,9 @@ fun MoviePlayerScreen(
                                     text = subLangCode,
                                     color = subColor,
                                     fontSize = 11.5.sp,
-                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -1209,7 +1247,9 @@ fun MoviePlayerScreen(
                                     text = qualityText,
                                     color = Color.White,
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -1760,12 +1800,17 @@ fun SeriesPlayerScreen(
                     }
                 }
 
+                val configuration = LocalConfiguration.current
+                val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
+                    configuration.screenWidthDp < 600
+                val bottomControlsScrollState = rememberScrollState()
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = (navBarInset + 6.dp).coerceAtLeast(10.dp))
-                        .padding(horizontal = 24.dp)
+                        .padding(bottom = if (isPortraitOrCompact) navBarInset.coerceAtLeast(8.dp) else (navBarInset + 6.dp).coerceAtLeast(10.dp))
+                        .padding(horizontal = if (isPortraitOrCompact) 14.dp else 24.dp)
                 ) {
                     val durationMs = (if (castState.isCasting) castState.remoteDurationMs else playbackState.durationMs).coerceAtLeast(0L)
                     val currentPosMs = if (isDraggingSlider) {
@@ -1887,11 +1932,22 @@ fun SeriesPlayerScreen(
                             text = formatModernTime(currentPosMs, showHours = hasHours),
                             color = Color.White,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
 
-                        Slider(
+                        val isSeekEnabled = castState.isCasting || playbackState.isSeekable
+                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) goldenAccent else Color.Gray
+                        val bufferedFraction = if (!castState.isCasting && durationMs > 0L) {
+                            (playbackState.bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        BufferedSeekBar(
                             value = if (isDraggingSlider) sliderPosition else progressFraction,
+                            bufferedFraction = bufferedFraction,
+                            showBuffered = !castState.isCasting && durationMs > 0L,
                             onValueChange = { newFrac ->
                                 isDraggingSlider = true
                                 sliderPosition = newFrac
@@ -1906,36 +1962,49 @@ fun SeriesPlayerScreen(
                                     viewModel.seekToUnified(targetMs)
                                 }
                             },
-                            enabled = castState.isCasting || playbackState.isSeekable,
+                            enabled = isSeekEnabled,
+                            activeColor = activeTrackTone,
+                            bufferedColor = Color.White.copy(alpha = 0.38f),
+                            inactiveColor = Color(0xFF374151),
+                            thumbColor = activeTrackTone,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(20.dp)
-                                .padding(horizontal = 10.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = if (playbackState.isSeekable) goldenAccent else Color.Gray,
-                                activeTrackColor = if (playbackState.isSeekable) goldenAccent else Color.Gray,
-                                inactiveTrackColor = Color(0xFF374151)
-                            )
+                                .padding(horizontal = 10.dp)
                         )
 
                         Text(
                             text = formatModernTime(durationMs, showHours = hasHours),
                             color = Color.White,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(if (isPortraitOrCompact) 0.dp else 2.dp))
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isPortraitOrCompact) {
+                                    Modifier.horizontalScroll(bottomControlsScrollState)
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        horizontalArrangement = if (isPortraitOrCompact) {
+                            Arrangement.spacedBy(10.dp)
+                        } else {
+                            Arrangement.SpaceBetween
+                        },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isPortraitOrCompact) 6.dp else 8.dp)
                         ) {
                             IconButton(
                                 onClick = { viewModel.togglePlayPauseUnified() },
@@ -2039,7 +2108,9 @@ fun SeriesPlayerScreen(
                                     text = speedText,
                                     color = Color.White,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -2061,7 +2132,9 @@ fun SeriesPlayerScreen(
                                     text = "EPISODES",
                                     color = Color.White,
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -2089,7 +2162,9 @@ fun SeriesPlayerScreen(
                                     text = audioLangCode,
                                     color = goldenAccent,
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -2121,7 +2196,9 @@ fun SeriesPlayerScreen(
                                     text = subLangCode,
                                     color = subColor,
                                     fontSize = 11.5.sp,
-                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -2147,7 +2224,9 @@ fun SeriesPlayerScreen(
                                     text = qualityText,
                                     color = Color.White,
                                     fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
 
@@ -3996,7 +4075,9 @@ private fun PlayerProviderBadge(
             color = Color.White,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.3.sp
+            letterSpacing = 0.3.sp,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -4013,6 +4094,15 @@ private fun ModernPlayerLoader(
     val isActivelyPlaying = playbackState.isPlaying && !playbackState.isBuffering
     val isReadyOrPaused = !playbackState.isBuffering && (playbackState.durationMs > 0 || playbackState.currentPositionMs > 0)
 
+    var hasStartedPlaying by remember(uiState.currentStream?.url, uiState.seasonNumber, uiState.episodeNumber) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(hasActiveStream, playbackState.isBuffering, playbackState.isPlaying, playbackState.durationMs, playbackState.currentPositionMs) {
+        if (hasActiveStream && !playbackState.isBuffering && (playbackState.isPlaying || playbackState.durationMs > 0L || playbackState.currentPositionMs > 0L)) {
+            hasStartedPlaying = true
+        }
+    }
+
     val isBusy = when {
         isActivelyPlaying -> false
         isReadyOrPaused && hasActiveStream -> false
@@ -4022,6 +4112,34 @@ private fun ModernPlayerLoader(
     }
 
     if (!isBusy) return
+
+    val isRebufferingOverVideo = hasStartedPlaying &&
+        hasActiveStream &&
+        uiState.resolvingStreamUrl == null &&
+        !uiState.isLoadingStreams &&
+        uiState.recoveryMessage.isNullOrBlank()
+
+    if (isRebufferingOverVideo) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = goldenAccent,
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+        return
+    }
 
     var bufferingElapsedSeconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(isBusy) {

@@ -45,11 +45,49 @@ data class FlixCloudHlsResult(
 object FlixCloudHlsResolver {
 
     private val cachedHlsResults = ConcurrentHashMap<String, Pair<Long, FlixCloudHlsResult>>()
+    private val cachedMetadata = ConcurrentHashMap<String, Pair<Long, FlixCloudV2Metadata>>()
+    private val cachedDirectUrls = ConcurrentHashMap<String, Pair<Long, String>>()
+    private val expRegex = Regex("""[?&]exp=(\d+)""")
     private const val CACHE_TTL_MS = 2 * 60 * 1000L
+    private const val META_CACHE_TTL_MS = 90 * 1000L
+    private const val DIRECT_CACHE_TTL_MS = 60 * 1000L
+    private const val DIRECT_EXP_MARGIN_SEC = 45L
+    private const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 30 * 1000L
+
+    @Volatile
+    private var rateLimitedUntilMs: Long = 0L
+
+    fun isRateLimited(): Boolean {
+        return System.currentTimeMillis() < rateLimitedUntilMs
+    }
+
+    fun getCachedHls(accessId: String): FlixCloudHlsResult? {
+        if (accessId.isBlank()) return null
+        val entry = cachedHlsResults[accessId] ?: return null
+        return if (System.currentTimeMillis() - entry.first < CACHE_TTL_MS) entry.second else null
+    }
+
+    private fun recordRateLimit(retryAfterHeader: String?) {
+        val retryAfterSec = retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(5L, 120L)
+        val cooldownMs = if (retryAfterSec != null) retryAfterSec * 1000L else DEFAULT_RATE_LIMIT_COOLDOWN_MS
+        val target = System.currentTimeMillis() + cooldownMs
+        if (target > rateLimitedUntilMs) {
+            rateLimitedUntilMs = target
+        }
+    }
+
+    private fun isDirectUrlFresh(url: String): Boolean {
+        val match = expRegex.find(url) ?: return true
+        val expSec = match.groupValues[1].toLongOrNull() ?: return true
+        val nowSec = System.currentTimeMillis() / 1000L
+        return (expSec - nowSec) > DIRECT_EXP_MARGIN_SEC
+    }
 
     fun invalidateCache(accessId: String) {
         if (accessId.isNotBlank()) {
             cachedHlsResults.remove(accessId)
+            cachedMetadata.remove(accessId)
+            cachedDirectUrls.remove(accessId)
         }
     }
 
@@ -57,8 +95,19 @@ object FlixCloudHlsResolver {
         client: OkHttpClient,
         accessId: String,
         userAgent: String,
-        probeTracker: ProviderProbeTracker? = null
+        probeTracker: ProviderProbeTracker? = null,
+        forceRefresh: Boolean = false
     ): FlixCloudV2Metadata? {
+        if (!forceRefresh) {
+            cachedMetadata[accessId]?.let { (ts, cached) ->
+                if (System.currentTimeMillis() - ts < META_CACHE_TTL_MS) {
+                    return cached
+                }
+            }
+        }
+        if (isRateLimited()) {
+            return cachedMetadata[accessId]?.second
+        }
         val metaUrl = "https://flixcloud.cc/d/$accessId/__data.json?v=2&x-appkit-invalidated=01"
         val request = Request.Builder()
             .url(metaUrl)
@@ -68,6 +117,9 @@ object FlixCloudHlsResolver {
 
         return try {
             client.newCall(request).execute().use { resp ->
+                if (resp.code == 429) {
+                    recordRateLimit(resp.header("Retry-After"))
+                }
                 val str = resp.body?.string()
                 probeTracker?.recordStreamResponse(resp.code, str, "flixcloud.cc")
                 if (!resp.isSuccessful || str.isNullOrBlank()) return null
@@ -141,7 +193,7 @@ object FlixCloudHlsResolver {
                     }
                 }
 
-                FlixCloudV2Metadata(
+                val metadata = FlixCloudV2Metadata(
                     filename = filename,
                     resolution = resolution,
                     sizeHuman = sizeHuman,
@@ -152,6 +204,8 @@ object FlixCloudHlsResolver {
                     token = token,
                     downloadDisabled = downloadDisabled
                 )
+                cachedMetadata[accessId] = System.currentTimeMillis() to metadata
+                metadata
             }
         } catch (e: Exception) {
             probeTracker?.recordStreamException(e)
@@ -176,9 +230,20 @@ object FlixCloudHlsResolver {
         redirectClient: OkHttpClient,
         accessId: String,
         meta: FlixCloudV2Metadata,
-        userAgent: String
+        userAgent: String,
+        forceRefresh: Boolean = false
     ): String? {
         if (meta.downloadDisabled) return null
+        if (!forceRefresh) {
+            cachedDirectUrls[accessId]?.let { (ts, cachedUrl) ->
+                if (System.currentTimeMillis() - ts < DIRECT_CACHE_TTL_MS && isDirectUrlFresh(cachedUrl)) {
+                    return cachedUrl
+                }
+            }
+        }
+        if (isRateLimited()) {
+            return cachedDirectUrls[accessId]?.second?.takeIf { isDirectUrlFresh(it) }
+        }
         val baseHost = meta.baseHost?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return null
         val fileId = meta.fileId?.takeIf { it.isNotBlank() } ?: return null
         val token = meta.token?.takeIf { it.isNotBlank() } ?: return null
@@ -193,6 +258,10 @@ object FlixCloudHlsResolver {
                 .build()
 
             val resolved = redirectClient.newCall(dlRequest).execute().use { dlResp ->
+                if (dlResp.code == 429) {
+                    recordRateLimit(dlResp.header("Retry-After"))
+                    return@use null
+                }
                 when (dlResp.code) {
                     in 300..399 -> {
                         val loc = dlResp.header("Location")?.trim()?.takeIf { it.isNotBlank() } ?: return@use null
@@ -203,6 +272,7 @@ object FlixCloudHlsResolver {
                 }
             }
             if (!resolved.isNullOrBlank()) {
+                cachedDirectUrls[accessId] = System.currentTimeMillis() to resolved
                 StreamHealthValidator.markHealth(resolved, true)
             }
             resolved
@@ -217,8 +287,11 @@ object FlixCloudHlsResolver {
         accessId: String,
         userAgent: String
     ): String? {
-        val meta = fetchMetadataV2(client, accessId, userAgent) ?: return null
-        return resolveDirectDownloadUrl(redirectClient, accessId, meta, userAgent)
+        if (isRateLimited()) {
+            return cachedDirectUrls[accessId]?.second?.takeIf { isDirectUrlFresh(it) }
+        }
+        val meta = fetchMetadataV2(client, accessId, userAgent, forceRefresh = true) ?: return null
+        return resolveDirectDownloadUrl(redirectClient, accessId, meta, userAgent, forceRefresh = true)
     }
 
     fun parseEmbedSubtitlesAndVtt(

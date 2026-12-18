@@ -76,6 +76,10 @@ import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamScreen
 import com.sumanonline.sumanmovies.ui.screens.histream.HiStreamViewModel
 import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubScreen
 import com.sumanonline.sumanmovies.ui.screens.xprimehub.XPrimeHubViewModel
+import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavScreen
+import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavViewModel
+import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavScreen
+import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesScreen
 import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesViewModel
 import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezScreen
@@ -737,6 +741,48 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.JapanJav.route) { backStackEntry ->
+                    val japanJavViewModel: JapanJavViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return JapanJavViewModel(repository) as T
+                            }
+                        }
+                    )
+                    JapanJavScreen(
+                        viewModel = japanJavViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.JAPANJAV)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
+                composable(Screen.KissJav.route) { backStackEntry ->
+                    val kissJavViewModel: KissJavViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return KissJavViewModel(repository) as T
+                            }
+                        }
+                    )
+                    KissJavScreen(
+                        viewModel = kissJavViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.KISSJAV)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
                 composable(Screen.UHDMovies.route) { backStackEntry ->
                     val uhdMoviesViewModel: UHDMoviesViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -813,6 +859,8 @@ fun AppNavigation(
                         onNavigateToDramachi = { navController.navigate(Screen.Dramachi.route) },
                         onNavigateToHiStream = { navController.navigate(Screen.HiStream.route) },
                         onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
+                        onNavigateToJapanJav = { navController.navigate(Screen.JapanJav.route) },
+                        onNavigateToKissJav = { navController.navigate(Screen.KissJav.route) },
                         onNavigateToUHDMovies = { navController.navigate(Screen.UHDMovies.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
                         showExplicitContent = showExplicit,

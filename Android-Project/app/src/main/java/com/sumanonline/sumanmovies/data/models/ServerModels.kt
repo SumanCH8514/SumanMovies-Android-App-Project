@@ -18,6 +18,8 @@ enum class StreamingServer(
     HISTREAM("histream", "HiStream", "Direct MKV / HD"),
     NXSHA("nxsha", "Nxsha", "Direct DL"),
     XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct"),
+    JAPANJAV("japanjav", "Japan JAV", "18+ JAV"),
+    KISSJAV("kissjav", "KissJAV", "18+ MP4"),
     UHDMOVIES("uhdmovies", "UHDMovies", "4K HDR / Direct"),
     VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2");
 

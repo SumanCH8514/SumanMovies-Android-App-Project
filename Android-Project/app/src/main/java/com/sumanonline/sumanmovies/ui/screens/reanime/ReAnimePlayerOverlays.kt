@@ -119,6 +119,7 @@ internal fun ReAnimePlayerControlsOverlay(
     playbackSpeed: Float,
     currentPositionMs: Long,
     durationMs: Long,
+    bufferedPositionMs: Long = 0L,
     isDraggingSlider: Boolean,
     sliderDragPosition: Long,
     onSliderDragChange: (Long) -> Unit,
@@ -250,6 +251,8 @@ internal fun ReAnimePlayerControlsOverlay(
             playbackSpeed = playbackSpeed,
             currentPositionMs = currentPositionMs,
             durationMs = durationMs,
+            bufferedPositionMs = bufferedPositionMs,
+            isCasting = isCasting,
             isDraggingSlider = isDraggingSlider,
             sliderDragPosition = sliderDragPosition,
             onSliderDragChange = onSliderDragChange,
@@ -523,6 +526,8 @@ private fun BoxScope.ReAnimePlayerBottomBar(
     playbackSpeed: Float,
     currentPositionMs: Long,
     durationMs: Long,
+    bufferedPositionMs: Long = 0L,
+    isCasting: Boolean = false,
     isDraggingSlider: Boolean,
     sliderDragPosition: Long,
     onSliderDragChange: (Long) -> Unit,
@@ -642,22 +647,29 @@ private fun BoxScope.ReAnimePlayerBottomBar(
             )
 
             val isSeekable = durationMs > 0L
-            Slider(
+            val bufferedFraction = if (!isCasting && durationMs > 0L) {
+                (bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val reAnimeActiveColor = if (isSeekable) GoldenAccent else Color.Gray
+            com.sumanonline.sumanmovies.ui.components.BufferedSeekBar(
                 value = progressFraction,
+                bufferedFraction = bufferedFraction,
+                showBuffered = !isCasting && durationMs > 0L,
                 onValueChange = { frac ->
                     onSliderDragChange((frac * durationMs).toLong())
                 },
                 onValueChangeFinished = onSliderDragFinished,
                 enabled = isSeekable,
+                activeColor = reAnimeActiveColor,
+                bufferedColor = Color.White.copy(alpha = 0.38f),
+                inactiveColor = Color(0xFF374151),
+                thumbColor = reAnimeActiveColor,
                 modifier = Modifier
                     .weight(1f)
                     .height(20.dp)
-                    .padding(horizontal = if (isFullscreen) 10.dp else 6.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = if (isSeekable) GoldenAccent else Color.Gray,
-                    activeTrackColor = if (isSeekable) GoldenAccent else Color.Gray,
-                    inactiveTrackColor = Color(0xFF374151)
-                )
+                    .padding(horizontal = if (isFullscreen) 10.dp else 6.dp)
             )
 
             Text(

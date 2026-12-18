@@ -470,18 +470,27 @@ fun PlayerScreenClassic(
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 24.dp, vertical = 18.dp)
                 ) {
+                    val rawDurMs = playbackState.durationMs.coerceAtLeast(0L)
                     val pos = playbackState.currentPositionMs.toFloat()
-                    val dur = playbackState.durationMs.coerceAtLeast(1L).toFloat()
-                    val fraction = if (dur > 0f) (if (isDraggingSlider) sliderPosition else pos) / dur else 0f
+                    val dur = rawDurMs.coerceAtLeast(1L).toFloat()
+                    val fraction = if (rawDurMs > 0L) (if (isDraggingSlider) sliderPosition else pos) / dur else 0f
+                    val bufferedFraction = if (rawDurMs > 0L) {
+                        (playbackState.bufferedPositionMs.toFloat() / rawDurMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
 
                     SeekPreviewView(
                         previewFrame = previewFrame,
-                        progressFraction = fraction,
+                        progressFraction = fraction.coerceIn(0f, 1f),
                         durationMs = playbackState.durationMs
                     )
 
-                    Slider(
+                    val classicActiveColor = if (playbackState.isSeekable) accent else Color.Gray
+                    com.sumanonline.sumanmovies.ui.components.BufferedSeekBar(
                         value = if (isDraggingSlider) sliderPosition else pos.coerceIn(0f, dur),
+                        bufferedFraction = bufferedFraction,
+                        showBuffered = rawDurMs > 0L,
                         onValueChange = { newPos ->
                             isDraggingSlider = true
                             sliderPosition = newPos
@@ -496,11 +505,10 @@ fun PlayerScreenClassic(
                         },
                         enabled = playbackState.isSeekable,
                         valueRange = 0f..dur,
-                        colors = SliderDefaults.colors(
-                            thumbColor = if (playbackState.isSeekable) accent else Color.Gray,
-                            activeTrackColor = if (playbackState.isSeekable) accent else Color.Gray,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                        ),
+                        activeColor = classicActiveColor,
+                        bufferedColor = Color.White.copy(alpha = 0.45f),
+                        inactiveColor = Color.White.copy(alpha = 0.25f),
+                        thumbColor = classicActiveColor,
                         modifier = Modifier.fillMaxWidth()
                     )
 

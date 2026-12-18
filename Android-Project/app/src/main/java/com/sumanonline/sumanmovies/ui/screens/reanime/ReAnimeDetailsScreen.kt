@@ -485,11 +485,16 @@ fun ReAnimeDetailsScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val configuration = LocalConfiguration.current
+    var videoDisplayAspectRatio by remember { mutableStateOf<Float?>(null) }
 
-    DisposableEffect(state.isFullscreen) {
+    DisposableEffect(state.isFullscreen, videoDisplayAspectRatio) {
         val window = activity?.window
         if (state.isFullscreen) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val hint = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.classifyVideoOrientation(videoDisplayAspectRatio)
+            val targetOrientation = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.targetActivityOrientation(hint)
+            if (targetOrientation != null && activity?.requestedOrientation != targetOrientation) {
+                activity?.requestedOrientation = targetOrientation
+            }
             if (window != null) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -514,10 +519,15 @@ fun ReAnimeDetailsScreen(
         }
     }
 
-    LaunchedEffect(configuration.orientation) {
+    LaunchedEffect(configuration.orientation, videoDisplayAspectRatio) {
+        val hint = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.classifyVideoOrientation(videoDisplayAspectRatio)
         if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !state.isFullscreen) {
             viewModel.setFullscreen(true)
-        } else if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT && state.isFullscreen) {
+        } else if (
+            configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
+            state.isFullscreen &&
+            hint != com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHint.PORTRAIT
+        ) {
             viewModel.setFullscreen(false)
         }
     }
@@ -619,6 +629,10 @@ fun ReAnimeDetailsScreen(
     val castManager = remember(context) { CastManager.getInstance(context) }
     val castState by castManager.castState.collectAsState()
     val playbackKey = Triple(state.selectedSeasonId ?: state.details?.id, state.currentlyPlayingEpisode, streamUrl)
+    LaunchedEffect(playbackKey) {
+        videoDisplayAspectRatio = null
+    }
+
     LaunchedEffect(playbackKey, state.isWebEmbedMode, state.isLoadingPlayback, state.playbackError != null, castState.isCasting) {
         if (state.isWebEmbedMode) {
             exoPlayer.pause()
@@ -645,7 +659,18 @@ fun ReAnimeDetailsScreen(
                 exoPlayer.play()
             } else {
                 val httpFactory = PlaybackNetworkConfig.buildHttpDataSourceFactory(activeStream)
-                val cacheFactory = PlayerCacheManager.buildCacheDataSourceFactory(context, httpFactory)
+                val flixAccessId = viewModel.resolveFlixDirectAccessId(activeStream)
+                val upstreamHttpFactory = if (flixAccessId != null) {
+                    ReAnimeFlixResolvingDataSourceFactory(
+                        upstreamFactory = httpFactory,
+                        accessId = flixAccessId,
+                        initialUrl = streamUrl,
+                        refreshUrl = { id -> viewModel.refreshFlixDirectUrlBlocking(id) }
+                    )
+                } else {
+                    httpFactory
+                }
+                val cacheFactory = PlayerCacheManager.buildCacheDataSourceFactory(context, upstreamHttpFactory)
                 val dataSourceFactory = DefaultDataSource.Factory(context, cacheFactory)
                 val extractorsFactory = DefaultExtractorsFactory()
                     .setConstantBitrateSeekingEnabled(true)
@@ -832,6 +857,9 @@ fun ReAnimeDetailsScreen(
                     },
                     onClearResumeNotice = {
                         viewModel.clearSavedPositionNotice()
+                    },
+                    onVideoAspectRatioChanged = { ratio ->
+                        videoDisplayAspectRatio = ratio
                     },
                     modifier = playerModifier
                 )
@@ -1041,6 +1069,7 @@ private fun EmbeddedAnimePlayer(
     onShowAutoSkipNotice: (String) -> Unit,
     onDismissAutoSkipNotice: () -> Unit,
     onClearResumeNotice: () -> Unit,
+    onVideoAspectRatioChanged: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -1199,6 +1228,12 @@ private fun EmbeddedAnimePlayer(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+            }
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                val ratio = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.computeDisplayAspectRatio(videoSize)
+                if (ratio != null) {
+                    onVideoAspectRatioChanged(ratio)
+                }
             }
             override fun onTracksChanged(tracks: Tracks) {
                 currentTracks = tracks
@@ -1858,6 +1893,7 @@ private fun EmbeddedAnimePlayer(
                 playbackSpeed = playbackSpeed,
                 currentPositionMs = if (castState.isCasting) castState.remotePositionMs else currentPositionMs,
                 durationMs = if (castState.isCasting) castState.remoteDurationMs else durationMs,
+                bufferedPositionMs = if (castState.isCasting) 0L else bufferedPositionMs,
                 isDraggingSlider = isDraggingSlider,
                 sliderDragPosition = sliderDragPosition,
                 onSliderDragChange = { pos ->

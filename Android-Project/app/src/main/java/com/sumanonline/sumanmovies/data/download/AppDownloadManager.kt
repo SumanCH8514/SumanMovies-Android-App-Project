@@ -724,15 +724,15 @@ class AppDownloadManager(
 
             var rateLimitRetries = 0
             while (resp.code == 429 && rateLimitRetries < 3) {
+                val retryAfterHeader = resp.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L, 15L)
                 resp.close()
-                val retryAfterHeader = resp.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 10L)
-                val backoffSec = retryAfterHeader ?: ((rateLimitRetries + 1) * 2L)
+                val backoffSec = retryAfterHeader ?: (2L shl rateLimitRetries).coerceAtMost(15L)
                 kotlinx.coroutines.delay(backoffSec * 1000L)
                 rateLimitRetries++
                 resp = httpClient.newCall(buildRequest(currentUrl, currentHeaders, existingBytes)).execute()
             }
 
-            if (!resp.isSuccessful && (resp.code == 401 || resp.code == 403 || resp.code == 404 || resp.code == 410 || resp.code == 429)) {
+            if (!resp.isSuccessful && (resp.code == 401 || resp.code == 403 || resp.code == 404 || resp.code == 410)) {
                 resp.close()
                 val refreshed = refreshStreamSource(entity)
                 if (refreshed != null && refreshed.url.isNotBlank()) {
