@@ -29,7 +29,7 @@ export default async function ChangelogPage() {
           { name: "Changelog", path: "/changelog" },
         ])}
       />
-      <Container className="py-12 md:py-16">
+      <Container className="overflow-x-hidden py-8 sm:py-12 md:py-16">
         <Breadcrumbs items={[{ label: "Changelog" }]} />
 
         <header className="flex flex-col justify-between gap-6 border-b border-border pb-8 md:flex-row md:items-end">
@@ -45,31 +45,34 @@ export default async function ChangelogPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto sm:gap-3">
             <Link
               href="/downloads"
-              className="btn-pill-primary inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 text-xs font-semibold"
+              className="btn-pill-primary inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full px-5 text-xs font-semibold sm:flex-initial"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Download Latest</span>
             </Link>
             <a
               href={siteConfig.githubReleasesUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-pill-ghost inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-xs font-semibold"
+              className="btn-pill-ghost inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-xs font-semibold sm:flex-initial"
             >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>GitHub Releases</span>
             </a>
           </div>
         </header>
 
         {hasGitHubReleases ? (
-          <div className="mt-10 space-y-6">
+          <div className="mt-8 space-y-5 sm:mt-10 sm:space-y-6">
             {releaseFeed.releases.map((release, index) => (
-              <article key={release.id} className="surface-panel rounded-3xl p-6 sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+              <article
+                key={release.id}
+                className="surface-panel min-w-0 overflow-hidden rounded-2xl p-4 sm:rounded-3xl sm:p-8"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-3.5 sm:gap-4 sm:pb-4">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1 font-display text-sm font-semibold text-text-primary">
                       <Tag className="h-3.5 w-3.5 text-text-muted" aria-hidden="true" />
@@ -98,18 +101,18 @@ export default async function ChangelogPage() {
                   </time>
                 </div>
 
-                <h2 className="mt-5 font-display text-xl font-semibold tracking-tight text-text-primary">
+                <h2 className="mt-4 font-display text-lg font-semibold tracking-tight text-text-primary sm:mt-5 sm:text-xl">
                   {release.name}
                 </h2>
 
                 {release.body && (
-                  <div className="mt-4">
-                    <SafeMarkdown content={release.body} />
+                  <div className="mt-3 min-w-0 sm:mt-4">
+                    <SafeMarkdown content={release.body} skipHeading={release.name} />
                   </div>
                 )}
 
                 {release.assets.length > 0 && (
-                  <div className="mt-6 border-t border-border pt-5">
+                  <div className="mt-5 border-t border-border pt-4 sm:mt-6 sm:pt-5">
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">
                       APK Assets
                     </p>
@@ -119,10 +122,10 @@ export default async function ChangelogPage() {
                           key={asset.id}
                           href={asset.downloadUrl}
                           rel="noopener noreferrer"
-                          className="btn-pill-ghost inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 text-xs font-medium"
+                          className="btn-pill-ghost inline-flex min-h-[40px] max-w-full min-w-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs font-medium sm:rounded-full sm:px-4"
                         >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>
+                          <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
                             {asset.name} &middot; {formatBytes(asset.size)}
                           </span>
                         </a>

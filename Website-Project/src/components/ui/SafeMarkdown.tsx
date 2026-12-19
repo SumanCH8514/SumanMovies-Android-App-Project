@@ -36,7 +36,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
       nodes.push(
         <code
           key={keyIndex++}
-          className="rounded-md border border-border/60 bg-surface px-1.5 py-0.5 font-mono text-[0.8em] text-text-primary"
+          className="inline rounded-md border border-border/60 bg-surface px-1.5 py-0.5 font-mono text-[0.8em] text-text-primary [overflow-wrap:anywhere]"
         >
           {token.slice(1, -1)}
         </code>,
@@ -53,7 +53,7 @@ function renderInlineMarkdown(text: string): ReactNode[] {
               href={safeHref}
               target={safeHref.startsWith("/") ? undefined : "_blank"}
               rel={safeHref.startsWith("/") ? undefined : "noopener noreferrer"}
-              className="font-medium text-accent underline decoration-accent/50 underline-offset-2 transition-colors hover:decoration-accent"
+              className="font-medium text-accent underline decoration-accent/50 underline-offset-2 [overflow-wrap:anywhere] transition-colors hover:decoration-accent"
             >
               {label}
             </a>,
@@ -76,11 +76,18 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   return nodes.map((node, i) => <Fragment key={i}>{node}</Fragment>);
 }
 
-export function SafeMarkdown({ content }: { content: string }) {
+export function SafeMarkdown({
+  content,
+  skipHeading,
+}: {
+  content: string;
+  skipHeading?: string;
+}) {
   const lines = sanitizeMarkdownLines(content);
+  const normalizedSkip = skipHeading?.trim().toLowerCase();
 
   return (
-    <div className="space-y-3 text-sm leading-relaxed text-text-secondary">
+    <div className="min-w-0 max-w-full space-y-2.5 text-sm leading-relaxed text-text-secondary [overflow-wrap:anywhere] sm:space-y-3">
       {lines.map((line, index) => {
         const trimmed = line.trim();
         if (!trimmed) return null;
@@ -91,41 +98,58 @@ export function SafeMarkdown({ content }: { content: string }) {
 
         if (trimmed.startsWith("### ")) {
           return (
-            <h4 key={index} className="pt-2 text-sm font-semibold text-text-primary">
+            <h4
+              key={index}
+              className="pt-2 text-xs font-semibold uppercase tracking-wider text-text-primary sm:text-sm sm:normal-case sm:tracking-normal"
+            >
               {renderInlineMarkdown(trimmed.slice(4))}
             </h4>
           );
         }
 
         if (trimmed.startsWith("## ")) {
+          const headingText = trimmed.slice(3).trim();
+          if (normalizedSkip && headingText.toLowerCase() === normalizedSkip) {
+            return null;
+          }
           return (
-            <h3 key={index} className="pt-3 text-base font-semibold text-text-primary">
-              {renderInlineMarkdown(trimmed.slice(3))}
+            <h3 key={index} className="pt-2.5 text-base font-semibold text-text-primary">
+              {renderInlineMarkdown(headingText)}
             </h3>
           );
         }
 
         if (trimmed.startsWith("# ")) {
+          const headingText = trimmed.slice(2).trim();
+          if (normalizedSkip && headingText.toLowerCase() === normalizedSkip) {
+            return null;
+          }
           return (
-            <h2 key={index} className="pt-3 text-lg font-semibold text-text-primary">
-              {renderInlineMarkdown(trimmed.slice(2))}
+            <h2 key={index} className="pt-2.5 text-lg font-semibold text-text-primary">
+              {renderInlineMarkdown(headingText)}
             </h2>
           );
         }
 
         if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
           return (
-            <div key={index} className="flex items-start gap-2.5 pl-1">
+            <div key={index} className="flex min-w-0 items-start gap-2.5 pl-0.5 sm:pl-1">
               <span
                 className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                 aria-hidden="true"
               />
-              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {renderInlineMarkdown(trimmed.slice(2))}
+              </span>
             </div>
           );
         }
 
-        return <p key={index}>{renderInlineMarkdown(trimmed)}</p>;
+        return (
+          <p key={index} className="min-w-0 [overflow-wrap:anywhere]">
+            {renderInlineMarkdown(trimmed)}
+          </p>
+        );
       })}
     </div>
   );
