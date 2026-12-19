@@ -4,12 +4,43 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, Github, Menu, X } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  Download,
+  Github,
+  HelpCircle,
+  History,
+  Image as ImageIcon,
+  Info,
+  LifeBuoy,
+  Menu,
+  Sparkles,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { headerNavLinks } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 import { Container } from "@/components/ui/Container";
 import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { cn } from "@/lib/utils";
+
+const navIconMap: Record<string, LucideIcon> = {
+  "/features": Sparkles,
+  "/screenshots": ImageIcon,
+  "/downloads": Download,
+  "/changelog": History,
+  "/faq": HelpCircle,
+  "/installation": BookOpen,
+  "/about": Info,
+  "/support": LifeBuoy,
+};
+
+const secondaryNavLinks = [
+  { href: "/installation", label: "Installation Guide" },
+  { href: "/about", label: "About" },
+  { href: "/support", label: "Support" },
+];
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -210,57 +241,66 @@ export function SiteHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary p-5 shadow-lg"
+              className="relative z-10 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary/95 p-4 shadow-xl backdrop-blur-md sm:p-5"
             >
-            <div className="flex flex-col gap-1.5">
-              {headerNavLinks.map((link) => {
-                const isActive = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      "flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium transition-colors duration-150",
-                      isActive
-                        ? "bg-surface text-text-primary"
-                        : "text-text-secondary hover:bg-surface/60 hover:text-text-primary"
-                    )}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
+            {[
+              { title: "Explore", links: headerNavLinks },
+              { title: "Resources", links: secondaryNavLinks },
+            ].map((section, sectionIdx) => (
+              <div key={section.title} className={sectionIdx > 0 ? "mt-4" : undefined}>
+                <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">
+                  {section.title}
+                </p>
+                <div className="flex flex-col gap-2">
+                  {section.links.map((link) => {
+                    const isActive = pathname === link.href;
+                    const Icon = navIconMap[link.href] ?? Sparkles;
+                    return (
+                      <Link
+                        key={link.href}
+                        href={link.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          "group flex min-h-[48px] items-center justify-between rounded-xl border px-3 py-2 text-[15px] font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                          isActive
+                            ? "border-accent/50 bg-surface text-text-primary shadow-sm"
+                            : "border-border/70 bg-bg-secondary/50 text-text-secondary hover:border-text-primary/35 hover:bg-surface hover:text-text-primary hover:shadow-sm"
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={cn(
+                              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150",
+                              isActive
+                                ? "border-accent/40 bg-accent/10 text-accent"
+                                : "border-border/70 bg-bg-primary/80 text-text-muted group-hover:border-text-primary/25 group-hover:text-text-primary"
+                            )}
+                          >
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="truncate">{link.label}</span>
+                        </span>
+                        <ChevronRight
+                          className={cn(
+                            "h-4 w-4 shrink-0 transition-transform duration-150",
+                            isActive
+                              ? "text-accent"
+                              : "text-text-muted/70 group-hover:translate-x-0.5 group-hover:text-text-primary"
+                          )}
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
 
-              {[
-                { href: "/installation", label: "Installation Guide" },
-                { href: "/about", label: "About" },
-                { href: "/support", label: "Support" },
-              ].map((link) => {
-                const isActive = pathname === link.href;
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      "flex min-h-[44px] items-center rounded-[10px] px-4 text-base font-medium transition-colors duration-150",
-                      isActive
-                        ? "bg-surface text-text-primary"
-                        : "text-text-secondary hover:bg-surface/60 hover:text-text-primary"
-                    )}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex flex-col gap-2.5 border-t border-border pt-5">
+            <div className="mt-5 flex flex-col gap-2.5 border-t border-border pt-4">
               <Link
                 href="/downloads"
                 onClick={() => setMobileMenuOpen(false)}
-                className="btn-pill-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold"
+                className="btn-pill-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold shadow-sm transition-transform duration-150 active:scale-[0.99]"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>Download APK</span>
@@ -270,7 +310,7 @@ export function SiteHeader() {
                 href={siteConfig.githubRepoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-border bg-bg-secondary px-4 text-sm font-medium text-text-primary transition-colors duration-150 hover:bg-surface"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg-secondary/70 px-4 text-sm font-medium text-text-primary transition-all duration-150 hover:border-text-primary/35 hover:bg-surface hover:shadow-sm active:scale-[0.99]"
               >
                 <Github className="h-4 w-4" aria-hidden="true" />
                 <span>View on GitHub</span>
