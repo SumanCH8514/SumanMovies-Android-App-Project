@@ -53,11 +53,12 @@ object ProviderDomainManager {
 
     fun getBaseUrl(
         providerKey: String,
-        defaultUrl: String,
+        defaultUrl: String = "",
         keepTrailingSlash: Boolean = false
     ): String {
         val raw = domainMap[providerKey.lowercase()] ?: defaultUrl
         val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
         return if (keepTrailingSlash) {
             if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         } else {
@@ -65,8 +66,9 @@ object ProviderDomainManager {
         }
     }
 
-    fun getHost(providerKey: String, defaultHost: String): String {
-        val url = getBaseUrl(providerKey, "https://$defaultHost")
+    fun getHost(providerKey: String, defaultHost: String = ""): String {
+        val url = getBaseUrl(providerKey, if (defaultHost.isNotBlank()) "https://$defaultHost" else "")
+        if (url.isBlank()) return ""
         return url.removePrefix("https://")
             .removePrefix("http://")
             .substringBefore("/")

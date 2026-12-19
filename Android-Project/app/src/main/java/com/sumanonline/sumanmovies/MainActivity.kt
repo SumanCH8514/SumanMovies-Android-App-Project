@@ -1,10 +1,17 @@
 package com.sumanonline.sumanmovies
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -168,8 +175,23 @@ class MainActivity : ComponentActivity() {
                     CinematicSplashScreen(onFinished = { showCinematicSplash = false })
                 } else {
                     val settingsState by settingsViewModel.uiState.collectAsState()
+                    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestPermission()
+                    ) { }
                     LaunchedEffect(Unit) {
                         settingsViewModel.checkForUpdatesSilentlyOnLaunch(this@MainActivity)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val appPrefs = getSharedPreferences("sumanmovies_app_flags", Context.MODE_PRIVATE)
+                            val alreadyAsked = appPrefs.getBoolean("notification_permission_asked", false)
+                            val alreadyGranted = ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!alreadyAsked && !alreadyGranted) {
+                                appPrefs.edit().putBoolean("notification_permission_asked", true).apply()
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
                     }
                     LaunchedEffect(pendingTvLoginUri) {
                         val deepLink = pendingTvLoginUri

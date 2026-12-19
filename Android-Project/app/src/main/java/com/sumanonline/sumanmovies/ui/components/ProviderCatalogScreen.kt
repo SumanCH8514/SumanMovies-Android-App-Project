@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -383,18 +382,14 @@ fun ProviderCatalogScreenContent(
             }
 
             if (state.isLoading && state.items.isEmpty()) {
-                Box(
+                ProviderPosterSkeletonGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = accent,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+                    columns = 3,
+                    itemCount = 12,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp)
+                )
             } else if (state.errorMessage != null && state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -447,6 +442,16 @@ fun ProviderCatalogScreenContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (state.selectedTabId.equals("all", ignoreCase = true) && state.selectedGenre == null && state.query.isBlank()) {
+                        item(span = { GridItemSpan(3) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = providerName,
+                                mediaIdPrefix = providerName.lowercase().replace(" ", ""),
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     items(state.items, key = { it.id }) { item ->
                         VerticalPosterCard(
                             item = item,
@@ -458,18 +463,7 @@ fun ProviderCatalogScreenContent(
 
                     if (state.isLoading && state.items.isNotEmpty()) {
                         item(span = { GridItemSpan(3) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            ProviderPaginationSkeletonRow(count = 3)
                         }
                     }
                 }

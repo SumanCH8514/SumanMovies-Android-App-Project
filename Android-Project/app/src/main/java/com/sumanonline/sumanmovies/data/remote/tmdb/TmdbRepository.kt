@@ -656,9 +656,11 @@ class TmdbRepository(
         mediaType: MediaType? = null
     ): Pair<String?, String?> {
         val clean = title
+            .replace(Regex("""\[[^]]*]"""), " ")
             .replace(Regex("""\b(1080p|720p|480p|2160p|4k|hdr|web-dl|bluray|hevc|x265|x264|dual audio|hindi|english)\b""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\.[a-zA-Z0-9]{3,4}$"""), "")
             .replace(Regex("""[🌐⭕💬]"""), "")
+            .replace(Regex("""\s+"""), " ")
             .trim()
         if (clean.isBlank()) return Pair(null, null)
 

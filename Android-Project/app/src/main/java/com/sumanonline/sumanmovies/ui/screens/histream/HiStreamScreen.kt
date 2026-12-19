@@ -79,7 +79,9 @@ import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.data.remote.histream.HiStreamPlatform
+import com.sumanonline.sumanmovies.ui.components.ProviderContinueWatchingSection
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
+import com.sumanonline.sumanmovies.ui.components.toResumeMediaItem
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
@@ -433,6 +435,16 @@ fun HiStreamScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (state.selectedTabId.equals("all", ignoreCase = true) && state.selectedGenre == null && state.query.isBlank()) {
+                        item(span = { GridItemSpan(3) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = "HISTREAM",
+                                mediaIdPrefix = "histream",
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     items(state.items, key = { it.id }) { item ->
                         VerticalPosterCard(
                             item = item,

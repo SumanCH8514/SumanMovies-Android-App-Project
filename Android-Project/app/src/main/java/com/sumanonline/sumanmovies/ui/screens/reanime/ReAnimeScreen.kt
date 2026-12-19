@@ -73,7 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.ui.components.ProviderContinueWatchingSection
 import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
+import com.sumanonline.sumanmovies.ui.components.toResumeMediaItem
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
@@ -516,6 +518,16 @@ fun ReAnimeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (state.selectedTab.name == "ALL" && !state.isDubOnly && state.selectedGenre == null && state.query.isBlank()) {
+                        item(span = { GridItemSpan(3) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = "REANIME",
+                                mediaIdPrefix = "reanime",
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     itemsIndexed(state.items, key = { index, item -> "${item.id}_$index" }) { _, item ->
                         VerticalPosterCard(
                             item = item,

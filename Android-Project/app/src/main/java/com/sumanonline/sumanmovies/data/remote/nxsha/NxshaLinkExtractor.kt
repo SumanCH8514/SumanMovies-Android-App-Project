@@ -15,7 +15,7 @@ object NxshaLinkExtractor {
         val isSeries = mediaType == MediaType.SERIES ||
             mediaType == MediaType.ANIME ||
             mediaType == MediaType.DRAMA
-        val baseUrl = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("Nxsha", "https://nxsha.space")
+        val baseUrl = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("Nxsha")
         return if (isSeries) {
             val s = if (season > 0) season else 1
             val e = if (episode > 0) episode else 1

@@ -37,8 +37,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderContinueWatchingSection
+import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
+import com.sumanonline.sumanmovies.ui.components.ProviderPosterSkeletonGrid
+import com.sumanonline.sumanmovies.ui.components.toResumeMediaItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -359,32 +362,15 @@ fun AnimeXinScreen(
                 }
             }
 
-            if (state.isLoading && state.items.isEmpty()) {
-                Box(
+            if ((state.isLoading && state.items.isEmpty()) || state.isSearching) {
+                ProviderPosterSkeletonGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = accent,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
-            } else if (state.isSearching) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        color = accent,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+                    columns = 3,
+                    itemCount = 12,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp)
+                )
             } else if (state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -422,6 +408,16 @@ fun AnimeXinScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    if (state.selectedTab.name == "ALL" && state.selectedGenre == null && state.query.isBlank()) {
+                        item(span = { GridItemSpan(3) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = "ANIMEXIN",
+                                mediaIdPrefix = "animexin",
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     items(state.items, key = { it.id }) { item ->
                         VerticalPosterCard(
                             item = item,
@@ -433,18 +429,7 @@ fun AnimeXinScreen(
 
                     if (state.isLoading && state.items.isNotEmpty()) {
                         item(span = { GridItemSpan(3) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            ProviderPaginationSkeletonRow(count = 3)
                         }
                     }
                 }

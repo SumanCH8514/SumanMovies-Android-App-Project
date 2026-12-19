@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 class VegaMoviezMobileClient {
 
     private val baseUrl: String
-        get() = ProviderDomainManager.getBaseUrl("VegaMoviez", "https://vegamoviez.cv")
+        get() = ProviderDomainManager.getBaseUrl("VegaMoviez")
 
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -106,7 +106,7 @@ class VegaMoviezMobileClient {
         if (clean.isBlank()) return@withContext emptyList()
         val encoded = URLEncoder.encode(clean, "UTF-8")
         val searchUrl = "$baseUrl/ts-search.php?q=$encoded&page=$page"
-        val host = ProviderDomainManager.getHost("VegaMoviez", "vegamoviez.cv")
+        val host = ProviderDomainManager.getHost("VegaMoviez")
 
         try {
             val req = Request.Builder()
@@ -159,7 +159,7 @@ class VegaMoviezMobileClient {
     private fun parseCatalogCards(html: String): List<MediaItem> {
         val items = mutableListOf<MediaItem>()
         val seen = mutableSetOf<String>()
-        val host = ProviderDomainManager.getHost("VegaMoviez", "vegamoviez.cv")
+        val host = ProviderDomainManager.getHost("VegaMoviez")
         val cardRegex = Regex(
             """<a\s+href=["'](https?://${Regex.escape(host)}/([^"'/?#]+)/?)["'][^>]*>\s*<meta[^>]*>\s*<div[^>]*class="[^"]*poster-card[^"]*"[^>]*>([\s\S]*?)</div>\s*</a>""",
             RegexOption.IGNORE_CASE
@@ -618,7 +618,7 @@ class VegaMoviezMobileClient {
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Referer", referer)
                 .build()
-            val host = ProviderDomainManager.getHost("VegaMoviez", "vegamoviez.cv")
+            val host = ProviderDomainManager.getHost("VegaMoviez")
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string()
                 if (isSearch) {

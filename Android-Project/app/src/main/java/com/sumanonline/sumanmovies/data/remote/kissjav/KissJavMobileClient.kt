@@ -36,7 +36,7 @@ data class KissJavFilterGroup(
 class KissJavMobileClient {
 
     private val baseUrl: String
-        get() = ProviderDomainManager.getBaseUrl("KissJAV", "https://kissjav.li")
+        get() = ProviderDomainManager.getBaseUrl("KissJAV")
 
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -413,7 +413,7 @@ class KissJavMobileClient {
                 .build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string()
-                val host = ProviderDomainManager.getHost("KissJAV", "kissjav.li")
+                val host = ProviderDomainManager.getHost("KissJAV")
                 probeTracker?.recordStreamResponse(resp.code, body, host)
                 if (resp.isSuccessful) body else null
             }

@@ -41,8 +41,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderContinueWatchingSection
+import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
+import com.sumanonline.sumanmovies.ui.components.ProviderPosterSkeletonGrid
+import com.sumanonline.sumanmovies.ui.components.toResumeMediaItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -394,22 +397,14 @@ fun Play4UScreen(
             }
 
             if (state.isSearching || (state.isLoading && state.items.isEmpty())) {
-                Box(
+                ProviderPosterSkeletonGrid(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = accent, modifier = Modifier.size(36.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (state.isSearching) "Searching Play4U..." else "Loading Play4U titles...",
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+                    columns = 3,
+                    itemCount = 12,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp)
+                )
             } else if (state.errorMessage != null && state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -461,6 +456,16 @@ fun Play4UScreen(
                         .fillMaxSize()
                         .weight(1f)
                 ) {
+                    if (state.selectedTab.name == "ALL" && state.selectedGenre == null && state.query.isBlank()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = "PLAY4U",
+                                mediaIdPrefix = "play4u",
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     itemsIndexed(state.items, key = { index, item -> "${item.id}_$index" }) { _, item ->
                         VerticalPosterCard(
                             item = item,
@@ -471,14 +476,7 @@ fun Play4UScreen(
 
                     if (state.isLoading && state.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = accent, modifier = Modifier.size(24.dp))
-                            }
+                            ProviderPaginationSkeletonRow(count = 3)
                         }
                     }
                 }

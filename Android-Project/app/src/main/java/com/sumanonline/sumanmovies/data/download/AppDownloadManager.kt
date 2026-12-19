@@ -1092,7 +1092,6 @@ class AppDownloadManager(
                 providerName.contains("dramachi", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.DRAMACHI
                 providerName.contains("reanime", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.REANIME
                 providerName.contains("histream", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.HISTREAM
-                providerName.contains("uhdmovies", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.UHDMOVIES
                 providerName.contains("vegamoviez", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.StreamingServer.VEGAMOVIEZ
                 else -> com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIEBOX
             }

@@ -90,12 +90,8 @@ object MediaMatcher {
             idLow.startsWith("fourkhdhub:") ||
             idLow.startsWith("4khdhub:") ||
             idLow.startsWith("kmdl:") ||
-            idLow.startsWith("moviesleech:") ||
-            idLow.startsWith("moviesmod:") ||
             provLow.contains("hdhub") ||
-            provLow == "kmdl" ||
-            provLow == "moviesleech" ||
-            provLow == "moviesmod"
+            provLow == "kmdl"
     }
 
     private fun isAnimeCatalogProvider(candidate: MediaItem): Boolean {

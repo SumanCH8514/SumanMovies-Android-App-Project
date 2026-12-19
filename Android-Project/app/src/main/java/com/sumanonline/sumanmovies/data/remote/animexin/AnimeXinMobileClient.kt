@@ -39,7 +39,7 @@ class AnimeXinMobileClient {
         .build()
 
     private val baseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", "https://animexin.dev")
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin")
     private val mobileUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
     private var cachedGenres: List<AnimeXinGenre>? = null

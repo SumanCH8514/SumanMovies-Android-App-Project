@@ -21,6 +21,8 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.StreamMirror
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
+import com.sumanonline.sumanmovies.data.subtitles.OpenSubtitleResult
+import com.sumanonline.sumanmovies.data.subtitles.OpenSubtitlesService
 import com.sumanonline.sumanmovies.data.models.deduplicateStreams
 import com.sumanonline.sumanmovies.data.models.extractMediaFileNameFromUrl
 import com.sumanonline.sumanmovies.data.models.isSameSourceAs
@@ -107,6 +109,13 @@ data class PlayerUiState(
     val selectedSubtitleTrack: PlayerSubtitleTrack? = null,
     val isSubtitlesEnabled: Boolean = true,
     val isSubtitlesModalOpen: Boolean = false,
+    val openSubtitlesResults: List<OpenSubtitleResult> = emptyList(),
+    val isSearchingOpenSubtitles: Boolean = false,
+    val hasSearchedOpenSubtitles: Boolean = false,
+    val openSubtitlesError: String? = null,
+    val downloadingSubtitleId: String? = null,
+    val activeOpenSubtitleId: String? = null,
+    val openSubtitleLanguageFilter: String = "All",
     val isEpisodesDrawerOpen: Boolean = false,
     val episodesDrawerTab: String = "EPISODES",
     val selectedDrawerSeason: Int = 1,
@@ -146,6 +155,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var prefetchJob: Job? = null
     private var episodeLoadJob: Job? = null
     private var skipSegmentsJob: Job? = null
+    private var openSubtitlesSearchJob: Job? = null
     private var autoSkipNoticeJob: Job? = null
     private val autoSkippedSegmentTypes = mutableSetOf<MediaSegmentType>()
     private val dismissedSegmentTypes = mutableSetOf<MediaSegmentType>()
@@ -417,12 +427,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             val candidateServers = listOf(
                 StreamingServer.HISTREAM,
-                StreamingServer.UHDMOVIES,
                 StreamingServer.VEGAMOVIEZ,
                 StreamingServer.XPRIMEHUB,
                 StreamingServer.FOURKHDHUB,
                 StreamingServer.HDHUB4U,
-                StreamingServer.MOVIESMOD,
                 StreamingServer.KMDL,
                 StreamingServer.MOVIEBOX,
                 StreamingServer.PLAY4U
@@ -1950,9 +1958,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleDialogueBoost() {
+        val nextEnabled = !_uiState.value.dialogueBoostEnabled
         _uiState.value = _uiState.value.copy(
-            dialogueBoostEnabled = !_uiState.value.dialogueBoostEnabled
+            dialogueBoostEnabled = nextEnabled
         )
+        playerManager.setDialogueBoostEnabled(nextEnabled)
     }
 
     fun selectDrawerServer(server: StreamingServer, forceReload: Boolean = false) {
@@ -2378,13 +2388,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         } else {
-            _uiState.value = _uiState.value.copy(loadingStageText = "Loading Video...")
+            val previousStream = _uiState.value.currentStream
+            val isInPlaceHlsQualitySwitch = !castState.value.isCasting &&
+                previousStream != null &&
+                previousStream.url == stream.url &&
+                stream.format.equals("HLS", ignoreCase = true) &&
+                !stream.format.equals("EMBED", ignoreCase = true)
+
             val updated = _uiState.value.availableStreams.map {
-                if (it.url == stream.url) stream else it
+                if (it.url == stream.url && it.quality == stream.quality && it.codec == stream.codec) stream else it
             }
             val currentMap = _uiState.value.serverStreamsMap.toMutableMap()
             val currentServerList = currentMap[_uiState.value.selectedServer]?.map {
-                if (it.url == stream.url) stream else it
+                if (it.url == stream.url && it.quality == stream.quality && it.codec == stream.codec) stream else it
             }
             if (currentServerList != null) {
                 currentMap[_uiState.value.selectedServer] = currentServerList
@@ -2394,6 +2410,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 serverStreamsMap = currentMap,
                 currentStream = stream,
                 isStreamsDrawerOpen = false,
+                loadingStageText = if (isInPlaceHlsQualitySwitch) null else "Loading Video...",
                 playbackErrorMessage = null,
                 pendingFallbackStream = null
             )
@@ -2401,6 +2418,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (castState.value.isCasting) {
                     playerManager.pause()
                     castStream(stream, currentPos)
+                } else if (isInPlaceHlsQualitySwitch) {
+                    playerManager.switchHlsQuality(stream)
                 } else {
                     playerManager.prepareStream(stream, _serverSubtitles.value, currentPos)
                 }
@@ -2574,9 +2593,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun selectSubtitleTrack(track: PlayerSubtitleTrack) {
         hasUserSelectedSubtitle = true
         playerManager.selectSubtitleTrack(track)
+        val matchedOpenSubId = if (track.id.startsWith("opensub_")) track.id.removePrefix("opensub_") else null
         _uiState.value = _uiState.value.copy(
             selectedSubtitleTrack = track,
             isSubtitlesEnabled = true,
+            activeOpenSubtitleId = matchedOpenSubId,
             isSubtitlesModalOpen = false
         )
     }
@@ -2587,8 +2608,122 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(
             selectedSubtitleTrack = null,
             isSubtitlesEnabled = false,
+            activeOpenSubtitleId = null,
             isSubtitlesModalOpen = false
         )
+    }
+
+    fun searchOpenSubtitles() {
+        val state = _uiState.value
+        val title = state.mediaTitle.trim()
+        if (title.isBlank()) {
+            _uiState.value = state.copy(
+                hasSearchedOpenSubtitles = true,
+                isSearchingOpenSubtitles = false,
+                openSubtitlesError = "Title unavailable for subtitle search."
+            )
+            return
+        }
+
+        openSubtitlesSearchJob?.cancel()
+        _uiState.value = state.copy(
+            isSearchingOpenSubtitles = true,
+            hasSearchedOpenSubtitles = true,
+            openSubtitlesError = null,
+            openSubtitlesResults = emptyList(),
+            openSubtitleLanguageFilter = "All"
+        )
+
+        openSubtitlesSearchJob = viewModelScope.launch {
+            try {
+                val results = OpenSubtitlesService.searchSubtitles(
+                    title = title,
+                    mediaType = state.mediaType,
+                    year = state.releaseYear,
+                    imdbIdHint = state.mediaId,
+                    season = state.seasonNumber,
+                    episode = state.episodeNumber
+                )
+                _uiState.value = _uiState.value.copy(
+                    isSearchingOpenSubtitles = false,
+                    openSubtitlesResults = results,
+                    openSubtitlesError = if (results.isEmpty()) "No subtitles found on OpenSubtitles." else null
+                )
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isSearchingOpenSubtitles = false,
+                    openSubtitlesError = "Could not reach OpenSubtitles. Check your connection and try again."
+                )
+            }
+        }
+    }
+
+    fun selectOpenSubtitleLanguageFilter(language: String) {
+        _uiState.value = _uiState.value.copy(openSubtitleLanguageFilter = language)
+    }
+
+    fun downloadAndApplyOpenSubtitle(item: OpenSubtitleResult) {
+        if (_uiState.value.downloadingSubtitleId != null) return
+        _uiState.value = _uiState.value.copy(
+            downloadingSubtitleId = item.id,
+            openSubtitlesError = null
+        )
+
+        viewModelScope.launch {
+            try {
+                val file = OpenSubtitlesService.downloadSubtitle(getApplication(), item)
+                if (file == null || !file.exists()) {
+                    _uiState.value = _uiState.value.copy(
+                        downloadingSubtitleId = null,
+                        openSubtitlesError = "Failed to download subtitle. Try another result."
+                    )
+                    Toast.makeText(getApplication(), "Subtitle download failed", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+
+                val subTrack = SubtitleTrack(
+                    id = "opensub_${item.id}",
+                    language = item.languageCode,
+                    label = "${item.languageName} (OpenSubtitles)",
+                    url = Uri.fromFile(file).toString(),
+                    format = "srt"
+                )
+
+                val existingSubs = _serverSubtitles.value.toMutableList().apply {
+                    removeAll { it.id == subTrack.id || it.url == subTrack.url }
+                    add(subTrack)
+                }
+                _serverSubtitles.value = existingSubs
+
+                hasUserSelectedSubtitle = true
+                val appliedTrack = playerManager.applyExternalSubtitle(subTrack)
+
+                if (appliedTrack != null) {
+                    val updatedList = _uiState.value.availableSubtitleTracks.map { it.copy(isSelected = false) }.toMutableList()
+                    updatedList.removeAll { it.id == appliedTrack.id }
+                    updatedList.add(appliedTrack)
+                    _uiState.value = _uiState.value.copy(
+                        availableSubtitleTracks = updatedList,
+                        selectedSubtitleTrack = appliedTrack,
+                        isSubtitlesEnabled = true,
+                        activeOpenSubtitleId = item.id,
+                        downloadingSubtitleId = null,
+                        isSubtitlesModalOpen = false
+                    )
+                    Toast.makeText(getApplication(), "Subtitle applied: ${item.languageName}", Toast.LENGTH_SHORT).show()
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        downloadingSubtitleId = null,
+                        openSubtitlesError = "Start playback before applying a subtitle."
+                    )
+                }
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    downloadingSubtitleId = null,
+                    openSubtitlesError = "Could not apply subtitle. Please try again."
+                )
+            }
+        }
     }
 
     val preferencesManager get() = app.preferencesManager

@@ -288,7 +288,7 @@ fun NxshaVerificationDialog(
                                     request: WebResourceRequest?
                                 ): Boolean {
                                     val url = request?.url?.toString() ?: return false
-                                    val nxshaHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("Nxsha", "nxsha.space")
+                                    val nxshaHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("Nxsha")
                                     return !url.contains(nxshaHost, ignoreCase = true)
                                 }
                             }

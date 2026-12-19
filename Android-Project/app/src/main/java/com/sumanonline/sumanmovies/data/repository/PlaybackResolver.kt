@@ -16,8 +16,6 @@ import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.megaplay.MegaPlayAnikotoClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
@@ -38,11 +36,9 @@ class PlaybackResolver(
     private val play4UClient: Play4UMobileClient = Play4UMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val kmdlClient: KMDLMobileClient = KMDLMobileClient(),
-    private val moviesLeechClient: MoviesLeechMobileClient = MoviesLeechMobileClient(),
-    private val moviesModClient: MoviesModMobileClient = MoviesModMobileClient(),
+
     private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient(),
     private val hiStreamClient: HiStreamMobileClient = HiStreamMobileClient(),
-    private val uhdMoviesClient: com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient = com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient(),
     private val vegaMoviezClient: com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient = com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient()
 ) {
     private val dramachiClient = DramachiMobileClient()
@@ -91,7 +87,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.MOVIESLEECH || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.UHDMOVIES || server == StreamingServer.VEGAMOVIEZ) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -101,15 +97,13 @@ class PlaybackResolver(
                     StreamingServer.DRAMACHI -> resolveDramachi(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.REANIME -> resolveReAnime(title, season, episode, providerId, releaseYear, absoluteEpisode, tracker)
                     StreamingServer.KMDL -> resolveKMDL(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.MOVIESLEECH -> resolveMoviesLeech(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.MOVIESMOD -> resolveMoviesMod(title, season, episode, providerId, releaseYear, tracker)
+
                     StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.HISTREAM -> resolveHiStream(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.NXSHA -> emptyList<StreamSource>() to emptyList<SubtitleTrack>()
                     StreamingServer.XPRIMEHUB -> resolveXPrimeHub(providerId, tracker)
                     StreamingServer.JAPANJAV -> resolveJapanJav(providerId, tracker)
                     StreamingServer.KISSJAV -> resolveKissJav(providerId, tracker)
-                    StreamingServer.UHDMOVIES -> resolveUHDMovies(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(title, season, episode, providerId, releaseYear, tracker)
                 }
 
@@ -831,97 +825,6 @@ class PlaybackResolver(
 
         return Pair(emptyList(), emptyList())
     }
-
-    private suspend fun resolveMoviesLeech(
-        title: String,
-        season: Int,
-        episode: Int,
-        providerId: String?,
-        releaseYear: String? = null,
-        tracker: ProviderProbeTracker
-    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
-        if (providerId?.startsWith("moviesleech:") == true) {
-            tracker.markContentMatched()
-            val streams = moviesLeechClient.resolveStream(providerId, season, episode, tracker)
-            if (streams.isNotEmpty()) {
-                return Pair(streams, emptyList())
-            }
-        }
-
-        var results = moviesLeechClient.search(title, probeTracker = tracker)
-        if (results.isEmpty()) {
-            val queries = MediaMatcher.buildSearchQueries(title)
-            for (q in queries) {
-                if (q.equals(title, ignoreCase = true)) continue
-                results = moviesLeechClient.search(q, probeTracker = tracker)
-                if (results.isNotEmpty()) break
-            }
-        }
-
-        val match = MediaMatcher.findBestMatch(
-            results,
-            targetTitle = title,
-            targetYear = releaseYear,
-            season = season,
-            isSeries = (season > 0)
-        )
-
-        if (match != null) {
-            tracker.markContentMatched()
-            val streams = moviesLeechClient.resolveStream(match.id, season, episode, tracker)
-            if (streams.isNotEmpty()) {
-                return Pair(streams, emptyList())
-            }
-        }
-
-        return Pair(emptyList(), emptyList())
-    }
-
-    private suspend fun resolveMoviesMod(
-        title: String,
-        season: Int,
-        episode: Int,
-        providerId: String?,
-        releaseYear: String? = null,
-        tracker: ProviderProbeTracker
-    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
-        if (providerId?.startsWith("moviesmod:") == true) {
-            tracker.markContentMatched()
-            val streams = moviesModClient.resolveStream(providerId, season, episode, tracker)
-            if (streams.isNotEmpty()) {
-                return Pair(streams, emptyList())
-            }
-        }
-
-        var results = moviesModClient.search(title, probeTracker = tracker)
-        if (results.isEmpty()) {
-            val queries = MediaMatcher.buildSearchQueries(title)
-            for (q in queries) {
-                if (q.equals(title, ignoreCase = true)) continue
-                results = moviesModClient.search(q, probeTracker = tracker)
-                if (results.isNotEmpty()) break
-            }
-        }
-
-        val match = MediaMatcher.findBestMatch(
-            results,
-            targetTitle = title,
-            targetYear = releaseYear,
-            season = season,
-            isSeries = (season > 0)
-        )
-
-        if (match != null) {
-            tracker.markContentMatched()
-            val streams = moviesModClient.resolveStream(match.id, season, episode, tracker)
-            if (streams.isNotEmpty()) {
-                return Pair(streams, emptyList())
-            }
-        }
-
-        return Pair(emptyList(), emptyList())
-    }
-
     private suspend fun resolveAnimeXin(
         title: String,
         season: Int,
@@ -975,8 +878,8 @@ class PlaybackResolver(
         if (title == "4k movies" && (lower.contains("4khdhub") || stream.provider.equals("hdhub4u", ignoreCase = true))) {
             return false
         }
-        val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub", "https://4khdhub.one").lowercase()
-        val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
+        val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub").lowercase()
+        val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub").lowercase()
         if ((lower.contains(fourKHost) || lower.contains("4khdhub")) && (title == "4k movies" || lower.trimEnd('/') == fourKBase || lower.trimEnd('/') == fourKBase.replace("https://", "http://"))) {
             return false
         }
@@ -1129,28 +1032,6 @@ class PlaybackResolver(
         )
         return streams to emptyList()
     }
-
-    private suspend fun resolveUHDMovies(
-        title: String,
-        season: Int,
-        episode: Int,
-        providerId: String?,
-        releaseYear: String? = null,
-        tracker: ProviderProbeTracker
-    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
-        val isMovie = (season == 0)
-        val streams = uhdMoviesClient.resolveStreams(
-            idOrSlug = providerId.orEmpty(),
-            season = season,
-            episode = episode,
-            title = title,
-            releaseYear = releaseYear,
-            isMovie = isMovie,
-            probeTracker = tracker
-        )
-        return streams to emptyList()
-    }
-
     private suspend fun resolveVegaMoviez(
         title: String,
         season: Int,

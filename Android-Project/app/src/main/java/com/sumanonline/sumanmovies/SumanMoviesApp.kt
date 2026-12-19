@@ -19,11 +19,8 @@ import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
-import com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient
 import com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
@@ -67,19 +64,10 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
     lateinit var kmdlClient: KMDLMobileClient
         private set
 
-    lateinit var moviesLeechClient: MoviesLeechMobileClient
-        private set
-
-    lateinit var moviesModClient: MoviesModMobileClient
-        private set
-
     lateinit var animeXinClient: AnimeXinMobileClient
         private set
 
     lateinit var hiStreamClient: HiStreamMobileClient
-        private set
-
-    lateinit var uhdMoviesClient: UHDMoviesMobileClient
         private set
 
     lateinit var vegaMoviezClient: VegaMoviezMobileClient
@@ -146,11 +134,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         hdHub4uClient = HDHub4uMobileClient()
         play4UClient = Play4UMobileClient()
         kmdlClient = KMDLMobileClient()
-        moviesLeechClient = MoviesLeechMobileClient()
-        moviesModClient = MoviesModMobileClient()
         animeXinClient = AnimeXinMobileClient()
         hiStreamClient = HiStreamMobileClient()
-        uhdMoviesClient = UHDMoviesMobileClient()
         vegaMoviezClient = VegaMoviezMobileClient()
         downloadManager = AppDownloadManager(this, database.downloadDao(), preferencesManager)
         serverSelectionManager = ServerSelectionManager(this)
@@ -174,11 +159,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             hdHub4uClient = hdHub4uClient,
             play4UClient = play4UClient,
             kmdlClient = kmdlClient,
-            moviesLeechClient = moviesLeechClient,
-            moviesModClient = moviesModClient,
             animeXinClient = animeXinClient,
             hiStreamClient = hiStreamClient,
-            uhdMoviesClient = uhdMoviesClient,
             vegaMoviezClient = vegaMoviezClient
         )
         mediaRepository = MediaRepository(
@@ -194,11 +176,8 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             playbackResolver = playbackResolver,
             searchHistoryManager = searchHistoryManager,
             kmdlClient = kmdlClient,
-            moviesLeechClient = moviesLeechClient,
-            moviesModClient = moviesModClient,
             animeXinClient = animeXinClient,
             hiStreamClient = hiStreamClient,
-            uhdMoviesClient = uhdMoviesClient,
             vegaMoviezClient = vegaMoviezClient,
             userSyncManager = userSyncManager,
             preferencesManager = preferencesManager
@@ -211,14 +190,16 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
                 val request = chain.request()
                 val host = request.url.host
                 val newRequestBuilder = request.newBuilder()
-                val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin", "animexin.dev")
-                val xPrimeHubHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("XPrimeHub", "xprimehub.rest")
-                if (host.contains(animeXinHost, ignoreCase = true) || host.contains("animexin", ignoreCase = true)) {
+                val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin")
+                val xPrimeHubHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("XPrimeHub")
+                if ((animeXinHost.isNotBlank() && host.contains(animeXinHost, ignoreCase = true)) || host.contains("animexin", ignoreCase = true)) {
                     newRequestBuilder.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                    newRequestBuilder.header("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", "https://animexin.dev", keepTrailingSlash = true))
-                } else if (host.contains("imgbb.fit", ignoreCase = true) || host.contains(xPrimeHubHost, ignoreCase = true) || host.contains("xprimehub", ignoreCase = true)) {
+                    val ref = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", keepTrailingSlash = true)
+                    if (ref.isNotBlank()) newRequestBuilder.header("Referer", ref)
+                } else if (host.contains("imgbb.fit", ignoreCase = true) || (xPrimeHubHost.isNotBlank() && host.contains(xPrimeHubHost, ignoreCase = true)) || host.contains("xprimehub", ignoreCase = true)) {
                     newRequestBuilder.header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                    newRequestBuilder.header("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("XPrimeHub", "https://xprimehub.rest", keepTrailingSlash = true))
+                    val ref = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("XPrimeHub", keepTrailingSlash = true)
+                    if (ref.isNotBlank()) newRequestBuilder.header("Referer", ref)
                 }
                 chain.proceed(newRequestBuilder.build())
             }

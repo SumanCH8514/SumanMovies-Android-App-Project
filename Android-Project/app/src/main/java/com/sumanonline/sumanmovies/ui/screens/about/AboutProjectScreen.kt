@@ -289,7 +289,7 @@ fun AboutProjectScreen(
                 ) {
                     ArchitectureHighlightItem(
                         title = "Multi-Provider Aggregation & Dynamic Domains",
-                        desc = "Play4U, MovieBox, HiStream, XPrimeHub, UHDMovies, VegaMovies, HDHub4u, 4KHDHub, Dramachi, KMDL, ReAnime, AnimeXin, MoviesLeech, MoviesMod, and Live TV with real-time backend domain sync."
+                        desc = "Play4U, ReAnime, MovieBox, HiStream, VegaMoviez, HDHub4u, 4KHDHub, Dramachi, KMDL, AnimeXin, Live TV, and opt-in 18+ hubs with real-time backend domain sync."
                     )
                     ArchitectureHighlightItem(
                         title = "Media3 ExoPlayer & Chromecast Pro",

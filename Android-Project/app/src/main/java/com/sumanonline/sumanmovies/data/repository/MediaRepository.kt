@@ -14,7 +14,6 @@ import com.sumanonline.sumanmovies.data.models.ReAnimeGenre
 import com.sumanonline.sumanmovies.data.models.ReAnimePlaybackInfo
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.AnimeXinGenre
-import com.sumanonline.sumanmovies.data.models.MoviesLeechGenre
 import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.data.models.ServerState
 import com.sumanonline.sumanmovies.data.models.StreamSource
@@ -31,8 +30,6 @@ import com.sumanonline.sumanmovies.data.remote.histream.HiStreamPlatform
 import com.sumanonline.sumanmovies.data.models.MediaSegment
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesleech.MoviesLeechMobileClient
-import com.sumanonline.sumanmovies.data.remote.moviesmod.MoviesModMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.theintrodb.TheIntroDbClient
@@ -69,13 +66,11 @@ class MediaRepository(
     private val playbackResolver: PlaybackResolver,
     private val searchHistoryManager: SearchHistoryManager? = null,
     private val kmdlClient: KMDLMobileClient = KMDLMobileClient(),
-    private val moviesLeechClient: MoviesLeechMobileClient = MoviesLeechMobileClient(),
-    private val moviesModClient: MoviesModMobileClient = MoviesModMobileClient(),
+
     private val animeXinClient: AnimeXinMobileClient = AnimeXinMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val dramachiClient: DramachiMobileClient = DramachiMobileClient(),
     private val hiStreamClient: HiStreamMobileClient = HiStreamMobileClient(),
-    private val uhdMoviesClient: com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient = com.sumanonline.sumanmovies.data.remote.uhdmovies.UHDMoviesMobileClient(),
     private val vegaMoviezClient: com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient = com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient(),
     private val xPrimeHubClient: XPrimeHubMobileClient = XPrimeHubMobileClient(),
     private val japanJavClient: JapanJavMobileClient = JapanJavMobileClient(),
@@ -122,6 +117,21 @@ class MediaRepository(
                     !it.providerName.equals("Japan JAV", ignoreCase = true) &&
                     !it.providerName.equals("KISSJAV", ignoreCase = true) &&
                     !it.providerName.equals("KissJAV", ignoreCase = true)
+            }.distinctBy { it.mediaId }
+        }
+    }
+
+    fun getContinueWatchingByProviderFlow(
+        providerKey: String,
+        mediaIdPrefix: String = providerKey.lowercase()
+    ): Flow<List<WatchHistoryEntity>> {
+        val cleanKey = providerKey.trim().lowercase()
+        val cleanPrefix = "${mediaIdPrefix.trim().lowercase()}:"
+        return database.watchHistoryDao().getContinueWatching().map { list ->
+            list.filter { entity ->
+                val matchesPrefix = entity.mediaId.startsWith(cleanPrefix, ignoreCase = true)
+                val matchesProvider = entity.providerName?.trim()?.lowercase() == cleanKey
+                matchesPrefix || matchesProvider
             }.distinctBy { it.mediaId }
         }
     }
@@ -735,15 +745,20 @@ class MediaRepository(
     suspend fun getMovieBoxCatalog(
         type: String? = null,
         genre: String? = null,
-        page: Int = 1
+        page: Int = 1,
+        language: String? = null
     ): Pair<List<MediaItem>, Int> {
-        val res = movieBoxClient.getCatalog(type, genre, page)
+        val res = movieBoxClient.getCatalog(type, genre, page, language)
         res.first.forEach { cacheItem(it) }
         return res
     }
 
     fun getMovieBoxGenres(): List<com.sumanonline.sumanmovies.data.models.MovieBoxGenre> {
         return movieBoxClient.getGenres()
+    }
+
+    fun getMovieBoxLanguages(): List<String> {
+        return movieBoxClient.getLanguages()
     }
 
     suspend fun searchMovieBox(
@@ -843,23 +858,6 @@ class MediaRepository(
         mapped.forEach { cacheItem(it) }
         return mapped
     }
-
-    suspend fun getMoviesLeechCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> {
-        val res = moviesLeechClient.getCatalog(categoryPath, page)
-        res.first.forEach { cacheItem(it) }
-        return res
-    }
-
-    suspend fun getMoviesLeechGenres(): List<MoviesLeechGenre> {
-        return moviesLeechClient.getGenres()
-    }
-
-    suspend fun searchMoviesLeech(query: String, page: Int = 1): List<MediaItem> {
-        val results = moviesLeechClient.search(query, page)
-        results.forEach { cacheItem(it) }
-        return results
-    }
-
     suspend fun getHDHub4uCatalog(
         categoryFilter: String? = null,
         sortBy: String = "sort_by_date:desc",
@@ -955,31 +953,6 @@ class MediaRepository(
         results.forEach { cacheItem(it) }
         return results
     }
-
-    suspend fun getUHDMoviesCatalog(
-        tabId: String = "all",
-        genre: ProviderCatalogGenre? = null,
-        page: Int = 1
-    ): Pair<List<MediaItem>, Boolean> {
-        val (results, hasMore) = uhdMoviesClient.getCatalog(
-            tabId = tabId,
-            genre = genre,
-            page = page
-        )
-        results.forEach { cacheItem(it) }
-        return results to hasMore
-    }
-
-    fun getUHDMoviesGenres(): List<ProviderCatalogGenre> {
-        return uhdMoviesClient.getGenres()
-    }
-
-    suspend fun searchUHDMovies(query: String, page: Int = 1): List<MediaItem> {
-        val results = uhdMoviesClient.search(query, page)
-        results.forEach { cacheItem(it) }
-        return results
-    }
-
     suspend fun getVegaMoviezCatalog(
         tabId: String = "all",
         genre: ProviderCatalogGenre? = null,
@@ -1003,19 +976,6 @@ class MediaRepository(
         results.forEach { cacheItem(it) }
         return results
     }
-
-    suspend fun getMoviesModCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> {
-        val res = moviesModClient.getCatalog(categoryPath, page)
-        res.first.forEach { cacheItem(it) }
-        return res
-    }
-
-    suspend fun searchMoviesMod(query: String, page: Int = 1): List<MediaItem> {
-        val results = moviesModClient.search(query, page)
-        results.forEach { cacheItem(it) }
-        return results
-    }
-
     suspend fun getAnimeXinCatalog(categoryPath: String? = null, page: Int = 1): Pair<List<MediaItem>, Int> {
         val res = animeXinClient.getCatalog(categoryPath, page)
         res.first.forEach { cacheItem(it) }
@@ -1169,20 +1129,27 @@ class MediaRepository(
     }
 
     suspend fun getSeasonEpisodesForMedia(mediaId: String, seasonNumber: Int): List<Episode> {
+        var movieBoxEpisodes: List<Episode> = emptyList()
         if (mediaId.startsWith("moviebox:")) {
             val cleanId = mediaId.removePrefix("moviebox:")
             val seasons = movieBoxClient.getSeasonInfo(cleanId)
             val match = seasons.firstOrNull { it.seasonNumber == seasonNumber }
-            if (match != null && match.episodes.isNotEmpty()) {
-                return match.episodes
+            movieBoxEpisodes = match?.episodes.orEmpty()
+            val isGenericOrMissing = movieBoxEpisodes.any { ep ->
+                ep.stillUrl.isNullOrBlank() ||
+                    ep.overview.isNullOrBlank() ||
+                    ep.overview.equals("No overview available for this episode.", ignoreCase = true) ||
+                    ep.title.trim().matches(Regex("""(?i)^episode\s*\d+$"""))
+            }
+            if (movieBoxEpisodes.isNotEmpty() && !isGenericOrMissing) {
+                return movieBoxEpisodes
             }
         }
 
         val cleanId = mediaId.removePrefix("play4u:")
             .removePrefix("moviebox:")
             .removePrefix("kmdl:")
-            .removePrefix("moviesmod:")
-            .removePrefix("moviesleech:")
+
             .removePrefix("animexin:")
             .removePrefix("fourkhdhub:")
             .removePrefix("hdhub4u:")
@@ -1204,30 +1171,61 @@ class MediaRepository(
 
         if (resolvedTmdbId == null) {
             val candidateTitle = cachedItem?.title ?: cleanId
-            val cleanTitle = candidateTitle
-                .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*season\s*\d+.*$"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*ep\s*\d+.*$"""), "")
-                .replace(Regex("""\s*\((?:Season|S)\s*\d+\)""", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("""\s*\(\d{4}\)"""), "")
-                .trim()
+            val cleanTitle = cleanTitleForTmdbLookup(candidateTitle)
+            val candidateYear = cachedItem?.year?.trim()?.take(4)
             if (cleanTitle.isNotBlank()) {
                 val searchResults = try {
                     tmdbRepo.search(cleanTitle)
                 } catch (_: Exception) {
                     emptyList()
                 }
-                resolvedTmdbId = searchResults.firstOrNull { it.mediaType == MediaType.SERIES }?.tmdbId
-                    ?: searchResults.firstOrNull { it.mediaType == MediaType.SERIES }?.id?.toIntOrNull()
-                    ?: searchResults.firstOrNull()?.tmdbId
+                val seriesResults = searchResults.filter {
+                    it.mediaType == MediaType.SERIES || it.mediaType == MediaType.DRAMA || it.mediaType == MediaType.ANIME
+                }.ifEmpty { searchResults }
+                val matched = if (!candidateYear.isNullOrBlank()) {
+                    seriesResults.firstOrNull { it.year?.take(4) == candidateYear && it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: seriesResults.firstOrNull { it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: seriesResults.firstOrNull { it.year?.take(4) == candidateYear }
+                        ?: seriesResults.firstOrNull()
+                } else {
+                    seriesResults.firstOrNull { it.title.trim().equals(cleanTitle, ignoreCase = true) }
+                        ?: seriesResults.firstOrNull()
+                }
+                resolvedTmdbId = matched?.tmdbId ?: matched?.id?.toIntOrNull()
             }
         }
 
-        return if (resolvedTmdbId != null) {
-            getSeasonEpisodes(resolvedTmdbId, seasonNumber)
+        val tmdbEpisodes = if (resolvedTmdbId != null) {
+            try {
+                getSeasonEpisodes(resolvedTmdbId, seasonNumber)
+            } catch (_: Exception) {
+                emptyList()
+            }
         } else {
             emptyList()
         }
+
+        if (movieBoxEpisodes.isNotEmpty() && tmdbEpisodes.isNotEmpty()) {
+            val tmdbByEpNum = tmdbEpisodes.associateBy { it.episodeNumber }
+            return movieBoxEpisodes.map { mbEp ->
+                val tmdbEp = tmdbByEpNum[mbEp.episodeNumber]
+                if (tmdbEp == null) {
+                    mbEp
+                } else {
+                    val useTmdbTitle = mbEp.title.isBlank() || mbEp.title.trim().matches(Regex("""(?i)^episode\s*\d+$"""))
+                    val useTmdbOverview = mbEp.overview.isNullOrBlank() || mbEp.overview.equals("No overview available for this episode.", ignoreCase = true)
+                    mbEp.copy(
+                        title = if (useTmdbTitle && tmdbEp.title.isNotBlank()) tmdbEp.title else mbEp.title,
+                        overview = if (useTmdbOverview && !tmdbEp.overview.isNullOrBlank()) tmdbEp.overview else mbEp.overview,
+                        stillUrl = if (mbEp.stillUrl.isNullOrBlank()) tmdbEp.stillUrl else mbEp.stillUrl,
+                        durationMinutes = mbEp.durationMinutes?.takeIf { it > 0 } ?: tmdbEp.durationMinutes,
+                        airDate = if (mbEp.airDate.isNullOrBlank()) tmdbEp.airDate else mbEp.airDate
+                    )
+                }
+            }
+        }
+
+        return if (tmdbEpisodes.isNotEmpty()) tmdbEpisodes else movieBoxEpisodes
     }
 
     suspend fun getCategoryMedia(categoryKey: String, page: Int = 1): Pair<List<MediaItem>, Int> {
@@ -1498,106 +1496,6 @@ class MediaRepository(
                 return enriched
             }
         }
-
-        if (id.startsWith("uhdmovies:")) {
-            val uhdDetails = uhdMoviesClient.getDetails(id)
-            if (uhdDetails != null) {
-                val tmdbDetails = runCatching {
-                    val searchResults = tmdbRepo.search(uhdDetails.title)
-                    val targetYear = uhdDetails.year ?: cached?.year
-                    val matched = if (!targetYear.isNullOrBlank()) {
-                        searchResults.firstOrNull { it.year == targetYear && it.mediaType == uhdDetails.mediaType }
-                            ?: searchResults.firstOrNull { it.year == targetYear }
-                            ?: searchResults.firstOrNull { it.mediaType == uhdDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    } else {
-                        searchResults.firstOrNull { it.mediaType == uhdDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    }
-                    matched?.tmdbId?.let { tid ->
-                        if (matched.mediaType == MediaType.MOVIE) {
-                            tmdbRepo.getMovieDetails(tid)
-                        } else {
-                            tmdbRepo.getTvDetails(tid)
-                        }
-                    }
-                }.getOrNull()
-
-                val cachedPoster = cached?.posterUrl?.takeIf { it.isNotBlank() }
-                val mergedPoster = tmdbDetails?.posterUrl
-                    ?: uhdDetails.posterUrl
-                    ?: cachedPoster
-                val mergedBackdrop = tmdbDetails?.backdropUrl
-                    ?: uhdDetails.backdropUrl
-                    ?: mergedPoster
-
-                val mergedSeasons = if (tmdbDetails != null && tmdbDetails.seasons.isNotEmpty()) {
-                    if (uhdDetails.seasons.isEmpty()) {
-                        tmdbDetails.seasons
-                    } else {
-                        uhdDetails.seasons.map { uhdSeason ->
-                            val tmdbSeason = tmdbDetails.seasons.firstOrNull { it.seasonNumber == uhdSeason.seasonNumber }
-                            if (tmdbSeason == null) {
-                                uhdSeason
-                            } else {
-                                uhdSeason.copy(
-                                    posterUrl = tmdbSeason.posterUrl ?: uhdSeason.posterUrl,
-                                    episodes = uhdSeason.episodes.map { uhdEp ->
-                                        val tmdbEp = tmdbSeason.episodes.firstOrNull { it.episodeNumber == uhdEp.episodeNumber }
-                                        val hasQualityTag = uhdEp.title.contains("[") && uhdEp.title.contains("]")
-                                        val mergedEpTitle = when {
-                                            hasQualityTag -> uhdEp.title
-                                            !tmdbEp?.title.isNullOrBlank() -> tmdbEp!!.title
-                                            else -> uhdEp.title
-                                        }
-                                        uhdEp.copy(
-                                            title = mergedEpTitle,
-                                            overview = tmdbEp?.overview?.takeIf { it.isNotBlank() } ?: uhdEp.overview,
-                                            stillUrl = tmdbEp?.stillUrl ?: mergedBackdrop
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    uhdDetails.seasons
-                }
-
-                val enriched = uhdDetails.copy(
-                    tmdbId = tmdbDetails?.tmdbId ?: uhdDetails.tmdbId,
-                    posterUrl = mergedPoster,
-                    backdropUrl = mergedBackdrop,
-                    overview = if (!uhdDetails.overview.isNullOrBlank()) uhdDetails.overview else tmdbDetails?.overview ?: "",
-                    rating = uhdDetails.rating ?: tmdbDetails?.rating,
-                    runtimeMinutes = uhdDetails.runtimeMinutes ?: tmdbDetails?.runtimeMinutes,
-                    genres = uhdDetails.genres.ifEmpty { tmdbDetails?.genres ?: emptyList() },
-                    trailers = tmdbDetails?.trailers ?: uhdDetails.trailers,
-                    cast = tmdbDetails?.cast ?: uhdDetails.cast,
-                    seasons = mergedSeasons,
-                    originalLanguage = tmdbDetails?.originalLanguage ?: uhdDetails.originalLanguage,
-                    originCountry = tmdbDetails?.originCountry ?: uhdDetails.originCountry
-                )
-
-                cacheItem(
-                    MediaItem(
-                        id = enriched.id,
-                        tmdbId = enriched.tmdbId,
-                        title = enriched.title,
-                        mediaType = enriched.mediaType,
-                        year = enriched.year,
-                        rating = enriched.rating,
-                        posterUrl = enriched.posterUrl,
-                        backdropUrl = enriched.backdropUrl,
-                        overview = enriched.overview,
-                        genres = enriched.genres,
-                        provider = enriched.provider
-                    )
-                )
-                return enriched
-            }
-        }
-
         if (id.startsWith("vegamoviez:")) {
             val vmDetails = vegaMoviezClient.getDetails(id)
             if (vmDetails != null) {
@@ -1677,21 +1575,27 @@ class MediaRepository(
             }
         }
 
-        val candidateTitle = cached?.title ?: run {
-            val withoutYear = cleanId.replace(Regex("""[-_]?(19\d{2}|20\d{2}).*"""), "")
-            withoutYear.replace('-', ' ').replace('_', ' ').trim()
-        }
+        val candidateTitle = cleanTitleForTmdbLookup(
+            cached?.title ?: run {
+                val withoutYear = cleanId.replace(Regex("""[-_]?(19\d{2}|20\d{2}).*"""), "")
+                withoutYear.replace('-', ' ').replace('_', ' ').trim()
+            }
+        )
         val candidateYear = cached?.year ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(cleanId)?.value
 
         if (candidateTitle.isNotBlank()) {
             val searchResults = tmdbRepo.search(candidateTitle)
             val matched = if (!candidateYear.isNullOrBlank()) {
-                searchResults.firstOrNull { it.year == candidateYear && it.mediaType == type }
+                searchResults.firstOrNull { it.year == candidateYear && it.mediaType == type && it.title.trim().equals(candidateTitle, ignoreCase = true) }
+                    ?: searchResults.firstOrNull { it.year == candidateYear && it.mediaType == type }
+                    ?: searchResults.firstOrNull { it.title.trim().equals(candidateTitle, ignoreCase = true) && it.mediaType == type }
                     ?: searchResults.firstOrNull { it.year == candidateYear }
                     ?: searchResults.firstOrNull { it.mediaType == type }
                     ?: searchResults.firstOrNull()
             } else {
-                searchResults.firstOrNull { it.mediaType == type } ?: searchResults.firstOrNull()
+                searchResults.firstOrNull { it.title.trim().equals(candidateTitle, ignoreCase = true) && it.mediaType == type }
+                    ?: searchResults.firstOrNull { it.mediaType == type }
+                    ?: searchResults.firstOrNull()
             }
 
             if (matched?.tmdbId != null) {
@@ -1754,12 +1658,10 @@ class MediaRepository(
             .removePrefix("moviebox:")
             .removePrefix("kmdl:")
             .removePrefix("dramachi:")
-            .removePrefix("moviesmod:")
-            .removePrefix("moviesleech:")
+
             .removePrefix("animexin:")
             .removePrefix("reanime:")
             .removePrefix("histream:")
-            .removePrefix("uhdmovies:")
             .removePrefix("vegamoviez:")
             .removePrefix("fourkhdhub:")
             .removePrefix("hdhub4u:")
@@ -1864,8 +1766,7 @@ class MediaRepository(
             .removePrefix("tv:")
             .removePrefix("moviebox:")
             .removePrefix("kmdl:")
-            .removePrefix("moviesmod:")
-            .removePrefix("moviesleech:")
+
             .removePrefix("animexin:")
             .removePrefix("fourkhdhub:")
             .removePrefix("hdhub4u:")
@@ -1886,12 +1787,7 @@ class MediaRepository(
         }
 
         if (resolvedId == null && title.isNotBlank()) {
-            val cleanTitle = title
-                .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*season\s*\d+.*$"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*ep\s*\d+.*$"""), "")
-                .replace(Regex("""\s*\(\d{4}\)"""), "")
-                .trim()
+            val cleanTitle = cleanTitleForTmdbLookup(title)
             if (cleanTitle.isNotBlank()) {
                 val results = try {
                     tmdbRepo.search(cleanTitle)
@@ -1917,5 +1813,19 @@ class MediaRepository(
         }
 
         resolvedId
+    }
+
+    private fun cleanTitleForTmdbLookup(raw: String): String {
+        return raw
+            .replace(Regex("""\[[^]]*]"""), " ")
+            .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*[-–]?\s*season\s*\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*[-–]?\s*ep\s*\d+.*$"""), "")
+            .replace(Regex("""\s*\((?:Season|S)\s*\d+\)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\(\d{4}\)"""), "")
+            .replace(Regex("""(?i)\s*\((?:hindi|english|tamil|telugu|korean|japanese|malayalam|kannada|bengali|dual audio|dubbed|subbed)[^)]*\)"""), "")
+            .replace(Regex("""(?i)\b(?:1080p|720p|480p|2160p|4k|web-dl|bluray|dual audio|hindi dubbed)\b"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
     }
 }

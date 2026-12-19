@@ -415,7 +415,7 @@ fun DetailsScreen(
                                         mediaType = details.mediaType,
                                         title = details.title,
                                         posterUrl = details.posterUrl,
-                                        year = details.year
+                                        year = details.year?.toIntOrNull()
                                     )
                                     val sendIntent = Intent().apply {
                                         action = Intent.ACTION_SEND
@@ -1747,8 +1747,8 @@ private fun QualitySelectionBottomSheet(
             .filterNot { s ->
                 val title = s.title?.trim() ?: ""
                 val url = s.url.trim().lowercase()
-                val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub", "https://4khdhub.one").lowercase()
-                val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
+                val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub").lowercase()
+                val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub").lowercase()
                 ((title.equals("4K Movies", ignoreCase = true) || title.equals("4K Movie", ignoreCase = true)) &&
                     (url.contains("4khdhub") || s.provider.equals("hdhub4u", ignoreCase = true))) ||
                     ((url.contains(fourKHost) || url.contains("4khdhub")) && (title.equals("4K Movies", ignoreCase = true) || url.trimEnd('/') == fourKBase))
@@ -2503,8 +2503,8 @@ private fun DownloadFullScreenModal(
             .filterNot { s ->
                 val title = s.title?.trim() ?: ""
                 val url = s.url.trim().lowercase()
-                val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub", "https://4khdhub.one").lowercase()
-                val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub", "4khdhub.one").lowercase()
+                val fourKBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub").lowercase()
+                val fourKHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("4KHDHub").lowercase()
                 ((title.equals("4K Movies", ignoreCase = true) || title.equals("4K Movie", ignoreCase = true)) &&
                     (url.contains("4khdhub") || s.provider.equals("hdhub4u", ignoreCase = true))) ||
                     ((url.contains(fourKHost) || url.contains("4khdhub")) && (title.equals("4K Movies", ignoreCase = true) || url.trimEnd('/') == fourKBase))
@@ -2740,14 +2740,11 @@ private fun DownloadFullScreenModal(
                             StreamingServer.DRAMACHI -> "Dramachi"
                             StreamingServer.REANIME -> "ReAnime"
                             StreamingServer.KMDL -> "KMDL"
-                            StreamingServer.MOVIESLEECH -> "MoviesLeech"
-                            StreamingServer.MOVIESMOD -> "MoviesMod"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
                             StreamingServer.JAPANJAV -> "Japan JAV"
                             StreamingServer.KISSJAV -> "KissJAV"
-                            StreamingServer.UHDMOVIES -> "UHDMovies"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
                         }

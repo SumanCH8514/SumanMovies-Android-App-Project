@@ -23,15 +23,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.PersonOutline
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -71,7 +71,7 @@ sealed class NavTab(
     val label: String
 ) {
     object Home : NavTab(Screen.Home.route, Icons.Filled.Home, Icons.Outlined.Home, "Home")
-    object Catalog : NavTab(Screen.Catalog.route, Icons.Filled.Search, Icons.Outlined.Search, "Search")
+    object Providers : NavTab(Screen.StreamingProviders.route, Icons.Filled.GridView, Icons.Outlined.GridView, "Provider")
     object Activity : NavTab(Screen.Activity.route, Icons.Filled.History, Icons.Outlined.History, "Activity")
     object Library : NavTab(Screen.Library.route, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "Library")
     object Profile : NavTab(Screen.Profile.route, Icons.Filled.Person, Icons.Outlined.PersonOutline, "Profile")
@@ -86,7 +86,7 @@ fun BottomNavBar(
 ) {
     val tabs = listOf(
         NavTab.Home,
-        NavTab.Catalog,
+        NavTab.Providers,
         NavTab.Activity,
         NavTab.Library,
         NavTab.Profile

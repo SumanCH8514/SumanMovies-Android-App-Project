@@ -40,8 +40,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import com.sumanonline.sumanmovies.ui.components.ProviderChannelSkeletonList
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -268,12 +268,7 @@ fun LiveTvScreen(
                     .weight(1f)
             ) {
                 if (state.isLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = accent)
-                    }
+                    ProviderChannelSkeletonList(modifier = Modifier.fillMaxSize())
                 } else if (state.displayedChannels.isEmpty()) {
                     Box(
                         modifier = Modifier

@@ -31,7 +31,7 @@ data class XPrimeHubFilterCatalog(
 class XPrimeHubMobileClient {
 
     private val baseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("XPrimeHub", "https://xprimehub.rest")
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("XPrimeHub")
     private val userAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 

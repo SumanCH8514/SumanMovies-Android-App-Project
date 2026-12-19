@@ -42,7 +42,7 @@ class Play4UMobileClient {
     private val gson = Gson()
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     private val primaryBaseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("Play4U", "https://play4u.org")
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("Play4U")
     private val searchApiBase: String
         get() = "$primaryBaseUrl/api/search.php"
     private val defaultSealKey = "pa4u-stream-seal-v1"
@@ -152,7 +152,7 @@ class Play4UMobileClient {
     }
 
     fun getPlatforms(): List<Play4UPlatform> {
-        val hiStreamBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream", "https://histream.lol")
+        val hiStreamBase = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream")
         return listOf(
             Play4UPlatform("netflix", "Netflix", "$hiStreamBase/providers/netflix.jpeg"),
             Play4UPlatform("prime-video", "Prime Video", "$hiStreamBase/providers/prime.jpeg"),
@@ -611,19 +611,29 @@ class Play4UMobileClient {
                             streamHeaders["__thumbs_sprite_url"] = finalSprite
                         }
 
-                        streams.add(
-                            StreamSource(
-                                quality = "1080p",
-                                format = "HLS",
-                                url = finalUrl,
-                                codec = "H264",
-                                label = "Play4U - 1080p ($langLabel) HLS H264",
-                                provider = "play4u",
-                                audioLangs = langLabel,
-                                directFile = false,
-                                headers = streamHeaders
-                            )
+                        val baseStreamHeaders = streamHeaders.toMap()
+                        val expanded = expandHlsMasterVariants(
+                            masterUrl = finalUrl,
+                            baseHeaders = baseStreamHeaders,
+                            langLabel = langLabel
                         )
+                        if (expanded.isNotEmpty()) {
+                            streams.addAll(expanded)
+                        } else {
+                            streams.add(
+                                StreamSource(
+                                    quality = "1080p",
+                                    format = "HLS",
+                                    url = finalUrl,
+                                    codec = "H264",
+                                    label = "Play4U - 1080p ($langLabel) HLS H264",
+                                    provider = "play4u",
+                                    audioLangs = langLabel,
+                                    directFile = false,
+                                    headers = baseStreamHeaders
+                                )
+                            )
+                        }
                     }
                 }
 
@@ -645,19 +655,28 @@ class Play4UMobileClient {
                                 unsealed.startsWith("/") -> "$primaryBaseUrl$unsealed"
                                 else -> "$primaryBaseUrl/$unsealed"
                             }
-                            streams.add(
-                                StreamSource(
-                                    quality = "1080p",
-                                    format = "HLS",
-                                    url = finalUrl,
-                                    codec = "H264",
-                                    label = "Play4U - 1080p (Multi-Audio) HLS H264",
-                                    provider = "play4u",
-                                    audioLangs = "Multi-Audio",
-                                    directFile = false,
-                                    headers = headers
-                                )
+                            val expanded = expandHlsMasterVariants(
+                                masterUrl = finalUrl,
+                                baseHeaders = headers,
+                                langLabel = "Multi-Audio"
                             )
+                            if (expanded.isNotEmpty()) {
+                                streams.addAll(expanded)
+                            } else {
+                                streams.add(
+                                    StreamSource(
+                                        quality = "1080p",
+                                        format = "HLS",
+                                        url = finalUrl,
+                                        codec = "H264",
+                                        label = "Play4U - 1080p (Multi-Audio) HLS H264",
+                                        provider = "play4u",
+                                        audioLangs = "Multi-Audio",
+                                        directFile = false,
+                                        headers = headers
+                                    )
+                                )
+                            }
                         }
                     }
                 }
@@ -744,7 +763,121 @@ class Play4UMobileClient {
             }
         }
 
-        return Pair(streams.distinctBy { it.url }, subtitles)
+        return Pair(streams.distinctBy { "${it.url}#${it.quality}#${it.codec}#${it.label}" }, subtitles)
+    }
+
+    private fun expandHlsMasterVariants(
+        masterUrl: String,
+        baseHeaders: Map<String, String>,
+        langLabel: String
+    ): List<StreamSource> {
+        return try {
+            val req = Request.Builder()
+                .url(masterUrl)
+                .apply {
+                    baseHeaders.forEach { (k, v) ->
+                        if (!k.startsWith("__") && v.isNotBlank()) {
+                            header(k, v)
+                        }
+                    }
+                }
+                .build()
+            val body = client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                resp.body?.string().orEmpty()
+            }
+            if (!body.contains("#EXT-X-STREAM-INF")) return emptyList()
+
+            data class ParsedVariant(
+                val width: Int,
+                val height: Int,
+                val tierHeight: Int,
+                val bandwidth: Long,
+                val codec: String
+            )
+
+            val parsed = mutableListOf<ParsedVariant>()
+            val lines = body.lines()
+            for (line in lines) {
+                val trimmed = line.trim()
+                if (!trimmed.startsWith("#EXT-X-STREAM-INF:")) continue
+                val resMatch = Regex("""RESOLUTION=(\d+)x(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+                val w = resMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val h = resMatch?.groupValues?.get(2)?.toIntOrNull() ?: 0
+                val bw = Regex("""BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                val codecsRaw = Regex("""CODECS="([^"]+)"""", RegexOption.IGNORE_CASE).find(trimmed)?.groupValues?.get(1).orEmpty().lowercase()
+                val codec = when {
+                    codecsRaw.contains("hvc1") || codecsRaw.contains("hev1") || codecsRaw.contains("h265") -> "HEVC"
+                    codecsRaw.contains("av01") -> "AV1"
+                    else -> "H264"
+                }
+                val tierH = when {
+                    w >= 3600 || h >= 2000 -> 2160
+                    w >= 2400 || h >= 1350 -> 1440
+                    w >= 1800 || h >= 980 -> 1080
+                    w >= 1200 || h >= 660 -> 720
+                    w >= 800 || h >= 430 -> 480
+                    w >= 580 || h >= 320 -> 360
+                    h > 0 -> h
+                    else -> 0
+                }
+                val rawH = if (h > 0) h else tierH
+                if (tierH > 0) {
+                    parsed.add(ParsedVariant(w, rawH, tierH, bw, codec))
+                }
+            }
+            if (parsed.isEmpty()) return emptyList()
+
+            val deduped = parsed
+                .sortedWith(compareByDescending<ParsedVariant> { it.tierHeight }.thenByDescending { it.bandwidth })
+                .distinctBy { "${it.tierHeight}:${it.bandwidth / 100_000L}:${it.codec}" }
+
+            val countsByTier = deduped.groupingBy { it.tierHeight }.eachCount()
+            val seenTier = mutableMapOf<Int, Int>()
+
+            deduped.map { v ->
+                val ord = (seenTier[v.tierHeight] ?: 0) + 1
+                seenTier[v.tierHeight] = ord
+                val hasMultipleSameTier = (countsByTier[v.tierHeight] ?: 0) > 1
+                val baseQuality = when {
+                    v.tierHeight >= 2160 -> "4K"
+                    v.tierHeight >= 1440 -> "1440p"
+                    else -> "${v.tierHeight}p"
+                }
+                val qualityText = if (hasMultipleSameTier && ord == 1) "$baseQuality HQ" else baseQuality
+                val mbpsText = if (v.bandwidth > 0L) {
+                    String.format(java.util.Locale.US, "%.1f Mbps", v.bandwidth / 1_000_000.0)
+                } else {
+                    ""
+                }
+                val detail = listOfNotNull(
+                    mbpsText.ifBlank { null },
+                    langLabel.ifBlank { null }
+                ).joinToString(" • ")
+
+                val variantHeaders = baseHeaders.toMutableMap().apply {
+                    put("__hls_variant_height", v.height.toString())
+                    if (v.width > 0) put("__hls_variant_width", v.width.toString())
+                    if (v.bandwidth > 0L) put("__hls_variant_bitrate", v.bandwidth.toString())
+                    put("__hls_variant_codec", v.codec)
+                }
+
+                StreamSource(
+                    quality = qualityText,
+                    format = "HLS",
+                    url = masterUrl,
+                    codec = v.codec,
+                    label = "Play4U - $qualityText ($detail) HLS ${v.codec}",
+                    provider = "play4u",
+                    audioLangs = langLabel,
+                    directFile = false,
+                    category = baseQuality,
+                    headers = variantHeaders
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun extractHlsFromIframe(iframeUrl: String, sealKey: String): String? {

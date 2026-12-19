@@ -40,7 +40,7 @@ data class HiStreamPlatform(
 class HiStreamMobileClient {
 
     private val baseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream", "https://histream.lol")
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream")
     private val gateReferer = "https://histream.app/"
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -490,7 +490,8 @@ class HiStreamMobileClient {
             }
             candidateGroups.add(gObj)
         }
-        val groupsToResolve = if (candidateGroups.isNotEmpty()) candidateGroups else groupsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+        val baseGroups = if (candidateGroups.isNotEmpty()) candidateGroups else groupsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
+        val groupsToResolve = selectPreferredQualityGroups(baseGroups)
 
         val allStreams = coroutineScope {
             groupsToResolve.map { gObj ->
@@ -508,6 +509,70 @@ class HiStreamMobileClient {
         )
     }
 
+    private fun selectPreferredQualityGroups(groups: List<JsonObject>): List<JsonObject> {
+        if (groups.size <= 4) return groups
+        val selected = mutableListOf<JsonObject>()
+        val usedKeys = mutableSetOf<String>()
+
+        fun labelOf(g: JsonObject): String {
+            val head = g.get("head")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            val q = g.get("quality")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            return "$q $head".lowercase()
+        }
+
+        fun pickFirst(vararg predicates: (String) -> Boolean): JsonObject? {
+            for (predicate in predicates) {
+                val found = groups.firstOrNull { g ->
+                    val key = g.get("k")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                    !usedKeys.contains(key) && predicate(labelOf(g))
+                }
+                if (found != null) return found
+            }
+            return null
+        }
+
+        fun addIfFound(g: JsonObject?) {
+            if (g == null) return
+            val key = g.get("k")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            if (key.isNotBlank() && usedKeys.add(key)) {
+                selected.add(g)
+            } else if (key.isBlank()) {
+                selected.add(g)
+            }
+        }
+
+        addIfFound(
+            pickFirst(
+                { (it.contains("4k") || it.contains("2160")) && (it.contains("web-dl") || it.contains("webdl")) },
+                { it.contains("4k") || it.contains("2160") }
+            )
+        )
+        addIfFound(
+            pickFirst(
+                { it.contains("1080") && (it.contains("hevc") || it.contains("x265")) && !it.contains("10-bit") && !it.contains("10bit") },
+                { it.contains("1080") && (it.contains("hevc") || it.contains("x265")) },
+                { it.contains("1080") && (it.contains("web-dl") || it.contains("webdl")) },
+                { it.contains("1080") }
+            )
+        )
+        addIfFound(
+            pickFirst(
+                { it.contains("720") && (it.contains("hevc") || it.contains("x265")) && !it.contains("10-bit") && !it.contains("10bit") },
+                { it.contains("720") && (it.contains("hevc") || it.contains("x265")) },
+                { it.contains("720") && (it.contains("web-dl") || it.contains("webdl")) },
+                { it.contains("720") }
+            )
+        )
+        addIfFound(
+            pickFirst(
+                { it.contains("480") && (it.contains("web-dl") || it.contains("webdl")) },
+                { it.contains("480") }
+            )
+        )
+
+        return if (selected.isNotEmpty()) selected else groups
+    }
+
     private fun hiStreamServerPriority(stream: StreamSource): Int {
         val lowerUrl = stream.url.lowercase()
         val lowerMirror = stream.mirrorName.orEmpty().lowercase()
@@ -517,9 +582,13 @@ class HiStreamMobileClient {
                 lowerUrl.contains(".r2.cloudflarestorage.com") ||
                 lowerMirror.contains("r2") ||
                 lowerLabel.contains("r2") -> 0
-            lowerMirror.contains("fsl") || lowerLabel.contains("fsl") -> 1
-            lowerMirror.contains("g-direct") || lowerLabel.contains("gdirect") || lowerUrl.contains("fastdl") -> 2
-            else -> 3
+            lowerMirror.contains("fsl v2") || lowerMirror.contains("fslv2") || lowerLabel.contains("fsl v2") || lowerLabel.contains("fsl2") -> 1
+            lowerMirror.contains("fsl") || lowerLabel.contains("fsl") -> 2
+            lowerMirror.contains("server 1") || lowerLabel.contains("server 1") || lowerMirror.contains("server1") -> 3
+            lowerMirror.contains("10gbps") || lowerMirror.contains("10gb") || lowerLabel.contains("10gb") || lowerUrl.contains("googleusercontent") -> 4
+            lowerMirror.contains("pixeldrain") || lowerLabel.contains("pixeldrain") || lowerUrl.contains("pixeldrain") -> 5
+            lowerMirror.contains("g-direct") || lowerLabel.contains("gdirect") || lowerUrl.contains("fastdl") -> 6
+            else -> 7
         }
     }
 
@@ -606,21 +675,29 @@ class HiStreamMobileClient {
         val optionsArr = dlJson.getAsJsonArray("options") ?: return emptyList()
 
         val directOptions = optionsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
-            .filter {
-                val kind = it.get("kind")?.takeIf { !it.isJsonNull }?.asString
-                kind == "direct"
+            .filter { opt ->
+                val kind = opt.get("kind")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+                val oid = opt.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+                val oname = opt.get("name")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
+                kind == "direct" ||
+                    oid.contains("r2") || oname.contains("r2") ||
+                    oid.contains("fsl") || oname.contains("fsl") ||
+                    oid.contains("server1") || oname.contains("server 1") ||
+                    oid == "ten" || oid.contains("10gb") || oname.contains("10gb") ||
+                    oid.contains("pixel") || oname.contains("pixeldrain")
             }
             .sortedBy { opt ->
                 val oid = opt.get("id")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
                 val oname = opt.get("name")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
                 when {
                     oid.contains("r2") || oname.contains("r2") -> 0
-                    oid == "fsl" -> 1
-                    oid == "fsl2" -> 2
-                    oid == "ten" -> 3
-                    oid == "gdirect" -> 4
-                    oid == "server1" -> 5
-                    else -> 6
+                    oid == "fsl2" || oid.contains("fslv2") || oname.contains("fsl v2") || oname.contains("fslv2") -> 1
+                    oid == "fsl" || oname.contains("fsl") -> 2
+                    oid == "server1" || oname.contains("server 1") -> 3
+                    oid == "ten" || oid.contains("10gb") || oname.contains("10gb") -> 4
+                    oid.contains("pixel") || oname.contains("pixeldrain") -> 5
+                    oid == "gdirect" || oname.contains("g-direct") -> 6
+                    else -> 7
                 }
             }
 
@@ -629,7 +706,7 @@ class HiStreamMobileClient {
         val format = if (isMp4) "MP4" else "MKV"
 
         val results = coroutineScope {
-            directOptions.take(3).map { opt ->
+            directOptions.take(6).map { opt ->
                 async {
                     val optId = opt.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "direct"
                     val optName = opt.get("name")?.takeIf { !it.isJsonNull }?.asString ?: optId
@@ -640,9 +717,11 @@ class HiStreamMobileClient {
                         resolveGoRedirect(goKey, titleReferer)
                     } else null
 
-                    val finalUrl = directUrl ?: if (!streamKey.isNullOrBlank()) {
+                    val rawFinalUrl = directUrl ?: if (!streamKey.isNullOrBlank()) {
                         resolveRelayStreamUrl(streamKey, titleReferer)
                     } else null
+
+                    val finalUrl = rawFinalUrl?.let { normalizeDirectDownloadUrl(it) }
 
                     if (finalUrl.isNullOrBlank()) return@async null
 
@@ -666,6 +745,24 @@ class HiStreamMobileClient {
         return results
     }
 
+    private fun normalizeDirectDownloadUrl(url: String): String? {
+        val pdMatch = Regex("""https?://pixeldrain\.(?:com|dev)/u/([a-zA-Z0-9_-]+)""", RegexOption.IGNORE_CASE).find(url)
+        if (pdMatch != null) {
+            return "https://pixeldrain.com/api/file/${pdMatch.groupValues[1]}?download"
+        }
+        val lower = url.lowercase()
+        val hasPath = try {
+            val uri = android.net.Uri.parse(url)
+            !uri.path.isNullOrBlank() && uri.path != "/"
+        } catch (_: Exception) {
+            false
+        }
+        if (!hasPath && !lower.contains("pixeldrain")) {
+            return null
+        }
+        return url
+    }
+
     private suspend fun resolveGoRedirect(goKey: String, titleReferer: String): String? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()
@@ -676,9 +773,12 @@ class HiStreamMobileClient {
             redirectClient.newCall(req).execute().use { resp ->
                 if (resp.code in 300..399) {
                     val loc = resp.header("Location")?.trim()?.takeIf { it.isNotBlank() } ?: return@use null
-                    resp.request.url.resolve(loc)?.toString() ?: loc
+                    val resolved = resp.request.url.resolve(loc)?.toString() ?: loc
+                    normalizeDirectDownloadUrl(resolved)
                 } else {
-                    null
+                    val body = resp.body?.string().orEmpty()
+                    val directMatch = Regex("""https?://(?:video-downloads\.googleusercontent\.com/[^\s"'<>]+|[^\s"'<>]*\.r2\.(?:cloudflarestorage\.com|dev)/[^\s"'<>]+|pixeldrain\.(?:com|dev)/u/[a-zA-Z0-9_-]+)""", RegexOption.IGNORE_CASE).find(body)
+                    directMatch?.value?.let { normalizeDirectDownloadUrl(it) }
                 }
             }
         } catch (_: Exception) {

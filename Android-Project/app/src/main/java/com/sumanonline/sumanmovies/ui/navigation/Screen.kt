@@ -15,8 +15,6 @@ sealed class Screen(val route: String) {
     object LiveTv : Screen("livetv")
     object StreamingProviders : Screen("streaming_providers")
     object KMDL : Screen("kmdl")
-    object MoviesLeech : Screen("moviesleech")
-    object MoviesMod : Screen("moviesmod")
     object AnimeXin : Screen("animexin")
     object ReAnime : Screen("reanime")
     object HDHub4u : Screen("hdhub4u")
@@ -26,7 +24,6 @@ sealed class Screen(val route: String) {
     object XPrimeHub : Screen("xprimehub")
     object JapanJav : Screen("japanjav")
     object KissJav : Screen("kissjav")
-    object UHDMovies : Screen("uhdmovies")
     object VegaMoviez : Screen("vegamoviez")
     object ReAnimeDetails : Screen("reanime_details/{mediaId}") {
         fun createRoute(mediaId: String) =

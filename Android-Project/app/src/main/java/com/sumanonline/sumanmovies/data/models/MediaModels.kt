@@ -310,7 +310,11 @@ fun StreamSource.isSameSourceAs(other: StreamSource): Boolean {
 
     val normA = normalizeStreamUrlForMatch(url)
     val normB = normalizeStreamUrlForMatch(other.url)
-    if (normA.isNotBlank() && normA == normB) return true
+    if (normA.isNotBlank() && normA == normB) {
+        val sameQuality = quality.trim().equals(other.quality.trim(), ignoreCase = true)
+        val sameCodec = codec.orEmpty().trim().equals(other.codec.orEmpty().trim(), ignoreCase = true)
+        return sameQuality && sameCodec
+    }
 
     val sameProvider = provider.isBlank() || other.provider.isBlank() || provider.equals(other.provider, ignoreCase = true)
     if (!sameProvider) return false

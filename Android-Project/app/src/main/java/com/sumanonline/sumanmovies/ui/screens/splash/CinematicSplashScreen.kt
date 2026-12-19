@@ -55,6 +55,7 @@ fun CinematicSplashScreen(
     modifier: Modifier = Modifier
 ) {
     var visible by remember { mutableStateOf(true) }
+    var hasFinished by remember { mutableStateOf(false) }
     val logoScale = remember { Animatable(0.86f) }
     val logoAlpha = remember { Animatable(0f) }
     val titleAlpha = remember { Animatable(0f) }
@@ -65,47 +66,52 @@ fun CinematicSplashScreen(
         launch {
             logoScale.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
             )
         }
         launch {
             logoAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
             )
         }
         launch {
-            delay(120)
+            delay(90)
             titleAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
             )
         }
         launch {
-            delay(120)
+            delay(90)
             titleOffsetY.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
             )
         }
         launch {
-            delay(500)
+            delay(260)
             footerReveal.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
             )
         }
-        delay(2150)
-        visible = false
-        delay(420)
-        onFinished()
+        delay(1250)
+        if (!hasFinished) {
+            visible = false
+            delay(320)
+            if (!hasFinished) {
+                hasFinished = true
+                onFinished()
+            }
+        }
     }
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(200)),
-        exit = fadeOut(animationSpec = tween(420, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 1.04f, animationSpec = tween(420, easing = FastOutSlowInEasing)),
+        enter = fadeIn(animationSpec = tween(160)),
+        exit = fadeOut(animationSpec = tween(320, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 1.04f, animationSpec = tween(320, easing = FastOutSlowInEasing)),
         modifier = modifier
     ) {
         val interactionSource = remember { MutableInteractionSource() }
@@ -132,8 +138,11 @@ fun CinematicSplashScreen(
                     interactionSource = interactionSource,
                     indication = null
                 ) {
-                    visible = false
-                    onFinished()
+                    if (!hasFinished) {
+                        hasFinished = true
+                        visible = false
+                        onFinished()
+                    }
                 }
         ) {
             Column(
@@ -206,7 +215,7 @@ fun CinematicSplashScreen(
                     }
             ) {
                 Text(
-                    text = "Suman Online Web Services",
+                    text = "SumanOnline Web Services",
                     color = Color(0xFF9CA3AF),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,

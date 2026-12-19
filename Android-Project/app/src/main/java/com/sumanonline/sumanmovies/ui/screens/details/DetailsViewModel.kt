@@ -99,14 +99,11 @@ class DetailsViewModel(
             "dramachi" -> StreamingServer.DRAMACHI
             "reanime" -> StreamingServer.REANIME
             "kmdl" -> StreamingServer.KMDL
-            "moviesleech" -> StreamingServer.MOVIESLEECH
-            "moviesmod" -> StreamingServer.MOVIESMOD
             "animexin" -> StreamingServer.ANIMEXIN
             "histream" -> StreamingServer.HISTREAM
             "xprimehub" -> StreamingServer.XPRIMEHUB
             "japanjav" -> StreamingServer.JAPANJAV
             "kissjav" -> StreamingServer.KISSJAV
-            "uhdmovies" -> StreamingServer.UHDMOVIES
             "vegamoviez" -> StreamingServer.VEGAMOVIEZ
             else -> null
         }
@@ -1129,7 +1126,6 @@ class DetailsViewModel(
         val prioritizeR2 = baseCandidates.any {
             it.provider.equals("xprimehub", ignoreCase = true) ||
                 it.provider.equals("histream", ignoreCase = true) ||
-                it.provider.equals("uhdmovies", ignoreCase = true) ||
                 it.provider.equals("vegamoviez", ignoreCase = true)
         }
         val candidates = if (prioritizeR2) {

@@ -12,15 +12,12 @@ enum class StreamingServer(
     DRAMACHI("dramachi", "Dramachi", "Dramas & Series"),
     REANIME("reanime", "ReAnime", "Anime HD"),
     KMDL("kmdl", "KMDL", "Cloud Drive"),
-    MOVIESLEECH("moviesleech", "MoviesLeech", "1080p / 4K"),
-    MOVIESMOD("moviesmod", "MoviesMod", "Dual Audio"),
     ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
     HISTREAM("histream", "HiStream", "Direct MKV / HD"),
     NXSHA("nxsha", "Nxsha", "Direct DL"),
     XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct"),
     JAPANJAV("japanjav", "Japan JAV", "18+ JAV"),
     KISSJAV("kissjav", "KissJAV", "18+ MP4"),
-    UHDMOVIES("uhdmovies", "UHDMovies", "4K HDR / Direct"),
     VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2");
 
     companion object {
@@ -45,11 +42,8 @@ enum class StreamingServer(
                     HDHUB4U,
                     FOURKHDHUB,
                     HISTREAM,
-                    UHDMOVIES,
                     VEGAMOVIEZ,
                     KMDL,
-                    MOVIESLEECH,
-                    MOVIESMOD,
                     DRAMACHI
                 )
                 ContentCategory.K_DRAMA -> {
@@ -59,12 +53,9 @@ enum class StreamingServer(
                         MOVIEBOX,
                         DRAMACHI,
                         HISTREAM,
-                        UHDMOVIES,
                         VEGAMOVIEZ,
                         HDHUB4U,
-                        FOURKHDHUB,
-                        MOVIESLEECH,
-                        MOVIESMOD
+                        FOURKHDHUB
                     )
                     if (hasReAnime) base + REANIME else base
                 }
@@ -73,12 +64,9 @@ enum class StreamingServer(
                         PLAY4U,
                         MOVIEBOX,
                         HISTREAM,
-                        UHDMOVIES,
                         VEGAMOVIEZ,
                         HDHUB4U,
                         FOURKHDHUB,
-                        MOVIESLEECH,
-                        MOVIESMOD,
                         KMDL,
                         DRAMACHI
                     )
@@ -343,11 +331,6 @@ class ProviderProbeTracker {
         lastStreamFailureReason ?: lastSearchFailureReason ?: "$serverName cannot be reached"
     }
 }
-
-data class MoviesLeechGenre(
-    val name: String,
-    val path: String
-)
 
 data class AnimeXinGenre(
     val name: String,

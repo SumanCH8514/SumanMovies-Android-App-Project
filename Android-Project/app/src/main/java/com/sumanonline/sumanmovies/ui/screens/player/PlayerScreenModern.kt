@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.provider.Settings
 import android.view.ViewGroup
 import androidx.compose.ui.platform.LocalConfiguration
 import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
@@ -13,7 +14,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -22,10 +25,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -43,6 +49,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +96,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
@@ -865,23 +873,25 @@ fun MoviePlayerScreen(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
-                                .clickable {
-                                    viewModel.openExternalPlayer(context)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = "Open in External Player",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (uiState.mediaType != MediaType.TV_CHANNEL && !uiState.mediaId.startsWith("tv:", ignoreCase = true)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                    .clickable {
+                                        viewModel.openExternalPlayer(context)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = "Open in External Player",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1079,7 +1089,10 @@ fun MoviePlayerScreen(
                                 )
                             }
 
-                            val providerName = if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
+                            val isLiveTvStream = uiState.mediaType == MediaType.TV_CHANNEL || uiState.mediaId.startsWith("tv:", ignoreCase = true)
+                            val providerName = if (isLiveTvStream) {
+                                "Live TV"
+                            } else if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
                                 "Anikoto"
                             } else {
                                 uiState.serverDisplayName?.takeIf { it.isNotBlank() }
@@ -1092,7 +1105,7 @@ fun MoviePlayerScreen(
 
                             PlayerProviderBadge(
                                 providerName = providerName,
-                                onClick = { viewModel.toggleStreamsDrawer() },
+                                onClick = { if (!isLiveTvStream) viewModel.toggleStreamsDrawer() },
                                 modifier = Modifier.padding(start = 2.dp)
                             )
                         }
@@ -1101,16 +1114,19 @@ fun MoviePlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IconButton(
-                                onClick = { viewModel.downloadCurrentPlayingStream(context) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileDownload,
-                                    contentDescription = "Download",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                            val isLiveTvBar = uiState.mediaType == MediaType.TV_CHANNEL || uiState.mediaId.startsWith("tv:", ignoreCase = true)
+                            if (!isLiveTvBar) {
+                                IconButton(
+                                    onClick = { viewModel.downloadCurrentPlayingStream(context) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FileDownload,
+                                        contentDescription = "Download",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
 
                             IconButton(
@@ -1161,68 +1177,70 @@ fun MoviePlayerScreen(
                                 )
                             }
 
-                            val audioLangCode = formatAudioBadgeCode(
-                                selectedTrack = uiState.selectedAudioTrack,
-                                availableTracks = uiState.availableAudioTracks,
-                                streamAudioLangs = uiState.currentStream?.audioLangs
-                            )
+                            if (!isLiveTvBar) {
+                                val audioLangCode = formatAudioBadgeCode(
+                                    selectedTrack = uiState.selectedAudioTrack,
+                                    availableTracks = uiState.availableAudioTracks,
+                                    streamAudioLangs = uiState.currentStream?.audioLangs
+                                )
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { viewModel.toggleAudioTracksModal() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Audio Track",
-                                    tint = goldenAccent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = audioLangCode,
-                                    color = goldenAccent,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.toggleAudioTracksModal() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = "Audio Track",
+                                        tint = goldenAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = audioLangCode,
+                                        color = goldenAccent,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
 
-                            val isSubActive = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack != null
-                            val subLangCode = if (!isSubActive) {
-                                "OFF"
-                            } else {
-                                uiState.selectedSubtitleTrack?.language?.uppercase()?.take(3)
-                                    ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
-                                    ?: "ENG"
-                            }
-                            val subColor = if (isSubActive) goldenAccent else Color.White
+                                val isSubActive = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack != null
+                                val subLangCode = if (!isSubActive) {
+                                    "OFF"
+                                } else {
+                                    uiState.selectedSubtitleTrack?.language?.uppercase()?.take(3)
+                                        ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
+                                        ?: "ENG"
+                                }
+                                val subColor = if (isSubActive) goldenAccent else Color.White
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { viewModel.toggleSubtitlesModal() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ClosedCaption,
-                                    contentDescription = "Subtitles",
-                                    tint = subColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = subLangCode,
-                                    color = subColor,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.toggleSubtitlesModal() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ClosedCaption,
+                                        contentDescription = "Subtitles",
+                                        tint = subColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = subLangCode,
+                                        color = subColor,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
 
                             val qualityText = uiState.currentStream?.quality?.let { q ->
@@ -1727,23 +1745,25 @@ fun SeriesPlayerScreen(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
-                                .clickable {
-                                    viewModel.openExternalPlayer(context)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = "Open in External Player",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (uiState.mediaType != MediaType.TV_CHANNEL && !uiState.mediaId.startsWith("tv:", ignoreCase = true)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)), CircleShape)
+                                    .clickable {
+                                        viewModel.openExternalPlayer(context)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = "Open in External Player",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -2032,7 +2052,10 @@ fun SeriesPlayerScreen(
                                 )
                             }
 
-                            val providerName = if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
+                            val isLiveTvStream = uiState.mediaType == MediaType.TV_CHANNEL || uiState.mediaId.startsWith("tv:", ignoreCase = true)
+                            val providerName = if (isLiveTvStream) {
+                                "Live TV"
+                            } else if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
                                 "Anikoto"
                             } else {
                                 uiState.serverDisplayName?.takeIf { it.isNotBlank() }
@@ -2045,7 +2068,7 @@ fun SeriesPlayerScreen(
 
                             PlayerProviderBadge(
                                 providerName = providerName,
-                                onClick = { viewModel.toggleStreamsDrawer() },
+                                onClick = { if (!isLiveTvStream) viewModel.toggleStreamsDrawer() },
                                 modifier = Modifier.padding(start = 2.dp)
                             )
                         }
@@ -2054,16 +2077,19 @@ fun SeriesPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            IconButton(
-                                onClick = { viewModel.downloadCurrentPlayingStream(context) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileDownload,
-                                    contentDescription = "Download",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                            val isLiveTvBar = uiState.mediaType == MediaType.TV_CHANNEL || uiState.mediaId.startsWith("tv:", ignoreCase = true)
+                            if (!isLiveTvBar) {
+                                IconButton(
+                                    onClick = { viewModel.downloadCurrentPlayingStream(context) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FileDownload,
+                                        contentDescription = "Download",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
 
                             IconButton(
@@ -2114,92 +2140,96 @@ fun SeriesPlayerScreen(
                                 )
                             }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { viewModel.toggleEpisodesDrawer() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = "Episodes",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "EPISODES",
-                                    color = Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                            if (!isLiveTvBar) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.toggleEpisodesDrawer() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.KeyboardArrowUp,
+                                        contentDescription = "Episodes",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "EPISODES",
+                                        color = Color.White,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
 
-                            val audioLangCode = formatAudioBadgeCode(
-                                selectedTrack = uiState.selectedAudioTrack,
-                                availableTracks = uiState.availableAudioTracks,
-                                streamAudioLangs = uiState.currentStream?.audioLangs
-                            )
+                            if (!isLiveTvBar) {
+                                val audioLangCode = formatAudioBadgeCode(
+                                    selectedTrack = uiState.selectedAudioTrack,
+                                    availableTracks = uiState.availableAudioTracks,
+                                    streamAudioLangs = uiState.currentStream?.audioLangs
+                                )
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { viewModel.toggleAudioTracksModal() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Audio Track",
-                                    tint = goldenAccent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = audioLangCode,
-                                    color = goldenAccent,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.toggleAudioTracksModal() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = "Audio Track",
+                                        tint = goldenAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = audioLangCode,
+                                        color = goldenAccent,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
 
-                            val isSubActive = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack != null
-                            val subLangCode = if (!isSubActive) {
-                                "OFF"
-                            } else {
-                                uiState.selectedSubtitleTrack?.language?.uppercase()?.take(3)
-                                    ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
-                                    ?: "ENG"
-                            }
-                            val subColor = if (isSubActive) goldenAccent else Color.White
+                                val isSubActive = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack != null
+                                val subLangCode = if (!isSubActive) {
+                                    "OFF"
+                                } else {
+                                    uiState.selectedSubtitleTrack?.language?.uppercase()?.take(3)
+                                        ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
+                                        ?: "ENG"
+                                }
+                                val subColor = if (isSubActive) goldenAccent else Color.White
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { viewModel.toggleSubtitlesModal() }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ClosedCaption,
-                                    contentDescription = "Subtitles",
-                                    tint = subColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = subLangCode,
-                                    color = subColor,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { viewModel.toggleSubtitlesModal() }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ClosedCaption,
+                                        contentDescription = "Subtitles",
+                                        tint = subColor,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = subLangCode,
+                                        color = subColor,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (isSubActive) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
 
                             val qualityText = uiState.currentStream?.quality?.let { q ->
@@ -2705,177 +2735,330 @@ private fun DrawersAndDialogs(
         )
     }
 
-    if (uiState.isAudioTracksModalOpen) {
+    val audioDrawerContext = LocalContext.current
+    val reduceMotion = remember(audioDrawerContext) {
+        try {
+            Settings.Global.getFloat(
+                audioDrawerContext.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+    val drawerEaseOut = remember { CubicBezierEasing(0.32f, 0.72f, 0f, 1f) }
+    val uiEaseOut = remember { CubicBezierEasing(0.23f, 1f, 0.32f, 1f) }
+
+    AnimatedVisibility(
+        visible = uiState.isAudioTracksModalOpen,
+        enter = fadeIn(tween(if (reduceMotion) 100 else 220, easing = uiEaseOut)),
+        exit = fadeOut(tween(if (reduceMotion) 100 else 180, easing = uiEaseOut))
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.65f))
-                .clickable { viewModel.toggleAudioTracksModal() }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { viewModel.toggleAudioTracksModal() }
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .width(340.dp)
                     .align(Alignment.CenterEnd)
-                    .background(darkDrawerBg)
-                    .border(BorderStroke(1.dp, Color(0xFF1F1F27)), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
-                    .padding(18.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "AUDIO",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        )
-                        IconButton(
-                            onClick = { viewModel.toggleAudioTracksModal() },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
+                    .fillMaxHeight()
+                    .animateEnterExit(
+                        enter = if (reduceMotion) {
+                            fadeIn(tween(120))
+                        } else {
+                            slideInHorizontally(
+                                animationSpec = tween(280, easing = drawerEaseOut),
+                                initialOffsetX = { it }
+                            ) + fadeIn(tween(200, easing = uiEaseOut))
+                        },
+                        exit = if (reduceMotion) {
+                            fadeOut(tween(100))
+                        } else {
+                            slideOutHorizontally(
+                                animationSpec = tween(220, easing = drawerEaseOut),
+                                targetOffsetX = { it }
+                            ) + fadeOut(tween(160, easing = uiEaseOut))
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF16161D))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Dialogue Boost",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (uiState.dialogueBoostEnabled) goldenAccent else Color(0xFF1F1F27))
-                                .clickable { viewModel.toggleDialogueBoost() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = if (uiState.dialogueBoostEnabled) "ON" else "OFF",
-                                color = if (uiState.dialogueBoostEnabled) Color.Black else Color(0xFF9CA3AF),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    Text(
-                        text = "AUDIO TRACKS & LANGUAGES",
-                        color = Color(0xFF9CA3AF),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
                     )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val displayAudioTracks = uiState.availableAudioTracks
-                    val currentStreamLang = uiState.currentStream?.audioLangs
-                    val alternateAudioStreams = uiState.availableStreams
-                        .filter { !it.audioLangs.isNullOrBlank() && it.audioLangs != currentStreamLang }
-                        .distinctBy { it.audioLangs }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(340.dp)
+                            .background(darkDrawerBg)
+                            .border(BorderStroke(1.dp, Color(0xFF1F1F27)), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
+                            .padding(18.dp)
                     ) {
-                        if (displayAudioTracks.isNotEmpty()) {
-                            items(displayAudioTracks) { track ->
-                                val isSelected = if (uiState.availableAudioTracks.isNotEmpty()) {
-                                    track.id == uiState.selectedAudioTrack?.id
-                                } else {
-                                    track.isSelected
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isSelected) goldenAccent.copy(alpha = 0.12f) else Color(0xFF16161D))
-                                        .border(
-                                            BorderStroke(
-                                                1.dp,
-                                                if (isSelected) goldenAccent else Color.White.copy(alpha = 0.06f)
-                                            ),
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable {
-                                            viewModel.selectAudioTrack(track)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "AUDIO",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp
+                                )
+                                IconButton(
+                                    onClick = { viewModel.toggleAudioTracksModal() },
+                                    modifier = Modifier.size(32.dp)
                                 ) {
-                                    val trackText = run {
-                                        val junk = listOf("moviesmod", "vegamovies", "hdhub4u", "kmdl", ".plus", ".org", ".com", ".net", ".cc", ".site", ".xyz")
-                                        if (junk.any { track.displayName.contains(it, ignoreCase = true) }) {
-                                            val lang = cleanAudioLanguageName(track) ?: "Audio Track"
-                                            val details = track.displayName.substringAfter("(", "").substringBeforeLast(")")
-                                            if (details.isNotBlank() && junk.none { details.contains(it, ignoreCase = true) }) "$lang ($details)" else lang
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Close",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            val boostInteraction = remember { MutableInteractionSource() }
+                            val isBoostPressed by boostInteraction.collectIsPressedAsState()
+                            val boostScale by animateFloatAsState(
+                                targetValue = if (!reduceMotion && isBoostPressed) 0.97f else 1f,
+                                animationSpec = tween(120, easing = uiEaseOut),
+                                label = "boostScale"
+                            )
+                            val boostContainerBg by animateColorAsState(
+                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.10f) else Color(0xFF16161D),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "boostContainerBg"
+                            )
+                            val boostBorderColor by animateColorAsState(
+                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "boostBorderColor"
+                            )
+                            val boostPillBg by animateColorAsState(
+                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent else Color(0xFF1F1F27),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "boostPillBg"
+                            )
+                            val boostPillText by animateColorAsState(
+                                targetValue = if (uiState.dialogueBoostEnabled) Color.Black else Color(0xFF9CA3AF),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "boostPillText"
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = boostScale
+                                        scaleY = boostScale
+                                    }
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(boostContainerBg)
+                                    .border(BorderStroke(1.dp, boostBorderColor), RoundedCornerShape(8.dp))
+                                    .clickable(
+                                        interactionSource = boostInteraction,
+                                        indication = null
+                                    ) { viewModel.toggleDialogueBoost() }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Dialogue Boost",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(boostPillBg)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    AnimatedContent(
+                                        targetState = uiState.dialogueBoostEnabled,
+                                        transitionSpec = {
+                                            fadeIn(tween(140, easing = uiEaseOut)) togetherWith
+                                                fadeOut(tween(100, easing = uiEaseOut))
+                                        },
+                                        label = "boostLabel"
+                                    ) { enabled ->
+                                        Text(
+                                            text = if (enabled) "ON" else "OFF",
+                                            color = boostPillText,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Text(
+                                text = "AUDIO TRACKS & LANGUAGES",
+                                color = Color(0xFF9CA3AF),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            val displayAudioTracks = uiState.availableAudioTracks
+                            val currentStreamLang = uiState.currentStream?.audioLangs
+                            val alternateAudioStreams = uiState.availableStreams
+                                .filter { !it.audioLangs.isNullOrBlank() && it.audioLangs != currentStreamLang }
+                                .distinctBy { it.audioLangs }
+
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (displayAudioTracks.isNotEmpty()) {
+                                    items(displayAudioTracks, key = { it.id }) { track ->
+                                        val isSelected = if (uiState.availableAudioTracks.isNotEmpty()) {
+                                            track.id == uiState.selectedAudioTrack?.id
                                         } else {
-                                            track.displayName
+                                            track.isSelected
+                                        }
+
+                                        val trackInteraction = remember { MutableInteractionSource() }
+                                        val isTrackPressed by trackInteraction.collectIsPressedAsState()
+                                        val trackScale by animateFloatAsState(
+                                            targetValue = if (!reduceMotion && isTrackPressed) 0.97f else 1f,
+                                            animationSpec = tween(120, easing = uiEaseOut),
+                                            label = "trackScale"
+                                        )
+                                        val trackBg by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.12f) else Color(0xFF16161D),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "trackBg"
+                                        )
+                                        val trackBorder by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent else Color.White.copy(alpha = 0.06f),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "trackBorder"
+                                        )
+                                        val trackTextColor by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent else Color.White,
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "trackTextColor"
+                                        )
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    scaleX = trackScale
+                                                    scaleY = trackScale
+                                                }
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(trackBg)
+                                                .border(
+                                                    BorderStroke(1.dp, trackBorder),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable(
+                                                    interactionSource = trackInteraction,
+                                                    indication = null
+                                                ) {
+                                                    viewModel.selectAudioTrack(track)
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val trackText = run {
+                                                val junk = listOf("moviesmod", "vegamovies", "hdhub4u", "kmdl", ".plus", ".org", ".com", ".net", ".cc", ".site", ".xyz")
+                                                if (junk.any { track.displayName.contains(it, ignoreCase = true) }) {
+                                                    val lang = cleanAudioLanguageName(track) ?: "Audio Track"
+                                                    val details = track.displayName.substringAfter("(", "").substringBeforeLast(")")
+                                                    if (details.isNotBlank() && junk.none { details.contains(it, ignoreCase = true) }) "$lang ($details)" else lang
+                                                } else {
+                                                    track.displayName
+                                                }
+                                            }
+                                            Text(
+                                                text = trackText,
+                                                color = trackTextColor,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            )
+
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                val tagText = when {
+                                                    track.channelCount > 2 -> "${(track.language ?: "ENG").uppercase()} 5.1"
+                                                    track.channelCount == 2 -> "Stereo"
+                                                    else -> (track.language ?: "ENG").uppercase()
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(Color(0xFF1F1F27))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = tagText,
+                                                        color = Color(0xFF9CA3AF),
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
+
+                                                AnimatedVisibility(
+                                                    visible = isSelected,
+                                                    enter = fadeIn(tween(150, easing = uiEaseOut)) +
+                                                        if (reduceMotion) fadeIn(tween(1)) else scaleIn(tween(160, easing = uiEaseOut), initialScale = 0.85f),
+                                                    exit = fadeOut(tween(120, easing = uiEaseOut)) +
+                                                        if (reduceMotion) fadeOut(tween(1)) else scaleOut(tween(120, easing = uiEaseOut), targetScale = 0.85f)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = goldenAccent,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    Text(
-                                        text = trackText,
-                                        color = if (isSelected) goldenAccent else Color.White,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val tagText = when {
-                                            track.channelCount > 2 -> "${(track.language ?: "ENG").uppercase()} 5.1"
-                                            track.channelCount == 2 -> "Stereo"
-                                            else -> (track.language ?: "ENG").uppercase()
-                                        }
-
-                                        Box(
+                                } else if (!currentStreamLang.isNullOrBlank()) {
+                                    item {
+                                        Row(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0xFF1F1F27))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(goldenAccent.copy(alpha = 0.12f))
+                                                .border(
+                                                    BorderStroke(1.dp, goldenAccent),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = tagText,
-                                                color = Color(0xFF9CA3AF),
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Medium
+                                                text = currentStreamLang,
+                                                color = goldenAccent,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
                                             )
-                                        }
-
-                                        if (isSelected) {
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = "Selected",
@@ -2885,110 +3068,94 @@ private fun DrawersAndDialogs(
                                         }
                                     }
                                 }
-                            }
-                        } else if (!currentStreamLang.isNullOrBlank()) {
-                            item {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(goldenAccent.copy(alpha = 0.12f))
-                                        .border(
-                                            BorderStroke(1.dp, goldenAccent),
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = currentStreamLang,
-                                        color = goldenAccent,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = goldenAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
 
-                        if (alternateAudioStreams.isNotEmpty()) {
-                            item {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "PROVIDER AUDIO VERSIONS",
-                                    color = Color(0xFF9CA3AF),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-
-                            items(alternateAudioStreams) { altStream ->
-                                val altLang = altStream.audioLangs ?: "Alternate Audio"
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF16161D))
-                                        .border(
-                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable {
-                                            viewModel.switchStream(altStream)
-                                            viewModel.toggleAudioTracksModal()
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
+                                if (alternateAudioStreams.isNotEmpty()) {
+                                    item {
+                                        Spacer(modifier = Modifier.height(10.dp))
                                         Text(
-                                            text = altLang,
-                                            color = Color.White,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Text(
-                                            text = "${altStream.format} · ${altStream.getDisplayQuality()}",
+                                            text = "PROVIDER AUDIO VERSIONS",
                                             color = Color(0xFF9CA3AF),
-                                            fontSize = 10.5.sp
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.5.sp
                                         )
+                                        Spacer(modifier = Modifier.height(4.dp))
                                     }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(0xFF1F1F27))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "SWITCH",
-                                            color = goldenAccent,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
+                                    items(alternateAudioStreams) { altStream ->
+                                        val altLang = altStream.audioLangs ?: "Alternate Audio"
+                                        val altInteraction = remember { MutableInteractionSource() }
+                                        val isAltPressed by altInteraction.collectIsPressedAsState()
+                                        val altScale by animateFloatAsState(
+                                            targetValue = if (!reduceMotion && isAltPressed) 0.97f else 1f,
+                                            animationSpec = tween(120, easing = uiEaseOut),
+                                            label = "altScale"
                                         )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    scaleX = altScale
+                                                    scaleY = altScale
+                                                }
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF16161D))
+                                                .border(
+                                                    BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable(
+                                                    interactionSource = altInteraction,
+                                                    indication = null
+                                                ) {
+                                                    viewModel.switchStream(altStream)
+                                                    viewModel.toggleAudioTracksModal()
+                                                }
+                                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column {
+                                                Text(
+                                                    text = altLang,
+                                                    color = Color.White,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Text(
+                                                    text = "${altStream.format} · ${altStream.getDisplayQuality()}",
+                                                    color = Color(0xFF9CA3AF),
+                                                    fontSize = 10.5.sp
+                                                )
+                                            }
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(Color(0xFF1F1F27))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "SWITCH",
+                                                    color = goldenAccent,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
             }
         }
     }
 
     AnimatedVisibility(
         visible = uiState.isStreamsDrawerOpen,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(180))
+        enter = fadeIn(tween(if (reduceMotion) 100 else 220, easing = uiEaseOut)),
+        exit = fadeOut(tween(if (reduceMotion) 100 else 180, easing = uiEaseOut))
     ) {
         val currentServer = uiState.drawerSelectedServer
         val allStreamsForCurrentServer = uiState.serverStreamsMap[currentServer] ?: (if (uiState.selectedServer == currentServer) uiState.availableStreams else emptyList())
@@ -3014,14 +3181,22 @@ private fun DrawersAndDialogs(
                     .width(500.dp)
                     .align(Alignment.CenterEnd)
                     .animateEnterExit(
-                        enter = slideInHorizontally(
-                            initialOffsetX = { it },
-                            animationSpec = tween(240, easing = FastOutSlowInEasing)
-                        ),
-                        exit = slideOutHorizontally(
-                            targetOffsetX = { it },
-                            animationSpec = tween(200, easing = FastOutSlowInEasing)
-                        )
+                        enter = if (reduceMotion) {
+                            fadeIn(tween(120))
+                        } else {
+                            slideInHorizontally(
+                                initialOffsetX = { it },
+                                animationSpec = tween(280, easing = drawerEaseOut)
+                            ) + fadeIn(tween(200, easing = uiEaseOut))
+                        },
+                        exit = if (reduceMotion) {
+                            fadeOut(tween(100))
+                        } else {
+                            slideOutHorizontally(
+                                targetOffsetX = { it },
+                                animationSpec = tween(220, easing = drawerEaseOut)
+                            ) + fadeOut(tween(160, easing = uiEaseOut))
+                        }
                     )
                     .background(Color(0xFF121217))
                     .border(
@@ -3056,13 +3231,27 @@ private fun DrawersAndDialogs(
                                 fontWeight = FontWeight.Normal
                             )
                         }
+                        val closeBtnInteraction = remember { MutableInteractionSource() }
+                        val isClosePressed by closeBtnInteraction.collectIsPressedAsState()
+                        val closeBtnScale by animateFloatAsState(
+                            targetValue = if (!reduceMotion && isClosePressed) 0.90f else 1f,
+                            animationSpec = tween(120, easing = uiEaseOut),
+                            label = "streamsCloseScale"
+                        )
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
+                                .graphicsLayer {
+                                    scaleX = closeBtnScale
+                                    scaleY = closeBtnScale
+                                }
                                 .clip(CircleShape)
                                 .background(Color(0xFF181820))
                                 .border(BorderStroke(1.dp, Color(0xFF22222B)), CircleShape)
-                                .clickable { viewModel.toggleStreamsDrawer() },
+                                .clickable(
+                                    interactionSource = closeBtnInteraction,
+                                    indication = null
+                                ) { viewModel.toggleStreamsDrawer() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -3130,22 +3319,45 @@ private fun DrawersAndDialogs(
                             val isPlaying = (uiState.selectedServer == server && uiState.currentStream != null)
                             val isLoading = uiState.loadingServers.contains(server)
 
+                            val srvInteraction = remember { MutableInteractionSource() }
+                            val isSrvPressed by srvInteraction.collectIsPressedAsState()
+                            val srvScale by animateFloatAsState(
+                                targetValue = if (!reduceMotion && isSrvPressed) 0.95f else 1f,
+                                animationSpec = tween(120, easing = uiEaseOut),
+                                label = "srvScale"
+                            )
+                            val srvBg by animateColorAsState(
+                                targetValue = if (isViewed) goldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "srvBg"
+                            )
+                            val srvBorder by animateColorAsState(
+                                targetValue = if (isViewed) goldenAccent else Color(0xFF1F1F27),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "srvBorder"
+                            )
+                            val srvText by animateColorAsState(
+                                targetValue = if (isViewed) Color.White else Color(0xFF94A3B8),
+                                animationSpec = tween(180, easing = uiEaseOut),
+                                label = "srvText"
+                            )
+
                             Box(
                                 modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = srvScale
+                                        scaleY = srvScale
+                                    }
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (isViewed) goldenAccent.copy(alpha = 0.16f)
-                                        else Color(0xFF16161D)
-                                    )
+                                    .background(srvBg)
                                     .border(
-                                        BorderStroke(
-                                            1.dp,
-                                            if (isViewed) goldenAccent
-                                            else Color(0xFF1F1F27)
-                                        ),
+                                        BorderStroke(1.dp, srvBorder),
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .clickable { viewModel.selectDrawerServer(server) }
+                                    .clickable(
+                                        interactionSource = srvInteraction,
+                                        indication = null
+                                    ) { viewModel.selectDrawerServer(server) }
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -3153,24 +3365,22 @@ private fun DrawersAndDialogs(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (isPlaying) {
+                                    AnimatedVisibility(
+                                        visible = isPlaying || isViewed,
+                                        enter = fadeIn(tween(150, easing = uiEaseOut)) +
+                                            if (reduceMotion) fadeIn(tween(1)) else scaleIn(tween(150, easing = uiEaseOut), initialScale = 0.6f),
+                                        exit = fadeOut(tween(120, easing = uiEaseOut))
+                                    ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(6.dp)
+                                                .size(if (isPlaying) 6.dp else 5.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF22C55E))
-                                        )
-                                    } else if (isViewed) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(goldenAccent)
+                                                .background(if (isPlaying) Color(0xFF22C55E) else goldenAccent)
                                         )
                                     }
                                     Text(
                                         text = server.displayName,
-                                        color = if (isViewed) Color.White else Color(0xFF94A3B8),
+                                        color = srvText,
                                         fontSize = 12.sp,
                                         fontWeight = if (isViewed) FontWeight.SemiBold else FontWeight.Medium
                                     )
@@ -3210,14 +3420,25 @@ private fun DrawersAndDialogs(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             if (isCurrentServerLoading && streamsForCurrentServer.isEmpty()) {
+                                val shimmerTransition = rememberInfiniteTransition(label = "resShimmer")
+                                val shimmerAlpha by shimmerTransition.animateFloat(
+                                    initialValue = 0.42f,
+                                    targetValue = if (reduceMotion) 0.55f else 0.90f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(900, easing = FastOutSlowInEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "resShimmerAlpha"
+                                )
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     repeat(3) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(44.dp)
+                                                .graphicsLayer { alpha = shimmerAlpha }
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF16161D))
+                                                .background(Color(0xFF1A1A23))
                                         )
                                     }
                                 }
@@ -3237,33 +3458,56 @@ private fun DrawersAndDialogs(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(availableQualities) { quality ->
+                                    items(availableQualities, key = { it }) { quality ->
                                         val isQualitySelected = (activeQuality == quality)
                                         val linkCount = streamsForCurrentServer.count { normalizeQualityBucket(it) == quality }
+
+                                        val qInteraction = remember { MutableInteractionSource() }
+                                        val isQPressed by qInteraction.collectIsPressedAsState()
+                                        val qScale by animateFloatAsState(
+                                            targetValue = if (!reduceMotion && isQPressed) 0.96f else 1f,
+                                            animationSpec = tween(120, easing = uiEaseOut),
+                                            label = "qScale"
+                                        )
+                                        val qBg by animateColorAsState(
+                                            targetValue = if (isQualitySelected) goldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "qBg"
+                                        )
+                                        val qBorder by animateColorAsState(
+                                            targetValue = if (isQualitySelected) goldenAccent else Color(0xFF1F1F27),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "qBorder"
+                                        )
+                                        val qText by animateColorAsState(
+                                            targetValue = if (isQualitySelected) goldenAccent else Color.White,
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "qText"
+                                        )
 
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    scaleX = qScale
+                                                    scaleY = qScale
+                                                }
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (isQualitySelected) goldenAccent.copy(alpha = 0.16f)
-                                                    else Color(0xFF16161D)
-                                                )
+                                                .background(qBg)
                                                 .border(
-                                                    BorderStroke(
-                                                        1.dp,
-                                                        if (isQualitySelected) goldenAccent
-                                                        else Color(0xFF1F1F27)
-                                                    ),
+                                                    BorderStroke(1.dp, qBorder),
                                                     RoundedCornerShape(10.dp)
                                                 )
-                                                .clickable { viewModel.selectDrawerQuality(quality) }
+                                                .clickable(
+                                                    interactionSource = qInteraction,
+                                                    indication = null
+                                                ) { viewModel.selectDrawerQuality(quality) }
                                                 .padding(horizontal = 12.dp, vertical = 11.dp),
                                             contentAlignment = Alignment.CenterStart
                                         ) {
                                             Text(
                                                 text = "$quality ($linkCount)",
-                                                color = if (isQualitySelected) goldenAccent else Color.White,
+                                                color = qText,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isQualitySelected) FontWeight.Bold else FontWeight.SemiBold
                                             )
@@ -3303,12 +3547,21 @@ private fun DrawersAndDialogs(
                                             .background(Color(0xFF1F1F27))
                                             .padding(horizontal = 7.dp, vertical = 2.dp)
                                     ) {
-                                        Text(
-                                            text = "${streamsForQuality.size}",
-                                            color = Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        AnimatedContent(
+                                            targetState = streamsForQuality.size,
+                                            transitionSpec = {
+                                                fadeIn(tween(150, easing = uiEaseOut)) togetherWith
+                                                    fadeOut(tween(100, easing = uiEaseOut))
+                                            },
+                                            label = "sourceCountAnim"
+                                        ) { count ->
+                                            Text(
+                                                text = "$count",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -3427,64 +3680,112 @@ private fun DrawersAndDialogs(
                                     )
                                 }
                             } else {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    items(streamsForQuality) { stream ->
-                                        val isPlayingThis = (uiState.selectedServer == currentServer) && uiState.currentStream?.let { cur ->
-                                            cur.isSameSourceAs(stream) || stream.mirrors.any { it.url == cur.url }
-                                        } == true
+                                AnimatedContent(
+                                    targetState = currentServer to activeQuality,
+                                    transitionSpec = {
+                                        if (reduceMotion) {
+                                            fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                                        } else {
+                                            (fadeIn(tween(200, easing = uiEaseOut)) +
+                                                slideInHorizontally(tween(220, easing = uiEaseOut)) { (it * 0.08f).toInt() }) togetherWith
+                                                (fadeOut(tween(120, easing = uiEaseOut)))
+                                        }
+                                    },
+                                    label = "availableSourcesTransition",
+                                    modifier = Modifier.fillMaxSize()
+                                ) { targetPair ->
+                                    val targetAllStreams = uiState.serverStreamsMap[targetPair.first]
+                                        ?: (if (uiState.selectedServer == targetPair.first) uiState.availableStreams else emptyList())
+                                    val animatedStreams = remember(targetAllStreams, targetPair.second) {
+                                        targetAllStreams
+                                            .filter { it.canStream() }
+                                            .deduplicateStreams()
+                                            .filter { normalizeQualityBucket(it) == targetPair.second }
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(animatedStreams) { stream ->
+                                            val isPlayingThis = (uiState.selectedServer == targetPair.first) && uiState.currentStream?.let { cur ->
+                                                cur.isSameSourceAs(stream) || stream.mirrors.any { it.url == cur.url }
+                                            } == true
 
-                                        val formatBadge = stream.format.uppercase().trim().ifBlank { "MP4" }
-                                        val qualityBadge = stream.quality.ifBlank { activeQuality }
-                                        val audioText = stream.audioLangs?.trim()?.ifBlank { null }
-                                        val isDub = audioText?.contains("dub", ignoreCase = true) == true
-                                        val isSub = audioText?.contains("sub", ignoreCase = true) == true
+                                            val formatBadge = stream.format.uppercase().trim().ifBlank { "MP4" }
+                                            val qualityBadge = normalizeCompactQualityBadge(stream.quality, targetPair.second)
+                                            val audioText = stream.audioLangs?.trim()?.ifBlank { null }
+                                            val isDub = audioText?.contains("dub", ignoreCase = true) == true
+                                            val isSub = audioText?.contains("sub", ignoreCase = true) == true
 
-                                        val displayTitle = stream.getAvailableSourceFileName(
-                                            mediaTitle = uiState.mediaTitle,
-                                            mediaType = uiState.mediaType,
-                                            seasonNumber = uiState.seasonNumber,
-                                            episodeNumber = uiState.episodeNumber,
-                                            releaseYear = uiState.releaseYear,
-                                            server = currentServer
-                                        )
+                                            val displayTitle = stream.getAvailableSourceFileName(
+                                                mediaTitle = uiState.mediaTitle,
+                                                mediaType = uiState.mediaType,
+                                                seasonNumber = uiState.seasonNumber,
+                                                episodeNumber = uiState.episodeNumber,
+                                                releaseYear = uiState.releaseYear,
+                                                server = targetPair.first
+                                            )
 
-                                        val isStreamOnline = stream.isOnline
-                                        val activeGreen = Color(0xFF22C55E)
-                                        val activeGreenLight = Color(0xFF4ADE80)
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(
-                                                    if (!isStreamOnline) Color(0xFF141419)
-                                                    else if (isPlayingThis) activeGreen.copy(alpha = 0.12f)
-                                                    else Color(0xFF16161D)
-                                                )
-                                                .border(
-                                                    BorderStroke(
-                                                        1.dp,
-                                                        if (!isStreamOnline) Color(0xFFEF4444).copy(alpha = 0.35f)
-                                                        else if (isPlayingThis) activeGreen
-                                                        else Color(0xFF1F1F27)
-                                                    ),
-                                                    RoundedCornerShape(12.dp)
-                                                )
-                                                .padding(12.dp)
-                                        ) {
-                                            Row(
+                                            val isStreamOnline = stream.isOnline
+                                            val activeGreen = Color(0xFF22C55E)
+                                            val activeGreenLight = Color(0xFF4ADE80)
+                                            val srcInteraction = remember { MutableInteractionSource() }
+                                            val isSrcPressed by srcInteraction.collectIsPressedAsState()
+                                            val srcScale by animateFloatAsState(
+                                                targetValue = if (!reduceMotion && isSrcPressed) 0.98f else 1f,
+                                                animationSpec = tween(120, easing = uiEaseOut),
+                                                label = "srcCardScale"
+                                            )
+                                            val srcBg by animateColorAsState(
+                                                targetValue = when {
+                                                    !isStreamOnline -> Color(0xFF141419)
+                                                    isPlayingThis -> activeGreen.copy(alpha = 0.12f)
+                                                    else -> Color(0xFF16161D)
+                                                },
+                                                animationSpec = tween(200, easing = uiEaseOut),
+                                                label = "srcCardBg"
+                                            )
+                                            val srcBorder by animateColorAsState(
+                                                targetValue = when {
+                                                    !isStreamOnline -> Color(0xFFEF4444).copy(alpha = 0.35f)
+                                                    isPlayingThis -> activeGreen
+                                                    else -> Color(0xFF1F1F27)
+                                                },
+                                                animationSpec = tween(200, easing = uiEaseOut),
+                                                label = "srcCardBorder"
+                                            )
+                                            Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable {
-                                                        viewModel.selectStreamFromDrawer(stream)
-                                                    },
+                                                    .graphicsLayer {
+                                                        scaleX = srcScale
+                                                        scaleY = srcScale
+                                                    }
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(srcBg)
+                                                    .border(
+                                                        BorderStroke(1.dp, srcBorder),
+                                                        RoundedCornerShape(12.dp)
+                                                    )
+                                                    .padding(12.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable(
+                                                            interactionSource = srcInteraction,
+                                                            indication = null
+                                                        ) {
+                                                            viewModel.selectStreamFromDrawer(stream)
+                                                        },
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                                     Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .horizontalScroll(rememberScrollState()),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                     ) {
@@ -3501,7 +3802,9 @@ private fun DrawersAndDialogs(
                                                                     color = Color(0xFFEF4444),
                                                                     fontSize = 9.sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    letterSpacing = 0.5.sp
+                                                                    letterSpacing = 0.5.sp,
+                                                                    maxLines = 1,
+                                                                    softWrap = false
                                                                 )
                                                             }
                                                         }
@@ -3516,7 +3819,9 @@ private fun DrawersAndDialogs(
                                                                 text = formatBadge,
                                                                 color = Color(0xFF93C5FD),
                                                                 fontSize = 9.5.sp,
-                                                                fontWeight = FontWeight.Bold
+                                                                fontWeight = FontWeight.Bold,
+                                                                maxLines = 1,
+                                                                softWrap = false
                                                             )
                                                         }
 
@@ -3530,7 +3835,9 @@ private fun DrawersAndDialogs(
                                                                 text = qualityBadge,
                                                                 color = Color(0xFFCBD5E1),
                                                                 fontSize = 9.5.sp,
-                                                                fontWeight = FontWeight.Bold
+                                                                fontWeight = FontWeight.Bold,
+                                                                maxLines = 1,
+                                                                softWrap = false
                                                             )
                                                         }
 
@@ -3546,12 +3853,14 @@ private fun DrawersAndDialogs(
                                                                     text = streamSize,
                                                                     color = Color(0xFFA7F3D0),
                                                                     fontSize = 9.5.sp,
-                                                                    fontWeight = FontWeight.Bold
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1,
+                                                                    softWrap = false
                                                                 )
                                                             }
                                                         }
 
-                                                        val showDomainBadge = currentServer != StreamingServer.MOVIEBOX &&
+                                                        val showDomainBadge = targetPair.first != StreamingServer.MOVIEBOX &&
                                                             !stream.provider.equals("moviebox", ignoreCase = true)
                                                         val domainBadge = if (showDomainBadge) extractStreamDomainBadge(stream.url) else null
                                                         if (!domainBadge.isNullOrBlank()) {
@@ -3574,7 +3883,8 @@ private fun DrawersAndDialogs(
                                                                     color = if (isR2) Color(0xFFFDBA74) else Color(0xFFC4B5FD),
                                                                     fontSize = 9.5.sp,
                                                                     fontWeight = FontWeight.Bold,
-                                                                    maxLines = 1
+                                                                    maxLines = 1,
+                                                                    softWrap = false
                                                                 )
                                                             }
                                                         }
@@ -3590,7 +3900,9 @@ private fun DrawersAndDialogs(
                                                                     text = stream.codec,
                                                                     color = Color(0xFF2DD4BF),
                                                                     fontSize = 9.5.sp,
-                                                                    fontWeight = FontWeight.Bold
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    maxLines = 1,
+                                                                    softWrap = false
                                                                 )
                                                             }
                                                         }
@@ -3789,6 +4101,7 @@ private fun DrawersAndDialogs(
                                             }
                                         }
                                     }
+                                    }
                                 }
                             }
                         }
@@ -3798,134 +4111,613 @@ private fun DrawersAndDialogs(
         }
     }
 
-    if (uiState.isSubtitlesModalOpen) {
+    AnimatedVisibility(
+        visible = uiState.isSubtitlesModalOpen,
+        enter = fadeIn(tween(if (reduceMotion) 100 else 220, easing = uiEaseOut)),
+        exit = fadeOut(tween(if (reduceMotion) 100 else 180, easing = uiEaseOut))
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.65f))
-                .clickable { viewModel.toggleSubtitlesModal() }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { viewModel.toggleSubtitlesModal() }
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .width(320.dp)
                     .align(Alignment.CenterEnd)
-                    .background(darkDrawerBg)
-                    .border(BorderStroke(1.dp, Color(0xFF1F1F27)), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
-                    .padding(18.dp)
+                    .fillMaxHeight()
+                    .animateEnterExit(
+                        enter = if (reduceMotion) {
+                            fadeIn(tween(120))
+                        } else {
+                            slideInHorizontally(
+                                animationSpec = tween(280, easing = drawerEaseOut),
+                                initialOffsetX = { it }
+                            ) + fadeIn(tween(200, easing = uiEaseOut))
+                        },
+                        exit = if (reduceMotion) {
+                            fadeOut(tween(100))
+                        } else {
+                            slideOutHorizontally(
+                                animationSpec = tween(220, easing = drawerEaseOut),
+                                targetOffsetX = { it }
+                            ) + fadeOut(tween(160, easing = uiEaseOut))
+                        }
+                    )
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "SUBTITLES",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        )
-                        IconButton(
-                            onClick = { viewModel.toggleSubtitlesModal() },
-                            modifier = Modifier.size(32.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(340.dp)
+                        .background(darkDrawerBg)
+                        .border(BorderStroke(1.dp, Color(0xFF1F1F27)), RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                        .padding(18.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = "SUBTITLES",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp
                             )
+                            IconButton(
+                                onClick = { viewModel.toggleSubtitlesModal() },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Close",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (!uiState.isSubtitlesEnabled) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D))
-                            .border(
-                                BorderStroke(
-                                    1.dp,
-                                    if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White.copy(alpha = 0.08f)
-                                ),
-                                RoundedCornerShape(8.dp)
-                            )
-                            .clickable { viewModel.disableSubtitles() }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Off",
-                            color = if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (!uiState.isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
+                        val offInteraction = remember { MutableInteractionSource() }
+                        val isOffPressed by offInteraction.collectIsPressedAsState()
+                        val offScale by animateFloatAsState(
+                            targetValue = if (!reduceMotion && isOffPressed) 0.97f else 1f,
+                            animationSpec = tween(120, easing = uiEaseOut),
+                            label = "subOffScale"
                         )
-                        if (!uiState.isSubtitlesEnabled) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = goldenAccent,
-                                modifier = Modifier.size(16.dp)
+                        val offBg by animateColorAsState(
+                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D),
+                            animationSpec = tween(180, easing = uiEaseOut),
+                            label = "subOffBg"
+                        )
+                        val offBorder by animateColorAsState(
+                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White.copy(alpha = 0.08f),
+                            animationSpec = tween(180, easing = uiEaseOut),
+                            label = "subOffBorder"
+                        )
+                        val offTextColor by animateColorAsState(
+                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White,
+                            animationSpec = tween(180, easing = uiEaseOut),
+                            label = "subOffText"
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = offScale
+                                    scaleY = offScale
+                                }
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(offBg)
+                                .border(BorderStroke(1.dp, offBorder), RoundedCornerShape(8.dp))
+                                .clickable(
+                                    interactionSource = offInteraction,
+                                    indication = null
+                                ) { viewModel.disableSubtitles() }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Off",
+                                color = offTextColor,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (!uiState.isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
                             )
+                            AnimatedVisibility(
+                                visible = !uiState.isSubtitlesEnabled,
+                                enter = fadeIn(tween(150, easing = uiEaseOut)) +
+                                    if (reduceMotion) fadeIn(tween(1)) else scaleIn(tween(160, easing = uiEaseOut), initialScale = 0.85f),
+                                exit = fadeOut(tween(120, easing = uiEaseOut)) +
+                                    if (reduceMotion) fadeOut(tween(1)) else scaleOut(tween(120, easing = uiEaseOut), targetScale = 0.85f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = goldenAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(uiState.availableSubtitleTracks) { track ->
-                            val isSelected = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack?.id == track.id
-                            Row(
+                        val hasSourceSubs = uiState.availableSubtitleTracks.isNotEmpty()
+                        val showCenteredOpenSubEmpty = !hasSourceSubs &&
+                            !uiState.hasSearchedOpenSubtitles &&
+                            !uiState.isSearchingOpenSubtitles
+
+                        if (showCenteredOpenSubEmpty) {
+                            val pulseTransition = rememberInfiniteTransition(label = "openSubPulse")
+                            val pulseScale by pulseTransition.animateFloat(
+                                initialValue = 1f,
+                                targetValue = if (reduceMotion) 1f else 1.07f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1400, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "openSubPulseScale"
+                            )
+                            val searchBtnInteraction = remember { MutableInteractionSource() }
+                            val isSearchPressed by searchBtnInteraction.collectIsPressedAsState()
+                            val searchBtnScale by animateFloatAsState(
+                                targetValue = if (!reduceMotion && isSearchPressed) 0.96f else 1f,
+                                animationSpec = tween(120, easing = uiEaseOut),
+                                label = "openSubSearchScale"
+                            )
+
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D))
-                                    .border(
-                                        BorderStroke(
-                                            1.dp,
-                                            if (isSelected) goldenAccent else Color.White.copy(alpha = 0.08f)
-                                        ),
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .clickable { viewModel.selectSubtitleTrack(track) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
                             ) {
-                                val subText = run {
-                                    val junk = listOf("moviesmod", "vegamovies", "hdhub4u", "kmdl", ".plus", ".org", ".com", ".net", ".cc", ".site", ".xyz")
-                                    if (junk.any { track.displayName.contains(it, ignoreCase = true) }) {
-                                        val mapped = track.language?.let { COMMON_LANGUAGE_MAP[it.lowercase()] }
-                                        mapped ?: "English"
-                                    } else {
-                                        track.displayName
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .graphicsLayer {
+                                                scaleX = pulseScale
+                                                scaleY = pulseScale
+                                            }
+                                            .clip(CircleShape)
+                                            .background(goldenAccent.copy(alpha = 0.12f))
+                                            .border(1.dp, goldenAccent.copy(alpha = 0.30f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ClosedCaption,
+                                            contentDescription = null,
+                                            tint = goldenAccent,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    Text(
+                                        text = "No Subtitles Available",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Text(
+                                        text = "No captions were provided by this source. Search OpenSubtitles to download synced subtitles.",
+                                        color = Color(0xFF9CA3AF),
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+
+                                    Spacer(modifier = Modifier.height(18.dp))
+
+                                    Row(
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                scaleX = searchBtnScale
+                                                scaleY = searchBtnScale
+                                            }
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(goldenAccent)
+                                            .clickable(
+                                                interactionSource = searchBtnInteraction,
+                                                indication = null
+                                            ) { viewModel.searchOpenSubtitles() }
+                                            .padding(horizontal = 18.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Search OpenSubtitles",
+                                            color = Color.Black,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
-                                Text(
-                                    text = subText,
-                                    color = if (isSelected) goldenAccent else Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = goldenAccent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (hasSourceSubs) {
+                                    items(uiState.availableSubtitleTracks, key = { it.id }) { track ->
+                                        val isSelected = uiState.isSubtitlesEnabled && uiState.selectedSubtitleTrack?.id == track.id
+                                        val subInteraction = remember { MutableInteractionSource() }
+                                        val isSubPressed by subInteraction.collectIsPressedAsState()
+                                        val subScale by animateFloatAsState(
+                                            targetValue = if (!reduceMotion && isSubPressed) 0.97f else 1f,
+                                            animationSpec = tween(120, easing = uiEaseOut),
+                                            label = "subTrackScale"
+                                        )
+                                        val subBg by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "subTrackBg"
+                                        )
+                                        val subBorder by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent else Color.White.copy(alpha = 0.08f),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "subTrackBorder"
+                                        )
+                                        val subTextColor by animateColorAsState(
+                                            targetValue = if (isSelected) goldenAccent else Color.White,
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "subTrackText"
+                                        )
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    scaleX = subScale
+                                                    scaleY = subScale
+                                                }
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(subBg)
+                                                .border(BorderStroke(1.dp, subBorder), RoundedCornerShape(8.dp))
+                                                .clickable(
+                                                    interactionSource = subInteraction,
+                                                    indication = null
+                                                ) { viewModel.selectSubtitleTrack(track) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val subText = run {
+                                                val junk = listOf("moviesmod", "vegamovies", "hdhub4u", "kmdl", ".plus", ".org", ".com", ".net", ".cc", ".site", ".xyz")
+                                                if (junk.any { track.displayName.contains(it, ignoreCase = true) }) {
+                                                    val mapped = track.language?.let { COMMON_LANGUAGE_MAP[it.lowercase()] }
+                                                    mapped ?: "English"
+                                                } else {
+                                                    track.displayName
+                                                }
+                                            }
+                                            Text(
+                                                text = subText,
+                                                color = subTextColor,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            AnimatedVisibility(
+                                                visible = isSelected,
+                                                enter = fadeIn(tween(150, easing = uiEaseOut)) +
+                                                    if (reduceMotion) fadeIn(tween(1)) else scaleIn(tween(160, easing = uiEaseOut), initialScale = 0.85f),
+                                                exit = fadeOut(tween(120, easing = uiEaseOut)) +
+                                                    if (reduceMotion) fadeOut(tween(1)) else scaleOut(tween(120, easing = uiEaseOut), targetScale = 0.85f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = goldenAccent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "OPENSUBTITLES",
+                                            color = Color(0xFF9CA3AF),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.5.sp
+                                        )
+                                        if (!uiState.isSearchingOpenSubtitles) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0xFF1F1F27))
+                                                    .clickable { viewModel.searchOpenSubtitles() }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Search,
+                                                    contentDescription = null,
+                                                    tint = goldenAccent,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = if (uiState.hasSearchedOpenSubtitles) "Refresh" else "Search",
+                                                    color = goldenAccent,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (uiState.isSearchingOpenSubtitles) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 28.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = goldenAccent,
+                                                strokeWidth = 2.5.dp,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                            Text(
+                                                text = "Searching OpenSubtitles...",
+                                                color = Color(0xFF9CA3AF),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                } else if (uiState.openSubtitlesError != null && uiState.openSubtitlesResults.isEmpty()) {
+                                    item {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color(0xFF16161D))
+                                                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
+                                                .padding(16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                text = uiState.openSubtitlesError ?: "No subtitles found.",
+                                                color = Color(0xFF9CA3AF),
+                                                fontSize = 11.5.sp,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(goldenAccent.copy(alpha = 0.16f))
+                                                    .border(1.dp, goldenAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                                    .clickable { viewModel.searchOpenSubtitles() }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Retry Search",
+                                                    color = goldenAccent,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else if (uiState.openSubtitlesResults.isNotEmpty()) {
+                                    item {
+                                        val availableLanguages = remember(uiState.openSubtitlesResults) {
+                                            listOf("All") + uiState.openSubtitlesResults
+                                                .map { it.languageName }
+                                                .distinct()
+                                        }
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 2.dp)
+                                        ) {
+                                            items(availableLanguages) { lang ->
+                                                val active = uiState.openSubtitleLanguageFilter == lang
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(if (active) goldenAccent else Color(0xFF1F1F27))
+                                                        .clickable { viewModel.selectOpenSubtitleLanguageFilter(lang) }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = lang,
+                                                        color = if (active) Color.Black else Color(0xFFD1D5DB),
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (uiState.openSubtitlesError != null) {
+                                        item {
+                                            Text(
+                                                text = uiState.openSubtitlesError ?: "",
+                                                color = Color(0xFFF87171),
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.padding(vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+
+                                    val filteredResults = if (uiState.openSubtitleLanguageFilter == "All") {
+                                        uiState.openSubtitlesResults
+                                    } else {
+                                        uiState.openSubtitlesResults.filter { it.languageName == uiState.openSubtitleLanguageFilter }
+                                    }
+
+                                    items(filteredResults, key = { it.id }) { item ->
+                                        val isDownloading = uiState.downloadingSubtitleId == item.id
+                                        val isApplied = uiState.isSubtitlesEnabled && uiState.activeOpenSubtitleId == item.id
+                                        val itemInteraction = remember { MutableInteractionSource() }
+                                        val isItemPressed by itemInteraction.collectIsPressedAsState()
+                                        val itemScale by animateFloatAsState(
+                                            targetValue = if (!reduceMotion && isItemPressed) 0.97f else 1f,
+                                            animationSpec = tween(120, easing = uiEaseOut),
+                                            label = "osItemScale"
+                                        )
+                                        val itemBg by animateColorAsState(
+                                            targetValue = if (isApplied) goldenAccent.copy(alpha = 0.14f) else Color(0xFF16161D),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "osItemBg"
+                                        )
+                                        val itemBorder by animateColorAsState(
+                                            targetValue = if (isApplied) goldenAccent else Color.White.copy(alpha = 0.07f),
+                                            animationSpec = tween(180, easing = uiEaseOut),
+                                            label = "osItemBorder"
+                                        )
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    scaleX = itemScale
+                                                    scaleY = itemScale
+                                                }
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(itemBg)
+                                                .border(BorderStroke(1.dp, itemBorder), RoundedCornerShape(8.dp))
+                                                .clickable(
+                                                    enabled = uiState.downloadingSubtitleId == null,
+                                                    interactionSource = itemInteraction,
+                                                    indication = null
+                                                ) { viewModel.downloadAndApplyOpenSubtitle(item) }
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(if (isApplied) goldenAccent else Color(0xFF23232E))
+                                                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = item.languageName,
+                                                            color = if (isApplied) Color.Black else goldenAccent,
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                    if (item.isHearingImpaired) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(Color(0xFF1F1F27))
+                                                                .padding(horizontal = 4.dp, vertical = 1.5.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = "SDH",
+                                                                color = Color(0xFF9CA3AF),
+                                                                fontSize = 9.sp,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                    }
+                                                    item.encoding?.let { enc ->
+                                                        Text(
+                                                            text = enc,
+                                                            color = Color(0xFF6B7280),
+                                                            fontSize = 9.5.sp
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = item.releaseName,
+                                                    color = if (isApplied) goldenAccent else Color.White,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (isApplied) FontWeight.SemiBold else FontWeight.Medium,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    lineHeight = 14.5.sp
+                                                )
+                                            }
+
+                                            when {
+                                                isDownloading -> {
+                                                    CircularProgressIndicator(
+                                                        color = goldenAccent,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                isApplied -> {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = "Applied",
+                                                        tint = goldenAccent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                else -> {
+                                                    Icon(
+                                                        imageVector = Icons.Default.FileDownload,
+                                                        contentDescription = "Download subtitle",
+                                                        tint = Color(0xFF9CA3AF),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -5026,6 +5818,23 @@ private fun PlayerSettingsColorRow(
     }
 }
 
+private fun normalizeCompactQualityBadge(rawQuality: String, fallbackBucket: String): String {
+    val q = rawQuality.trim().lowercase()
+    return when {
+        q.contains("2160") || q.contains("4k") || q.contains("uhd") -> "4K"
+        q.contains("1440") || q.contains("2k") || q.contains("qhd") -> "1440p"
+        q.contains("1080") || q.contains("full hd") || q.contains("fhd") -> "1080p"
+        q.contains("720") -> "720p"
+        q.contains("480") -> "480p"
+        q.contains("360") -> "360p"
+        q.contains("240") -> "240p"
+        q.contains("auto") -> "Auto"
+        fallbackBucket.isNotBlank() -> fallbackBucket
+        rawQuality.isNotBlank() -> rawQuality.replace(Regex("""(?i)\s*(full\s*hd|ultra\s*hd|fhd|uhd|hd|sd)\b"""), "").trim().ifBlank { "HD" }
+        else -> "HD"
+    }
+}
+
 private fun extractStreamDomainBadge(url: String): String? {
     val host = try {
         android.net.Uri.parse(url).host?.lowercase()?.trim()?.removePrefix("www.")
@@ -5041,7 +5850,7 @@ private fun extractStreamDomainBadge(url: String): String? {
         host == "spacedl.top" || host.endsWith(".spacedl.top") -> "spacedl"
         else -> {
             val parts = host.split('.').filter { it.isNotBlank() }
-            if (parts.size >= 2) "${parts[parts.size - 2]}.${parts[parts.size - 1]}" else host
+            if (parts.size >= 2) parts[parts.size - 2] else host
         }
     }
 }

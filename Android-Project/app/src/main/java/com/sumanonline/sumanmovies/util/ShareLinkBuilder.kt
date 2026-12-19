@@ -19,19 +19,11 @@ object ShareLinkBuilder {
             mediaType == MediaType.MOVIE -> "movie"
             else -> "series"
         }
-        val builder = Uri.parse(SHARE_BASE_URL).buildUpon()
+        return Uri.parse(SHARE_BASE_URL).buildUpon()
             .appendQueryParameter("type", typeSegment)
             .appendQueryParameter("id", mediaId)
-        if (!title.isNullOrBlank()) {
-            builder.appendQueryParameter("title", title.trim())
-        }
-        if (!posterUrl.isNullOrBlank()) {
-            builder.appendQueryParameter("poster", posterUrl.trim())
-        }
-        if (year != null && year > 1900) {
-            builder.appendQueryParameter("year", year.toString())
-        }
-        return builder.build().toString()
+            .build()
+            .toString()
     }
 
     fun buildShareMessage(

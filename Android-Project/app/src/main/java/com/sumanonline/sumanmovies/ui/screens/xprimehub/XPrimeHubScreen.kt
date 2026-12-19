@@ -43,8 +43,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -378,18 +378,7 @@ fun XPrimeHubScreen(
                             }
                             if (state.isLoadingMore) {
                                 item(span = { GridItemSpan(3) }) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(
-                                            color = accent,
-                                            modifier = Modifier.size(26.dp),
-                                            strokeWidth = 2.5.dp
-                                        )
-                                    }
+                                    ProviderPaginationSkeletonRow(count = 3)
                                 }
                             }
                         }

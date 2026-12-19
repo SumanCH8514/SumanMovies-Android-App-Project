@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.7",
-  repositoryVersionCode: 10,
+  repositoryVersionName: "1.2.8",
+  repositoryVersionCode: 11,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -107,9 +107,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "genre-catalog-browsing",
-    title: "Genre-Filtered Provider Hubs",
+    title: "Provider Hubs, Continue Watching & Skeletons",
     description:
-      "Dedicated browsable catalogs with genre filters, pagination, and fast TMDB backdrop, cast, and trailer enrichment.",
+      "Dedicated browsable catalogs with genre/language filters, provider-scoped Continue Watching rows, shimmer skeleton loaders, and deep-link sharing with Android App Links.",
     category: "discovery",
     iconName: "Sparkles",
   },
@@ -123,9 +123,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "audio-subtitles",
-    title: "Multi-Audio & Subtitle Tracks",
+    title: "Multi-Audio, Dialogue Boost & OpenSubtitles",
     description:
-      "Switch audio languages (including AC3, EAC3, TrueHD, and DTS via FFmpeg) and customize subtitle tracks mid-playback.",
+      "Search and apply OpenSubtitles tracks mid-playback, boost spoken dialogue clarity with LoudnessEnhancer, and switch FFmpeg-backed multi-audio tracks with live language badges.",
     category: "player",
     iconName: "Subtitles",
   },
@@ -462,6 +462,29 @@ export const screenshotEntries: ScreenshotEntry[] = [
 
 export const repositoryChangelog: ChangelogEntry[] = [
   {
+    version: "1.2.8",
+    date: "2026-12-19",
+    summary:
+      "Introduces in-player OpenSubtitles search and instant download, Dialogue Boost for clearer speech, rich deep-link sharing with verified Android App Links and OpenGraph previews, provider-scoped Continue Watching rows, shimmer skeleton loaders across catalogs and Live TV, and instant in-place HLS quality switching.",
+    added: [
+      "In-player OpenSubtitles search with language filtering and one-tap subtitle download & application mid-playback.",
+      "Dialogue Boost toggle in the Audio drawer powered by LoudnessEnhancer for clearer vocal audio at lower volumes.",
+      "Rich deep-link share URLs (sumanmovies.sumanonline.com/share) with OpenGraph social previews, verified Android App Links, and an interactive web fallback page.",
+      "Provider-scoped Continue Watching sections at the top of streaming provider hubs and layout-matched shimmer skeleton loaders across catalogs and Live TV.",
+      "Live audio language and active subtitle badges directly on the player bottom bar.",
+    ],
+    changed: [
+      "Enabled instant in-place HLS quality switching without restarting playback or showing a full-screen reload.",
+      "Added language filtering, H5 caption/download fallback, and HLS master variant expansion on MovieBox, plus improved R2/Google/PixelDrain extraction on HiStream and Play4U.",
+      "Refined CinematicSplashScreen timing with smooth fade/scale transitions and tap-to-skip support.",
+      "Streamlined the provider directory (retiring MoviesLeech, MoviesMod, and UHDMovies) and enforced live backend environment domain configuration.",
+    ],
+    fixed: [
+      "Kept active OpenSubtitles tracks and audio language badges synchronized across track switches and fullscreen transitions.",
+      "Improved catalog grid responsiveness, search triggers, and share link metadata handling across mobile viewports.",
+    ],
+  },
+  {
     version: "1.2.7",
     date: "2026-12-19",
     summary:
@@ -734,14 +757,14 @@ export const faqItems: FaqItem[] = [
     category: "Playback & Features",
     question: "Does SumanMovies support subtitles?",
     answer:
-      "Yes. The Media3 player supports switching subtitle tracks, configuring default subtitle language preferences, and adapting subtitle contrast across light and dark themes.",
+      "Yes. You can switch embedded subtitle tracks, search and download subtitles directly from OpenSubtitles inside the player by language, and customize subtitle preferences across themes.",
   },
   {
     id: "multi-audio",
     category: "Playback & Features",
     question: "Does it support multiple audio tracks?",
     answer:
-      "Yes. You can switch between available audio tracks directly inside the player, backed by Media3 and the Jellyfin FFmpeg decoder extension for formats like AC3, EAC3, TrueHD, and DTS when present in the stream.",
+      "Yes. You can switch between available audio tracks directly inside the player (with live language badges and Dialogue Boost), backed by Media3 and the Jellyfin FFmpeg decoder extension for formats like AC3, EAC3, TrueHD, and DTS.",
   },
   {
     id: "4k-playback",

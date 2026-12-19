@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.8] - 2026-12-19
+
+### Overview
+Brings **in-player OpenSubtitles search & instant download**, **Dialogue Boost** for clearer speech at lower volumes, **rich deep-link sharing** with WhatsApp/Telegram/browser previews and verified Android App Links, **provider-scoped Continue Watching** rows, **shimmer skeleton loaders** across all provider catalogs and Live TV, **in-place HLS quality switching**, and a streamlined provider lineup backed strictly by live backend domain configuration.
+
+### Added
+- **In-Player OpenSubtitles Search & Instant Apply**: Search OpenSubtitles directly inside the player's Subtitles drawer, filter results by language, and download & apply `.srt`/`.vtt` tracks mid-playback without interrupting your stream.
+- **Dialogue Boost Audio Enhancement**: Added a **Dialogue Boost** toggle in the Audio drawer powered by `LoudnessEnhancer` to enhance vocal clarity during quiet scenes.
+- **Rich Deep-Link Sharing & Android App Links**: Share any movie, series, or episode as a rich `https://sumanmovies.sumanonline.com/share` link with OpenGraph artwork previews on social/chat apps, verified App Links opening directly in SumanMovies, and an interactive web fallback page.
+- **Provider-Scoped Continue Watching (`ProviderContinueWatchingSection`)**: Each streaming provider hub now surfaces your in-progress titles from that provider right at the top for instant one-tap resume.
+- **Shimmer Skeleton Loaders (`ProviderSkeletonLoaders`)**: Replaced plain loading spinners with layout-matched shimmer skeletons across provider grids, home sections, pagination rows, and Live TV channel lists.
+- **Live Audio & Subtitle Badges**: Bottom player bar now displays the active audio language code (e.g., `HIN`, `ENG`) and active subtitle language badge at a glance.
+
+### Changed
+- **Instant In-Place HLS Quality Switching**: Switching qualities on the same HLS manifest now updates tracks in-place without restarting playback or showing a full-screen reload.
+- **MovieBox Language Filtering & H5 Caption/Download Fallback**: Added language filtering on MovieBox along with H5 token-backed download/caption fallback and HLS master variant expansion.
+- **HiStream & Play4U Direct Link Priority**: Improved R2, Google Direct, and PixelDrain extraction and preferred quality selection across HiStream and Play4U.
+- **Cinematic Splash Polish**: Refined splash reveal timing with smooth fade/scale transitions and tap-to-skip support.
+- **Streamlined Provider Lineup & Backend-Only Domains**: Retired legacy providers (**MoviesLeech**, **MoviesMod**, **UHDMovies**) and removed hardcoded fallback domains from `Backend-Project` so provider routing relies exclusively on live backend environment configuration.
+
+### Fixed
+- **Subtitle & Audio Track Sync**: Kept selected OpenSubtitles tracks and active audio language badges synchronized across track switches and fullscreen transitions.
+- **Share & Catalog Layout Responsiveness**: Improved catalog grid spacing, search triggers, and share link metadata handling across mobile screens.
+
+---
+
 ## [1.2.7] - 2026-12-19
 
 ### Overview

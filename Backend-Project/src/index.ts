@@ -320,22 +320,6 @@ app.get("/api/v1/providers", (c) => {
 });
 
 app.get("/api/v1/providers/domains", (c) => {
-  const defaults: Record<string, string> = {
-    Play4U: "https://play4u.org/",
-    HDHub4u: "https://new15.hdhub4u.cl/",
-    "4KHDHub": "https://4khdhub.one/",
-    Dramachi: "https://api.nodeobjects.com/",
-    ReAnime: "https://reanime.wtf/",
-    KMDL: "https://kmdl.eu.org/",
-    MoviesLeech: "https://moviesleech.help/",
-    MoviesMod: "https://moviesmod.fi/",
-    AnimeXin: "https://animexin.dev/",
-    HiStream: "https://histream.lol/",
-    Nxsha: "https://nxsha.space/",
-    XPrimeHub: "https://xprimehub.rest/",
-    UHDMovies: "https://uhdmovies.forum/",
-  };
-
   const envObj = (c.env || {}) as Record<string, unknown>;
   const raw = envObj.PROVIDERS ?? envObj.providers;
   let parsed: Record<string, string> = {};
@@ -352,20 +336,21 @@ app.get("/api/v1/providers/domains", (c) => {
     parsed = raw as Record<string, string>;
   }
 
-  const envProviders: Record<string, string> = {};
+  const providers: Record<string, string> = {};
   for (const [k, v] of Object.entries(parsed)) {
     if (typeof v === "string" && v.trim().startsWith("http")) {
-      envProviders[k.trim()] = v.trim();
+      providers[k.trim()] = v.trim();
     }
   }
 
-  const hasEnvProviders = Object.keys(envProviders).length > 0;
-  const providers = hasEnvProviders ? envProviders : defaults;
+  if (Object.keys(providers).length === 0) {
+    return c.json({ error: "Provider domains are not configured in backend environment" }, 503);
+  }
 
   c.header("Cache-Control", "public, max-age=300");
   return c.json({
     providers,
-    source: hasEnvProviders ? "env" : "default",
+    source: "env",
     ttlSeconds: 21600,
   });
 });

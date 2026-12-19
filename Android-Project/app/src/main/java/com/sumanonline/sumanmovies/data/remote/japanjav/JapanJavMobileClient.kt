@@ -48,7 +48,7 @@ data class JapanJavDirectoryItem(
 class JapanJavMobileClient {
 
     private val baseUrl: String
-        get() = ProviderDomainManager.getBaseUrl("JapanJAV", "https://123av.com")
+        get() = ProviderDomainManager.getBaseUrl("JapanJAV")
 
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
@@ -663,7 +663,7 @@ class JapanJavMobileClient {
                 .build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string()
-                val host = ProviderDomainManager.getHost("JapanJAV", "123av.com")
+                val host = ProviderDomainManager.getHost("JapanJAV")
                 probeTracker?.recordStreamResponse(resp.code, body, host)
                 if (resp.isSuccessful) body else null
             }

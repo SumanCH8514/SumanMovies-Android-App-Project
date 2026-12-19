@@ -16,7 +16,7 @@ enum class MovieBoxFilterTab(val label: String, val type: String?, val genre: St
     ALL("All", null, null),
     MOVIES("Movies", "movie", null),
     SERIES("Series", "series", null),
-    TRENDING("Trending", null, "trending")
+    ANIME("Anime", null, "anime")
 }
 
 data class MovieBoxUiState(
@@ -24,6 +24,9 @@ data class MovieBoxUiState(
     val selectedGenre: MovieBoxGenre? = null,
     val isGenreSheetOpen: Boolean = false,
     val availableGenres: List<MovieBoxGenre> = emptyList(),
+    val selectedLanguage: String? = null,
+    val isLanguageSheetOpen: Boolean = false,
+    val availableLanguages: List<String> = emptyList(),
     val query: String = "",
     val items: List<MediaItem> = emptyList(),
     val isLoading: Boolean = false,
@@ -52,7 +55,64 @@ class MovieBoxViewModel(
 
     private fun loadGenres() {
         _uiState.value = _uiState.value.copy(
-            availableGenres = repository.getMovieBoxGenres()
+            availableGenres = repository.getMovieBoxGenres(),
+            availableLanguages = repository.getMovieBoxLanguages()
+        )
+    }
+
+    fun openLanguageSheet() {
+        _uiState.value = _uiState.value.copy(isLanguageSheetOpen = true)
+    }
+
+    fun closeLanguageSheet() {
+        _uiState.value = _uiState.value.copy(isLanguageSheetOpen = false)
+    }
+
+    fun selectLanguage(language: String) {
+        if (_uiState.value.selectedLanguage.equals(language, ignoreCase = true) && _uiState.value.query.isBlank()) {
+            closeLanguageSheet()
+            return
+        }
+        searchJob?.cancel()
+        catalogJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            selectedLanguage = language,
+            isLanguageSheetOpen = false,
+            query = "",
+            isSearching = false,
+            currentPage = 1,
+            hasMore = true,
+            items = emptyList(),
+            totalCount = 0,
+            errorMessage = null
+        )
+        val s = _uiState.value
+        loadCatalog(
+            type = s.selectedTab.type,
+            genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+            language = language,
+            page = 1
+        )
+    }
+
+    fun clearLanguage() {
+        if (_uiState.value.selectedLanguage == null) return
+        searchJob?.cancel()
+        catalogJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            selectedLanguage = null,
+            currentPage = 1,
+            hasMore = true,
+            items = emptyList(),
+            totalCount = 0,
+            errorMessage = null
+        )
+        val s = _uiState.value
+        loadCatalog(
+            type = s.selectedTab.type,
+            genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+            language = null,
+            page = 1
         )
     }
 
@@ -82,15 +142,22 @@ class MovieBoxViewModel(
             totalCount = 0,
             errorMessage = null
         )
-        loadCatalog(type = null, genre = genre.key, page = 1)
+        val s = _uiState.value
+        loadCatalog(
+            type = s.selectedTab.type,
+            genre = genre.key,
+            language = s.selectedLanguage,
+            page = 1
+        )
     }
 
     fun clearGenre() {
         if (_uiState.value.selectedGenre == null) return
         searchJob?.cancel()
         catalogJob?.cancel()
-        val tab = _uiState.value.selectedTab
-        _uiState.value = _uiState.value.copy(
+        val s = _uiState.value
+        val tab = s.selectedTab
+        _uiState.value = s.copy(
             selectedGenre = null,
             currentPage = 1,
             hasMore = true,
@@ -98,19 +165,25 @@ class MovieBoxViewModel(
             totalCount = 0,
             errorMessage = null
         )
-        loadCatalog(type = tab.type, genre = tab.genre, page = 1)
+        loadCatalog(
+            type = tab.type,
+            genre = tab.genre,
+            language = s.selectedLanguage,
+            page = 1
+        )
     }
 
     fun selectTab(tab: MovieBoxFilterTab) {
-        if (_uiState.value.selectedTab == tab &&
-            _uiState.value.selectedGenre == null &&
-            _uiState.value.query.isBlank()
-        ) return
+        if (_uiState.value.selectedTab == tab && _uiState.value.query.isBlank()) return
         searchJob?.cancel()
         catalogJob?.cancel()
-        _uiState.value = _uiState.value.copy(
+        val prev = _uiState.value
+        val keptGenre = if (tab == MovieBoxFilterTab.ANIME) null else prev.selectedGenre
+        val keptLanguage = prev.selectedLanguage
+        _uiState.value = prev.copy(
             selectedTab = tab,
-            selectedGenre = null,
+            selectedGenre = keptGenre,
+            selectedLanguage = keptLanguage,
             query = "",
             isSearching = false,
             currentPage = 1,
@@ -119,7 +192,12 @@ class MovieBoxViewModel(
             totalCount = 0,
             errorMessage = null
         )
-        loadCatalog(type = tab.type, genre = tab.genre, page = 1)
+        loadCatalog(
+            type = tab.type,
+            genre = keptGenre?.key ?: tab.genre,
+            language = keptLanguage,
+            page = 1
+        )
     }
 
     fun onQueryChange(newQuery: String) {
@@ -138,8 +216,9 @@ class MovieBoxViewModel(
             )
             val s = _uiState.value
             loadCatalog(
-                type = if (s.selectedGenre != null) null else s.selectedTab.type,
+                type = s.selectedTab.type,
                 genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+                language = s.selectedLanguage,
                 page = 1
             )
             return
@@ -212,8 +291,9 @@ class MovieBoxViewModel(
         )
         val s = _uiState.value
         loadCatalog(
-            type = if (s.selectedGenre != null) null else s.selectedTab.type,
+            type = s.selectedTab.type,
             genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+            language = s.selectedLanguage,
             page = 1
         )
     }
@@ -227,8 +307,9 @@ class MovieBoxViewModel(
             }
         } else {
             loadCatalog(
-                type = if (s.selectedGenre != null) null else s.selectedTab.type,
+                type = s.selectedTab.type,
                 genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+                language = s.selectedLanguage,
                 page = s.currentPage + 1,
                 append = true
             )
@@ -241,8 +322,9 @@ class MovieBoxViewModel(
             searchImmediately(s.query)
         } else {
             loadCatalog(
-                type = if (s.selectedGenre != null) null else s.selectedTab.type,
+                type = s.selectedTab.type,
                 genre = s.selectedGenre?.key ?: s.selectedTab.genre,
+                language = s.selectedLanguage,
                 page = 1,
                 append = false
             )
@@ -250,8 +332,9 @@ class MovieBoxViewModel(
     }
 
     private fun loadCatalog(
-        type: String? = if (_uiState.value.selectedGenre != null) null else _uiState.value.selectedTab.type,
+        type: String? = _uiState.value.selectedTab.type,
         genre: String? = _uiState.value.selectedGenre?.key ?: _uiState.value.selectedTab.genre,
+        language: String? = _uiState.value.selectedLanguage,
         page: Int = 1,
         append: Boolean = false
     ) {
@@ -265,7 +348,8 @@ class MovieBoxViewModel(
                 val (newItems, _) = repository.getMovieBoxCatalog(
                     type = type,
                     genre = genre,
-                    page = page
+                    page = page,
+                    language = language
                 )
                 val existingIds = if (append) _uiState.value.items.map { it.id }.toSet() else emptySet()
                 val uniqueNew = newItems.filter { !existingIds.contains(it.id) }

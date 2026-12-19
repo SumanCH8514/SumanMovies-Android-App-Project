@@ -38,8 +38,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderContinueWatchingSection
+import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
+import com.sumanonline.sumanmovies.ui.components.ProviderPosterSkeletonGrid
+import com.sumanonline.sumanmovies.ui.components.toResumeMediaItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -101,7 +104,7 @@ fun MovieBoxScreen(
     ) {
         val totalItems = gridState.layoutInfo.totalItemsCount
         if (totalItems > 0 &&
-            lastVisibleIndex >= totalItems - 6 &&
+            (lastVisibleIndex >= totalItems - 6 || state.items.size < 18) &&
             state.hasMore &&
             !state.isLoading &&
             !state.isSearching
@@ -110,7 +113,18 @@ fun MovieBoxScreen(
         }
     }
 
-    LaunchedEffect(state.selectedTab, state.selectedGenre) {
+    LaunchedEffect(state.items.size, state.hasMore, state.isLoading, state.isSearching) {
+        if (state.items.size in 1..17 &&
+            state.hasMore &&
+            !state.isLoading &&
+            !state.isSearching &&
+            state.query.isBlank()
+        ) {
+            viewModel.loadNextPage()
+        }
+    }
+
+    LaunchedEffect(state.selectedTab, state.selectedGenre, state.selectedLanguage) {
         gridState.scrollToItem(0)
     }
 
@@ -329,6 +343,59 @@ fun MovieBoxScreen(
                         }
                     }
                 }
+
+                item {
+                    val selectedLang = state.selectedLanguage
+                    val hasLang = !selectedLang.isNullOrBlank()
+                    val pillBg = if (hasLang) accent else CardDark
+                    val pillTextColor = if (hasLang) Color.White else TextSecondary
+                    val pillBorder = if (hasLang) accent else CardElevated
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(20.dp))
+                            .clickable { viewModel.openLanguageSheet() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = selectedLang ?: "Language",
+                                color = pillTextColor,
+                                fontSize = 12.sp,
+                                fontWeight = if (hasLang) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (hasLang) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .clickable { viewModel.clearLanguage() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear Language",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select Language",
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Row(
@@ -340,6 +407,8 @@ fun MovieBoxScreen(
             ) {
                 val headerTitle = when {
                     state.query.isNotBlank() -> "Search Results"
+                    state.selectedGenre != null && !state.selectedLanguage.isNullOrBlank() -> "${state.selectedLanguage} · ${state.selectedGenre!!.name}"
+                    !state.selectedLanguage.isNullOrBlank() -> "${state.selectedLanguage} Catalog"
                     state.selectedGenre != null -> "${state.selectedGenre!!.name} Catalog"
                     else -> "${state.selectedTab.label} Catalog"
                 }
@@ -359,22 +428,14 @@ fun MovieBoxScreen(
             }
 
             if (state.isSearching || (state.isLoading && state.items.isEmpty())) {
-                Box(
+                ProviderPosterSkeletonGrid(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = accent, modifier = Modifier.size(36.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (state.isSearching) "Searching MovieBox..." else "Loading MovieBox titles...",
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+                    columns = 3,
+                    itemCount = 12,
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 80.dp)
+                )
             } else if (state.errorMessage != null && state.items.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -426,6 +487,20 @@ fun MovieBoxScreen(
                         .fillMaxSize()
                         .weight(1f)
                 ) {
+                    if (state.selectedTab == MovieBoxFilterTab.ALL &&
+                        state.selectedGenre == null &&
+                        state.selectedLanguage.isNullOrBlank() &&
+                        state.query.isBlank()
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            ProviderContinueWatchingSection(
+                                providerKey = "MOVIEBOX",
+                                mediaIdPrefix = "moviebox",
+                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                            )
+                        }
+                    }
+
                     itemsIndexed(state.items, key = { index, item -> "${item.id}_$index" }) { _, item ->
                         VerticalPosterCard(
                             item = item,
@@ -436,14 +511,7 @@ fun MovieBoxScreen(
 
                     if (state.isLoading && state.items.isNotEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = accent, modifier = Modifier.size(24.dp))
-                            }
+                            ProviderPaginationSkeletonRow(count = 3)
                         }
                     }
                 }
@@ -583,6 +651,105 @@ fun MovieBoxScreen(
                         ) {
                             Text(
                                 text = "Clear Genre Filter",
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isLanguageSheetOpen) {
+            val langSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.closeLanguageSheet() },
+                sheetState = langSheetState,
+                containerColor = Color(0xFF141418),
+                dragHandle = null
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Browse by Language",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Select a language from MovieBox",
+                                color = TextMuted,
+                                fontSize = 12.sp
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.closeLanguageSheet() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = TextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                    ) {
+                        items(state.availableLanguages, key = { it }) { lang ->
+                            val isCurrent = state.selectedLanguage.equals(lang, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isCurrent) accent.copy(alpha = 0.22f) else CardDark)
+                                    .border(
+                                        BorderStroke(1.dp, if (isCurrent) accent else CardElevated),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable { viewModel.selectLanguage(lang) }
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lang,
+                                    color = if (isCurrent) accent else TextPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    if (!state.selectedLanguage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        TextButton(
+                            onClick = {
+                                viewModel.clearLanguage()
+                                viewModel.closeLanguageSheet()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Clear Language Filter",
                                 color = accent,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp

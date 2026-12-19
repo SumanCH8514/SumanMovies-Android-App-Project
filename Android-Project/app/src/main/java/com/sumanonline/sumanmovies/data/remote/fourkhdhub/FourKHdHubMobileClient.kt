@@ -110,7 +110,7 @@ class FourKHdHubMobileClient {
 
 
     private val baseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub", "https://4khdhub.one")
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("4KHDHub")
 
 
 

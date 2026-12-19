@@ -122,13 +122,16 @@ fun SectionHeader(
 private fun buildSafeImageModel(url: String?): Any? {
     if (url.isNullOrBlank()) return null
     val context = LocalContext.current
-    val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin", "animexin.dev")
+    val animeXinHost = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getHost("AnimeXin")
     return remember(url, animeXinHost) {
-        if (url.contains(animeXinHost, ignoreCase = true) || url.contains("animexin", ignoreCase = true)) {
+        if ((animeXinHost.isNotBlank() && url.contains(animeXinHost, ignoreCase = true)) || url.contains("animexin", ignoreCase = true)) {
             ImageRequest.Builder(context)
                 .data(url)
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .addHeader("Referer", com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", "https://animexin.dev", keepTrailingSlash = true))
+                .apply {
+                    val ref = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("AnimeXin", keepTrailingSlash = true)
+                    if (ref.isNotBlank()) addHeader("Referer", ref)
+                }
                 .crossfade(true)
                 .build()
         } else {

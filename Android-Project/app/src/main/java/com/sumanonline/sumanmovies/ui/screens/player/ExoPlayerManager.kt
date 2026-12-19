@@ -1,6 +1,10 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
 import android.content.Context
+import android.media.audiofx.DynamicsProcessing
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Build
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -110,6 +114,12 @@ class ExoPlayerManager(private val context: Context) {
     private var activeSubtitles: List<SubtitleTrack> = emptyList()
     @Volatile
     private var pendingStartPositionMs: Long = 0L
+
+    private var isDialogueBoostEnabled: Boolean = false
+    private var currentAudioSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var dynamicsProcessing: DynamicsProcessing? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var fallbackEqualizer: Equalizer? = null
 
     fun hasPendingInitialSeek(): Boolean = pendingStartPositionMs > 0L
 
@@ -347,7 +357,15 @@ class ExoPlayerManager(private val context: Context) {
                             extractAudioTracks(tracks)
                             extractSubtitleTracks(tracks)
                         }
+
+                        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                            applyDialogueBoost(audioSessionId)
+                        }
                     })
+                    val initialSessionId = audioSessionId
+                    if (initialSessionId != C.AUDIO_SESSION_ID_UNSET && initialSessionId != 0) {
+                        applyDialogueBoost(initialSessionId)
+                    }
                 }
         }
         return exoPlayer!!
@@ -745,6 +763,84 @@ class ExoPlayerManager(private val context: Context) {
         }
     }
 
+    fun switchHlsQuality(stream: StreamSource) {
+        activeStream = stream
+        val player = getPlayer()
+        val supports4K = DeviceCapabilities.supports4KHevc()
+        val targetHeight = stream.headers["__hls_variant_height"]?.toIntOrNull()
+            ?: when {
+                stream.quality.contains("2160") || stream.quality.contains("4k", ignoreCase = true) -> if (supports4K) 2160 else 1080
+                stream.quality.contains("1440") -> 1440
+                stream.quality.contains("1080") -> 1080
+                stream.quality.contains("720") -> 720
+                stream.quality.contains("480") -> 480
+                stream.quality.contains("360") -> 360
+                else -> null
+            }
+        val targetWidth = stream.headers["__hls_variant_width"]?.toIntOrNull()
+        val targetBitrate = stream.headers["__hls_variant_bitrate"]?.toIntOrNull()
+        val targetCodec = stream.headers["__hls_variant_codec"] ?: stream.codec
+
+        var bestOverride: TrackSelectionOverride? = null
+        var bestScore = Int.MIN_VALUE
+
+        if (targetHeight != null && targetHeight > 0) {
+            for (group in player.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_VIDEO) continue
+                for (i in 0 until group.length) {
+                    if (!group.isTrackSupported(i)) continue
+                    val fmt = group.getTrackFormat(i)
+                    if (fmt.height != targetHeight) continue
+                    var score = 100
+                    if (targetBitrate != null && targetBitrate > 0 && fmt.bitrate > 0) {
+                        val diff = kotlin.math.abs(fmt.bitrate - targetBitrate)
+                        score += when {
+                            diff <= 150_000 -> 50
+                            diff <= 400_000 -> 25
+                            else -> -(diff / 100_000)
+                        }
+                    }
+                    if (!targetCodec.isNullOrBlank()) {
+                        val mime = fmt.sampleMimeType.orEmpty().lowercase()
+                        val codecs = fmt.codecs.orEmpty().lowercase()
+                        val isHevc = mime.contains("hevc") || codecs.contains("hvc1") || codecs.contains("hev1")
+                        if ((targetCodec.equals("HEVC", ignoreCase = true) && isHevc) ||
+                            (targetCodec.equals("H264", ignoreCase = true) && !isHevc)
+                        ) {
+                            score += 20
+                        }
+                    }
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestOverride = TrackSelectionOverride(group.mediaTrackGroup, i)
+                    }
+                }
+            }
+        }
+
+        val builder = player.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+
+        if (bestOverride != null) {
+            builder.addOverride(bestOverride)
+                .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+        } else if (targetHeight != null && targetHeight > 0) {
+            val cappedH = if (targetHeight >= 2160 && !supports4K) 1080 else targetHeight
+            val maxW = if (targetWidth != null && targetWidth > 0 && cappedH == targetHeight) targetWidth else (cappedH * 16) / 9
+            builder.setMaxVideoSize(maxW, cappedH)
+                .setMaxVideoBitrate(if (targetBitrate != null && targetBitrate > 0) targetBitrate + 150_000 else Int.MAX_VALUE)
+        } else {
+            val maxH = if (supports4K) 2160 else 1080
+            val maxW = if (supports4K) 3840 else 1920
+            builder.setMaxVideoSize(maxW, maxH)
+                .setMaxVideoBitrate(Int.MAX_VALUE)
+        }
+
+        player.trackSelectionParameters = builder.build()
+    }
+
     fun selectAudioTrack(track: PlayerAudioTrack) {
         val player = getPlayer()
         val currentAudioGroups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
@@ -889,6 +985,60 @@ class ExoPlayerManager(private val context: Context) {
         }
     }
 
+    fun applyExternalSubtitle(sub: SubtitleTrack): PlayerSubtitleTrack? {
+        val stream = activeStream ?: return null
+        val player = getPlayer()
+        val currentPos = player.currentPosition.coerceAtLeast(0L)
+        val shouldPlay = player.playWhenReady
+        val selectedAudioLang = _audioTracks.value.firstOrNull { it.isSelected }?.language
+
+        val updatedSubs = activeSubtitles.toMutableList().apply {
+            removeAll { it.id == sub.id || it.url == sub.url }
+            add(sub)
+        }
+        activeSubtitles = updatedSubs
+
+        val preferredTextParams = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .apply {
+                if (!sub.language.isNullOrBlank()) {
+                    setPreferredTextLanguage(sub.language.lowercase())
+                }
+                if (!selectedAudioLang.isNullOrBlank()) {
+                    setPreferredAudioLanguage(selectedAudioLang)
+                }
+            }
+            .build()
+        player.trackSelectionParameters = preferredTextParams
+        _isSubtitlesEnabled.value = true
+
+        val mediaSource = createMediaSource(stream, updatedSubs, sub.language.lowercase())
+        pendingStartPositionMs = currentPos
+        player.setMediaSource(mediaSource, currentPos)
+        player.playWhenReady = shouldPlay
+        player.prepare()
+
+        val displayTrack = PlayerSubtitleTrack(
+            id = sub.id,
+            language = sub.language,
+            label = sub.label,
+            displayName = sub.label.ifBlank { sub.language.uppercase() },
+            isSelected = true,
+            mediaTrackGroup = null,
+            trackIndex = updatedSubs.lastIndex,
+            externalUrl = sub.url
+        )
+
+        val currentList = _subtitleTracks.value.map { it.copy(isSelected = false) }.toMutableList()
+        currentList.removeAll { it.id == displayTrack.id || it.externalUrl == displayTrack.externalUrl }
+        currentList.add(displayTrack)
+        _subtitleTracks.value = currentList
+
+        return displayTrack
+    }
+
     fun prepareStream(
         stream: StreamSource,
         subtitles: List<SubtitleTrack> = emptyList(),
@@ -947,7 +1097,19 @@ class ExoPlayerManager(private val context: Context) {
         }
 
         val supports4K = DeviceCapabilities.supports4KHevc()
+        val variantHeight = stream.headers["__hls_variant_height"]?.toIntOrNull()
+        val variantWidth = stream.headers["__hls_variant_width"]?.toIntOrNull()
+        val variantBitrate = stream.headers["__hls_variant_bitrate"]?.toIntOrNull()
         val (maxW, maxH) = when {
+            variantHeight != null && variantHeight > 0 -> {
+                val cappedH = if (variantHeight >= 2160 && !supports4K) 1080 else variantHeight
+                val w = if (variantWidth != null && variantWidth > 0 && cappedH == variantHeight) {
+                    variantWidth
+                } else {
+                    (cappedH * 16) / 9
+                }
+                w to cappedH
+            }
             (stream.quality.contains("2160") || stream.quality.contains("4k", ignoreCase = true)) && supports4K -> 3840 to 2160
             stream.quality.contains("2160") || stream.quality.contains("4k", ignoreCase = true) -> 1920 to 1080
             stream.quality.contains("1080") -> 1920 to 1080
@@ -999,7 +1161,9 @@ class ExoPlayerManager(private val context: Context) {
 
         val trackParamsBuilder = player.trackSelectionParameters
             .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .setMaxVideoSize(maxW, maxH)
+            .setMaxVideoBitrate(if (variantBitrate != null && variantBitrate > 0) variantBitrate + 150_000 else Int.MAX_VALUE)
             .setPreferredAudioMimeTypes(
                 MimeTypes.AUDIO_AAC,
                 MimeTypes.AUDIO_MPEG,
@@ -1011,7 +1175,8 @@ class ExoPlayerManager(private val context: Context) {
             )
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesByDefault)
 
-        if (!audioLangCode.isNullOrBlank() && audioLangCode != "none") {
+        val hasAudioOverride = player.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_AUDIO }
+        if (!hasAudioOverride && !audioLangCode.isNullOrBlank() && audioLangCode != "none") {
             trackParamsBuilder.setPreferredAudioLanguage(audioLangCode)
         }
         if (subtitlesByDefault && !subLangCode.isNullOrBlank() && subLangCode != "none") {
@@ -1232,6 +1397,139 @@ class ExoPlayerManager(private val context: Context) {
         }
     }
 
+    fun setDialogueBoostEnabled(enabled: Boolean) {
+        isDialogueBoostEnabled = enabled
+        val sessionId = exoPlayer?.audioSessionId ?: currentAudioSessionId
+        applyDialogueBoost(sessionId)
+    }
+
+    private fun applyDialogueBoost(audioSessionId: Int) {
+        currentAudioSessionId = audioSessionId
+        if (!isDialogueBoostEnabled) {
+            releaseAudioEffects()
+            return
+        }
+        if (audioSessionId == C.AUDIO_SESSION_ID_UNSET || audioSessionId == 0) {
+            return
+        }
+        releaseAudioEffects()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val applied = try {
+                val config = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    2,
+                    true,
+                    3,
+                    true,
+                    3,
+                    false,
+                    0,
+                    true
+                ).build()
+
+                val preEq = DynamicsProcessing.Eq(true, true, 3).apply {
+                    setBand(0, DynamicsProcessing.EqBand(true, 80f, -6.0f))
+                    setBand(1, DynamicsProcessing.EqBand(true, 1000f, 0.0f))
+                    setBand(2, DynamicsProcessing.EqBand(true, 4000f, 4.5f))
+                }
+
+                val mbc = DynamicsProcessing.Mbc(true, true, 3).apply {
+                    setBand(
+                        0,
+                        DynamicsProcessing.MbcBand(
+                            true, 200f, 15f, 280f, 2.8f, -18f, 12f, -70f, 1.0f, 0f, 0f
+                        )
+                    )
+                    setBand(
+                        1,
+                        DynamicsProcessing.MbcBand(
+                            true, 4500f, 15f, 280f, 2.8f, -18f, 12f, -70f, 1.0f, 1.5f, 2.0f
+                        )
+                    )
+                    setBand(
+                        2,
+                        DynamicsProcessing.MbcBand(
+                            true, 20000f, 15f, 280f, 2.8f, -18f, 12f, -70f, 1.0f, 0f, 0.5f
+                        )
+                    )
+                }
+
+                val limiter = DynamicsProcessing.Limiter(
+                    true, true, 0, 2f, 150f, 12f, -1.5f, 0f
+                )
+
+                config.setInputGainAllChannelsTo(1.5f)
+                config.setPreEqAllChannelsTo(preEq)
+                config.setMbcAllChannelsTo(mbc)
+                config.setLimiterAllChannelsTo(limiter)
+
+                dynamicsProcessing = DynamicsProcessing(0, audioSessionId, config).apply {
+                    enabled = true
+                }
+                true
+            } catch (_: Throwable) {
+                releaseAudioEffects()
+                false
+            }
+            if (applied) return
+        }
+
+        applyLegacyDialogueBoost(audioSessionId)
+    }
+
+    private fun applyLegacyDialogueBoost(audioSessionId: Int) {
+        try {
+            loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                setTargetGain(450)
+                enabled = true
+            }
+        } catch (_: Throwable) {
+        }
+
+        try {
+            fallbackEqualizer = Equalizer(0, audioSessionId).apply {
+                val range = bandLevelRange
+                val minLevel = range[0].toInt()
+                val maxLevel = range[1].toInt()
+                for (band in 0 until numberOfBands) {
+                    val centerFreqMhz = getCenterFreq(band.toShort())
+                    val targetLevel = when {
+                        centerFreqMhz < 100_000 -> -300
+                        centerFreqMhz in 1_000_000..4_000_000 -> 450
+                        else -> 0
+                    }
+                    setBandLevel(band.toShort(), targetLevel.coerceIn(minLevel, maxLevel).toShort())
+                }
+                enabled = true
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseAudioEffects() {
+        try {
+            dynamicsProcessing?.enabled = false
+            dynamicsProcessing?.release()
+        } catch (_: Throwable) {
+        }
+        dynamicsProcessing = null
+
+        try {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        } catch (_: Throwable) {
+        }
+        loudnessEnhancer = null
+
+        try {
+            fallbackEqualizer?.enabled = false
+            fallbackEqualizer?.release()
+        } catch (_: Throwable) {
+        }
+        fallbackEqualizer = null
+    }
+
     fun resetPlayback() {
         activeStream = null
         pendingStartPositionMs = 0L
@@ -1255,6 +1553,7 @@ class ExoPlayerManager(private val context: Context) {
     }
 
     fun release() {
+        releaseAudioEffects()
         recoveryEngine.cancel()
         managerScope.cancel()
         exoPlayer?.removeAnalyticsListener(diagnostics)

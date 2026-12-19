@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -96,22 +97,7 @@ fun CatalogScreen(
     viewModel: CatalogViewModel,
     onMediaClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToPlay4U: (() -> Unit)? = null,
-    onNavigateToMovieBox: (() -> Unit)? = null,
-    onNavigateToKMDL: (() -> Unit)? = null,
-    onNavigateToMoviesLeech: (() -> Unit)? = null,
-    onNavigateToAnimeXin: (() -> Unit)? = null,
-    onNavigateToMoviesMod: (() -> Unit)? = null,
-    onNavigateToReAnime: (() -> Unit)? = null,
-    onNavigateToHDHub4u: (() -> Unit)? = null,
-    onNavigateToFourKHdHub: (() -> Unit)? = null,
-    onNavigateToDramachi: (() -> Unit)? = null,
-    onNavigateToHiStream: (() -> Unit)? = null,
-    onNavigateToUHDMovies: (() -> Unit)? = null,
-    onNavigateToVegaMoviez: (() -> Unit)? = null,
-    onNavigateToLiveTv: (() -> Unit)? = null,
-    onNavigateToAllProviders: (() -> Unit)? = null,
-    onNavigateToCategory: ((String, String) -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     onGenreClick: ((String) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -130,6 +116,7 @@ fun CatalogScreen(
             onFilterClick = { viewModel.openFilterSheet() },
             hasActiveFilters = state.hasActiveFilters,
             accent = accent,
+            onBack = onBack,
             contentPaddingHorizontal = 16.dp
         )
 
@@ -331,189 +318,6 @@ fun CatalogScreen(
                         }
                         Spacer(modifier = Modifier.height(24.dp))
                     }
-                }
-
-                item {
-                    CatalogSectionTitle(
-                        title = "Streaming Providers",
-                        actionLabel = "See all",
-                        onActionClick = { onNavigateToAllProviders?.invoke() }
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item {
-                            ProviderHubCard(
-                                title = "Play4U",
-                                badge = "1080p HLS",
-                                description = "Lossless 1080p HLS streams with multi-audio",
-                                icon = Icons.Default.PlayArrow,
-                                accentColor = accent,
-                                onClick = { onNavigateToPlay4U?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "MovieBox",
-                                badge = "1080p DASH",
-                                description = "Direct DASH streams & multi-language catalog",
-                                icon = Icons.Default.Movie,
-                                accentColor = accent,
-                                onClick = { onNavigateToMovieBox?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "KMDL",
-                                badge = "Cloud MKV",
-                                description = "Direct Google Drive cloud streams & lossless MKV",
-                                icon = Icons.Default.Cloud,
-                                accentColor = accent,
-                                onClick = { onNavigateToKMDL?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "MoviesLeech",
-                                badge = "1080p / 4K",
-                                description = "Bollywood, Indian & South Cinema • Fast CDN",
-                                icon = Icons.Default.CloudDownload,
-                                accentColor = accent,
-                                onClick = { onNavigateToMoviesLeech?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "AnimeXin",
-                                badge = "Donghua & Anime",
-                                description = "Direct Donghua & Chinese Anime • Mediafire & Mirror CDN",
-                                icon = Icons.Default.AutoAwesome,
-                                accentColor = accent,
-                                onClick = { onNavigateToAnimeXin?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "MoviesMod",
-                                badge = "Dual Audio",
-                                description = "Dual Audio Cinema & Web Series • Direct CDN",
-                                icon = Icons.Default.VideoLibrary,
-                                accentColor = accent,
-                                onClick = { onNavigateToMoviesMod?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "HDHub4u",
-                                badge = "1080p / 4K",
-                                description = "High-speed Bollywood, Hollywood & dual-audio releases",
-                                icon = Icons.Default.CloudDownload,
-                                accentColor = accent,
-                                onClick = { onNavigateToHDHub4u?.invoke() ?: onNavigateToCategory?.invoke("indian_cinema", "HDHub4u - Bollywood & Dual Audio") ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "4KHDHub",
-                                badge = "4K Ultra HD",
-                                description = "Ultra HD 4K & 1080p cinema collection with direct streams",
-                                icon = Icons.Default.HighQuality,
-                                accentColor = accent,
-                                onClick = { onNavigateToFourKHdHub?.invoke() ?: onNavigateToCategory?.invoke("top_rated", "4KHDHub - Ultra HD Cinema") ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "Dramachi",
-                                badge = "Dramas & Series",
-                                description = "Asian dramas, K-dramas, C-dramas & multi-language series",
-                                icon = Icons.Default.Subtitles,
-                                accentColor = accent,
-                                onClick = { onNavigateToDramachi?.invoke() ?: onNavigateToCategory?.invoke("k_drama", "Dramachi - Asian Dramas") ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "ReAnime",
-                                badge = "Anime HD",
-                                description = "High-definition anime series, continuous seasons & movies",
-                                icon = Icons.Default.AutoAwesome,
-                                accentColor = accent,
-                                onClick = { onNavigateToReAnime?.invoke() ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "HiStream",
-                                badge = "Direct MKV",
-                                description = "Direct high-speed MKV streams for movies, OTT & anime",
-                                icon = Icons.Default.CloudDownload,
-                                accentColor = accent,
-                                onClick = { onNavigateToHiStream?.invoke() ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "UHDMovies",
-                                badge = "4K HDR",
-                                description = "4K UHD HDR, 2160p HEVC & 1080p 10Bit direct R2 & Google links",
-                                icon = Icons.Default.HighQuality,
-                                accentColor = accent,
-                                onClick = { onNavigateToUHDMovies?.invoke() ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "VegaMoviez",
-                                badge = "Dual Audio",
-                                description = "Dual Audio movies & series with direct R2, PixelDrain & Google links",
-                                icon = Icons.Default.Movie,
-                                accentColor = accent,
-                                onClick = { onNavigateToVegaMoviez?.invoke() ?: onNavigateToAllProviders?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-
-                        item {
-                            ProviderHubCard(
-                                title = "IpTV",
-                                badge = "500+ Channels",
-                                description = "500+ HD Live TV channels, sports, news & entertainment",
-                                icon = Icons.Default.LiveTv,
-                                accentColor = accent,
-                                onClick = { onNavigateToLiveTv?.invoke() },
-                                modifier = Modifier.width(200.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
 
                 item {
@@ -990,6 +794,7 @@ private fun SearchHeader(
     hasActiveFilters: Boolean = false,
     accent: Color,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
     contentPaddingHorizontal: androidx.compose.ui.unit.Dp = 16.dp
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -1000,14 +805,32 @@ private fun SearchHeader(
             .fillMaxWidth()
             .padding(top = topPadding)
     ) {
-        Text(
-            text = "Search",
-            color = TextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.5).sp,
-            modifier = Modifier.padding(horizontal = contentPaddingHorizontal, vertical = 2.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (onBack != null) 4.dp else contentPaddingHorizontal, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = TextPrimary
+                    )
+                }
+            }
+            Text(
+                text = "Search",
+                color = TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -1125,108 +948,5 @@ private fun SearchHeader(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
-    }
-}
-
-@Composable
-private fun ProviderHubCard(
-    title: String,
-    badge: String,
-    description: String,
-    icon: ImageVector,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardElevated)
-            .border(
-                BorderStroke(1.dp, BorderDark),
-                RoundedCornerShape(12.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(CardDark),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = CardDark,
-                    border = BorderStroke(1.dp, BorderDark)
-                ) {
-                    Text(
-                        text = badge,
-                        color = TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = title,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = description,
-                color = TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Explore",
-                    color = accentColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-        }
     }
 }

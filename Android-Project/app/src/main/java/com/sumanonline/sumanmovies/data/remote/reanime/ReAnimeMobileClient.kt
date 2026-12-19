@@ -71,14 +71,14 @@ class ReAnimeMobileClient {
     private val mobileUserAgent = "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     private val mirrors: List<String>
         get() = listOf(
-            com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf"),
+            com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime"),
             "https://reanime.wtf",
             "https://reindex.to",
             "https://reanime.cz"
         ).distinct()
     private val catalogMirrors: List<String>
         get() = listOf(
-            com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime", "https://reanime.wtf"),
+            com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("ReAnime"),
             "https://reanime.wtf",
             "https://reanime.cz"
         ).distinct()

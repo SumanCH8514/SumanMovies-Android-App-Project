@@ -54,7 +54,7 @@ object PlaybackNetworkConfig {
     }
 
     private fun sanitizeHeaders(stream: StreamSource, defaultUa: String): Map<String, String> {
-        val headers = stream.headers.toMutableMap()
+        val headers = stream.headers.filterKeys { !it.startsWith("__") }.toMutableMap()
         if (!headers.containsKey("User-Agent")) {
             headers["User-Agent"] = defaultUa
         }
@@ -87,10 +87,9 @@ object PlaybackNetworkConfig {
                 uriHost.contains("stream") ||
                 uriHost.contains("workers") ||
                 uriHost.contains("mediafire") ||
-                stream.provider == "moviesleech" ||
                 stream.provider == "animexin"
 
-        if (isDirectCdn || stream.provider == "hdhub4u" || stream.provider == "fourkhdhub" || stream.provider == "moviesleech" || stream.provider == "animexin") {
+        if (isDirectCdn || stream.provider == "hdhub4u" || stream.provider == "fourkhdhub" || stream.provider == "animexin") {
             val referer = headers["Referer"]
             if (referer != null) {
                 val refererHost = try {

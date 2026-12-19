@@ -56,12 +56,8 @@ import com.sumanonline.sumanmovies.ui.screens.livetv.LiveTvScreen
 import com.sumanonline.sumanmovies.ui.screens.livetv.LiveTvViewModel
 import com.sumanonline.sumanmovies.ui.screens.moviebox.MovieBoxScreen
 import com.sumanonline.sumanmovies.ui.screens.moviebox.MovieBoxViewModel
-import com.sumanonline.sumanmovies.ui.screens.moviesleech.MoviesLeechScreen
-import com.sumanonline.sumanmovies.ui.screens.moviesleech.MoviesLeechViewModel
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinScreen
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinViewModel
-import com.sumanonline.sumanmovies.ui.screens.moviesmod.MoviesModScreen
-import com.sumanonline.sumanmovies.ui.screens.moviesmod.MoviesModViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeScreen
@@ -80,8 +76,6 @@ import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavScreen
 import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavScreen
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
-import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesScreen
-import com.sumanonline.sumanmovies.ui.screens.uhdmovies.UHDMoviesViewModel
 import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezScreen
 import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
@@ -119,7 +113,7 @@ fun AppNavigation(
 
     val showBottomBar = when (currentRoute) {
         Screen.Home.route,
-        Screen.Catalog.route,
+        Screen.StreamingProviders.route,
         Screen.Activity.route,
         Screen.Library.route,
         Screen.Profile.route -> true
@@ -139,20 +133,32 @@ fun AppNavigation(
         val sMatch = Regex("""S(\d+)E(\d+)""", RegexOption.IGNORE_CASE).find(item.title)
         val sWordMatch = Regex("""(?:Season|S)\s*(\d+)""", RegexOption.IGNORE_CASE).find(item.title)
         val eWordMatch = Regex("""(?:Episode|Ep|E)\s*(\d+)""", RegexOption.IGNORE_CASE).find(item.title)
-        val isSeries = item.mediaType != MediaType.MOVIE
-        val resolvedSeason = season ?: sMatch?.groupValues?.get(1)?.toIntOrNull() ?: sWordMatch?.groupValues?.get(1)?.toIntOrNull() ?: if (isSeries) 1 else 0
-        val resolvedEpisode = episode ?: sMatch?.groupValues?.get(2)?.toIntOrNull() ?: eWordMatch?.groupValues?.get(1)?.toIntOrNull() ?: if (isSeries) 1 else 0
+        val isLiveTv = item.mediaType == MediaType.TV_CHANNEL
+        val isSeries = item.mediaType != MediaType.MOVIE && !isLiveTv
+        val resolvedSeason = if (isLiveTv) 0 else (season ?: sMatch?.groupValues?.get(1)?.toIntOrNull() ?: sWordMatch?.groupValues?.get(1)?.toIntOrNull() ?: if (isSeries) 1 else 0)
+        val resolvedEpisode = if (isLiveTv) 0 else (episode ?: sMatch?.groupValues?.get(2)?.toIntOrNull() ?: eWordMatch?.groupValues?.get(1)?.toIntOrNull() ?: if (isSeries) 1 else 0)
 
         val cleanBase = item.title
+            .replace(Regex("""\s*\[[^]]*]"""), "")
             .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
             .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
             .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
             .replace(Regex("""(?i)\s*\((?:season|s)\s*\d+.*?\)$"""), "")
             .replace(Regex("""(?i)\s*season\s*\d+.*$"""), "")
             .replace(Regex("""(?i)\s*s\d+$"""), "")
+            .replace(Regex("""\s+"""), " ")
             .trim()
             .ifBlank { item.title }
-        val resolvedTitle = if (isSeries) "$cleanBase - S${resolvedSeason}E${resolvedEpisode}" else item.title
+        val cleanMovieTitle = item.title
+            .replace(Regex("""\s*\[[^]]*]"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .ifBlank { item.title }
+        val resolvedTitle = when {
+            isLiveTv -> item.title
+            isSeries -> "$cleanBase - S${resolvedSeason}E${resolvedEpisode}"
+            else -> cleanMovieTitle
+        }
 
         val intent = Intent(context, PlayerActivity::class.java).apply {
             putExtra("EXTRA_MEDIA_ID", item.id)
@@ -170,7 +176,10 @@ fun AppNavigation(
             }
             putExtra("EXTRA_SEASON", resolvedSeason)
             putExtra("EXTRA_EPISODE", resolvedEpisode)
-            if (server != null) {
+            if (isLiveTv) {
+                putExtra("EXTRA_SERVER_NAME", "LIVE_TV")
+                putExtra("EXTRA_SERVER_DISPLAY_NAME", "Live TV")
+            } else if (server != null) {
                 putExtra("EXTRA_SERVER_NAME", server.name)
                 putExtra("EXTRA_SERVER_DISPLAY_NAME", server.displayName)
             }
@@ -234,7 +243,7 @@ fun AppNavigation(
 
             val rootTabRoutes = setOf(
                 Screen.Home.route,
-                Screen.Catalog.route,
+                Screen.StreamingProviders.route,
                 Screen.Activity.route,
                 Screen.Library.route,
                 Screen.Profile.route
@@ -367,54 +376,7 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
                         },
-                        onNavigateToPlay4U = {
-                            navController.navigate(Screen.Play4U.route)
-                        },
-                        onNavigateToMovieBox = {
-                            navController.navigate(Screen.MovieBox.route)
-                        },
-                        onNavigateToKMDL = {
-                            navController.navigate(Screen.KMDL.route)
-                        },
-                        onNavigateToMoviesLeech = {
-                            navController.navigate(Screen.MoviesLeech.route)
-                        },
-                        onNavigateToAnimeXin = {
-                            navController.navigate(Screen.AnimeXin.route)
-                        },
-                        onNavigateToMoviesMod = {
-                            navController.navigate(Screen.MoviesMod.route)
-                        },
-                        onNavigateToReAnime = {
-                            navController.navigate(Screen.ReAnime.route)
-                        },
-                        onNavigateToHDHub4u = {
-                            navController.navigate(Screen.HDHub4u.route)
-                        },
-                        onNavigateToFourKHdHub = {
-                            navController.navigate(Screen.FourKHdHub.route)
-                        },
-                        onNavigateToDramachi = {
-                            navController.navigate(Screen.Dramachi.route)
-                        },
-                        onNavigateToHiStream = {
-                            navController.navigate(Screen.HiStream.route)
-                        },
-                        onNavigateToUHDMovies = {
-                            navController.navigate(Screen.UHDMovies.route)
-                        },
-                        onNavigateToVegaMoviez = {
-                            navController.navigate(Screen.VegaMoviez.route)
-                        },
-                        onNavigateToLiveTv = {
-                            navController.navigate(Screen.LiveTv.route)
-                        },
-                        onNavigateToAllProviders = {
-                            navController.navigate(Screen.StreamingProviders.route)
-                        },
-                        onNavigateToCategory = { key, title ->
-                            navController.navigate(Screen.CategoryMedia.createRoute(key, title))
-                        },
+                        onBack = { navController.popBackStack() },
                         onGenreClick = { genre ->
                             val key = "genre_${genre.lowercase().replace(" ", "_")}"
                             navController.navigate(Screen.CategoryMedia.createRoute(key, genre))
@@ -583,24 +545,6 @@ fun AppNavigation(
                         }
                     )
                 }
-
-                composable(Screen.MoviesLeech.route) {
-                    val moviesLeechViewModel = remember(repository) { MoviesLeechViewModel(repository) }
-                    MoviesLeechScreen(
-                        viewModel = moviesLeechViewModel,
-                        onBack = { navController.popBackStack() },
-                        onMediaClick = { item ->
-                            repository.cacheItem(item)
-                            repository.setSelectedServer(item.id, StreamingServer.MOVIESLEECH)
-                            launchPlayer(
-                                context = context,
-                                item = item,
-                                server = StreamingServer.MOVIESLEECH
-                            )
-                        }
-                    )
-                }
-
                 composable(Screen.AnimeXin.route) {
                     val animeXinViewModel = remember(repository) { AnimeXinViewModel(repository) }
                     AnimeXinScreen(
@@ -617,24 +561,6 @@ fun AppNavigation(
                         }
                     )
                 }
-
-                composable(Screen.MoviesMod.route) {
-                    val moviesModViewModel = remember(repository) { MoviesModViewModel(repository) }
-                    MoviesModScreen(
-                        viewModel = moviesModViewModel,
-                        onBack = { navController.popBackStack() },
-                        onMediaClick = { item ->
-                            repository.cacheItem(item)
-                            repository.setSelectedServer(item.id, StreamingServer.MOVIESMOD)
-                            launchPlayer(
-                                context = context,
-                                item = item,
-                                server = StreamingServer.MOVIESMOD
-                            )
-                        }
-                    )
-                }
-
                 composable(Screen.ReAnime.route) { backStackEntry ->
                     val reAnimeViewModel: ReAnimeViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -786,32 +712,10 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.KISSJAV)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                            launchPlayer(context, item, server = StreamingServer.KISSJAV)
                         }
                     )
                 }
-
-                composable(Screen.UHDMovies.route) { backStackEntry ->
-                    val uhdMoviesViewModel: UHDMoviesViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
-                        viewModelStoreOwner = backStackEntry,
-                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
-                            @Suppress("UNCHECKED_CAST")
-                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
-                                return UHDMoviesViewModel(repository) as T
-                            }
-                        }
-                    )
-                    UHDMoviesScreen(
-                        viewModel = uhdMoviesViewModel,
-                        onBack = { navController.popBackStack() },
-                        onMediaClick = { item ->
-                            repository.cacheItem(item)
-                            repository.setSelectedServer(item.id, StreamingServer.UHDMOVIES)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
-                        }
-                    )
-                }
-
                 composable(Screen.VegaMoviez.route) { backStackEntry ->
                     val vegaMoviezViewModel: VegaMoviezViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -855,12 +759,11 @@ fun AppNavigation(
                     val showExplicit = settingsState.explicitContentEnabled
                     StreamingProvidersScreen(
                         onBack = { navController.popBackStack() },
+                        showBackButton = false,
                         onNavigateToPlay4U = { navController.navigate(Screen.Play4U.route) },
                         onNavigateToMovieBox = { navController.navigate(Screen.MovieBox.route) },
                         onNavigateToKMDL = { navController.navigate(Screen.KMDL.route) },
-                        onNavigateToMoviesLeech = { navController.navigate(Screen.MoviesLeech.route) },
                         onNavigateToAnimeXin = { navController.navigate(Screen.AnimeXin.route) },
-                        onNavigateToMoviesMod = { navController.navigate(Screen.MoviesMod.route) },
                         onNavigateToReAnime = { navController.navigate(Screen.ReAnime.route) },
                         onNavigateToHDHub4u = { navController.navigate(Screen.HDHub4u.route) },
                         onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },
@@ -869,7 +772,6 @@ fun AppNavigation(
                         onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
                         onNavigateToJapanJav = { navController.navigate(Screen.JapanJav.route) },
                         onNavigateToKissJav = { navController.navigate(Screen.KissJav.route) },
-                        onNavigateToUHDMovies = { navController.navigate(Screen.UHDMovies.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
                         showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
