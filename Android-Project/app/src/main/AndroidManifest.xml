@@ -43,6 +43,23 @@
                     android:host="tv-login"
                     android:scheme="sumanmovies" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="share"
+                    android:scheme="sumanmovies" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="sumanmoviesapp.sumanonline.com"
+                    android:pathPrefix="/share"
+                    android:scheme="https" />
+            </intent-filter>
         </activity>
 
         <activity

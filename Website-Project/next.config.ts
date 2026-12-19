@@ -33,9 +33,9 @@ const securityHeaders = [
       "default-src 'self'",
       isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https://cdn.photos.sumanonline.com https://avatars.githubusercontent.com",
+      "img-src 'self' data: https://cdn.photos.sumanonline.com https://avatars.githubusercontent.com https://image.tmdb.org https://s4.anilist.co https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://api.github.com",
+      "connect-src 'self' https://api.github.com https://proxy.tmdb.sumanonline.com https://graphql.anilist.co",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -63,6 +63,14 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "cdn.photos.sumanonline.com",
+      },
+      {
+        protocol: "https",
+        hostname: "image.tmdb.org",
+      },
+      {
+        protocol: "https",
+        hostname: "s4.anilist.co",
       },
     ],
   },

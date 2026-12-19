@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.sumanonline.sumanmovies",
+      "sha256_cert_fingerprints": [
+        "14:C7:1B:B4:66:4A:DB:FA:1A:E9:DA:15:E7:D7:A8:8B:26:28:4C:FD:74:B7:81:21:EF:7F:41:B2:02:49:DB:9E",
+        "75:BC:32:7F:80:BC:9B:3B:94:F0:BA:6C:79:A1:A4:8C:32:F2:AE:E1:94:B9:C9:B2:23:69:8A:5F:A2:25:1B:0F"
+      ]
+    }
+  }
+]

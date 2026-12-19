@@ -7,6 +7,7 @@ import { tvRouter } from "./routes/tv";
 import { tvAuthRouter } from "./routes/tvAuth";
 import { reanimeRouter } from "./routes/reanime";
 import { iptvRouter } from "./routes/iptv";
+import { shareRouter } from "./routes/share";
 import { getApiDocsJson, renderApiDocsHtml } from "./docs/apiDocs";
 
 const app = new Hono();
@@ -376,6 +377,7 @@ app.route("/api/v1/tv", tvRouter);
 app.route("/api/v1/tv-auth", tvAuthRouter);
 app.route("/api/v1/reanime", reanimeRouter);
 app.route("/api/v1/iptv", iptvRouter);
+app.route("/share", shareRouter);
 
 app.notFound((c) => {
   return c.json({ error: "Endpoint not found" }, 404);

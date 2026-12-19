@@ -33,6 +33,7 @@ import com.sumanonline.sumanmovies.ui.theme.SumanMoviesTheme
 class MainActivity : ComponentActivity() {
 
     private var pendingTvLoginUri by mutableStateOf<String?>(null)
+    private var pendingShareTarget by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -70,7 +71,7 @@ class MainActivity : ComponentActivity() {
             val auroraBackground by prefs.auroraBackground.collectAsState()
             val showLabels by prefs.showLabels.collectAsState()
             val animationSpeed by prefs.animationSpeed.collectAsState()
-            var showCinematicSplash by remember { mutableStateOf(pendingTvLoginUri == null) }
+            var showCinematicSplash by remember { mutableStateOf(pendingTvLoginUri == null && pendingShareTarget == null) }
 
             val isDark = when (appearanceMode) {
                 AppearanceMode.DARK -> true
@@ -180,6 +181,30 @@ class MainActivity : ComponentActivity() {
                             profileViewModel.onTvQrScanned(deepLink)
                         }
                     }
+                    LaunchedEffect(pendingShareTarget) {
+                        val target = pendingShareTarget
+                        if (target != null) {
+                            pendingShareTarget = null
+                            val (rawType, mediaId) = target
+                            if (mediaId.startsWith("reanime:", ignoreCase = true) ||
+                                (rawType.equals("anime", ignoreCase = true) && mediaId.contains(":"))
+                            ) {
+                                val reanimeId = mediaId.removePrefix("reanime:")
+                                navController.navigate(Screen.ReAnimeDetails.createRoute(reanimeId)) {
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                val mediaType = when (rawType.lowercase()) {
+                                    "movie" -> "MOVIE"
+                                    "anime" -> "ANIME"
+                                    else -> "SERIES"
+                                }
+                                navController.navigate(Screen.Details.createRoute(mediaId, mediaType)) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    }
                     AppNavigation(
                         navController = navController,
                         repository = repo,
@@ -215,10 +240,34 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme.equals("sumanmovies", ignoreCase = true) &&
-            data.host.equals("tv-login", ignoreCase = true)
-        ) {
+        val scheme = data.scheme?.lowercase() ?: return
+        val host = data.host?.lowercase() ?: return
+
+        if (scheme == "sumanmovies" && host == "tv-login") {
             pendingTvLoginUri = data.toString()
+            return
+        }
+
+        val isCustomShare = scheme == "sumanmovies" && host == "share"
+        val isAppLinkShare = scheme == "https" &&
+            host == "sumanmoviesapp.sumanonline.com" &&
+            data.path?.startsWith("/share") == true
+
+        if (isCustomShare || isAppLinkShare) {
+            val queryId = data.getQueryParameter("id")?.trim()
+            val queryType = data.getQueryParameter("type")?.trim()
+            val pathSegments = data.pathSegments.filter { it.isNotBlank() }
+
+            val shareIndex = if (isAppLinkShare) pathSegments.indexOfFirst { it.equals("share", ignoreCase = true) } else -1
+            val pathType = if (isCustomShare) pathSegments.getOrNull(0) else pathSegments.getOrNull(shareIndex + 1)
+            val pathId = if (isCustomShare) pathSegments.getOrNull(1) else pathSegments.getOrNull(shareIndex + 2)
+
+            val resolvedId = queryId?.takeIf { it.isNotBlank() } ?: pathId?.takeIf { it.isNotBlank() }
+            val resolvedType = queryType?.takeIf { it.isNotBlank() } ?: pathType?.takeIf { it.isNotBlank() } ?: "movie"
+
+            if (!resolvedId.isNullOrBlank()) {
+                pendingShareTarget = resolvedType to resolvedId
+            }
         }
     }
 }

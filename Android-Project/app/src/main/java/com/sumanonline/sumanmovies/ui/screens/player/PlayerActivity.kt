@@ -207,10 +207,19 @@ class PlayerActivity : ComponentActivity() {
 
     private fun shareContent(title: String, mediaId: String) {
         try {
+            val inferredType = when {
+                mediaId.startsWith("reanime:", ignoreCase = true) -> com.sumanonline.sumanmovies.data.models.MediaType.ANIME
+                else -> com.sumanonline.sumanmovies.data.models.MediaType.MOVIE
+            }
+            val shareText = com.sumanonline.sumanmovies.util.ShareLinkBuilder.buildShareMessage(
+                mediaId = mediaId,
+                mediaType = inferredType,
+                title = title
+            )
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_SUBJECT, title)
-                putExtra(Intent.EXTRA_TEXT, "Watch \"$title\" on SumanMovies: https://sumanmovies.app/watch/$mediaId")
+                putExtra(Intent.EXTRA_TEXT, shareText)
             }
             startActivity(Intent.createChooser(shareIntent, "Share $title"))
         } catch (_: Exception) {}

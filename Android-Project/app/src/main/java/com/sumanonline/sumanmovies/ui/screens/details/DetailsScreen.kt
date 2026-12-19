@@ -410,9 +410,17 @@ fun DetailsScreen(
                                 icon = Icons.Default.Share,
                                 label = "Share",
                                 onClick = {
+                                    val shareText = com.sumanonline.sumanmovies.util.ShareLinkBuilder.buildShareMessage(
+                                        mediaId = details.id,
+                                        mediaType = details.mediaType,
+                                        title = details.title,
+                                        posterUrl = details.posterUrl,
+                                        year = details.year
+                                    )
                                     val sendIntent = Intent().apply {
                                         action = Intent.ACTION_SEND
-                                        putExtra(Intent.EXTRA_TEXT, "Watch ${details.title} on SumanMovies!")
+                                        putExtra(Intent.EXTRA_SUBJECT, details.title)
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
                                         type = "text/plain"
                                     }
                                     context.startActivity(Intent.createChooser(sendIntent, "Share via"))

@@ -13,6 +13,10 @@
     {
       "pattern": "api.moviebox.sumanonline.com",
       "custom_domain": true
+    },
+    {
+      "pattern": "sumanmoviesapp.sumanonline.com/share*",
+      "zone_name": "sumanonline.com"
     }
   ],
   "observability": {
