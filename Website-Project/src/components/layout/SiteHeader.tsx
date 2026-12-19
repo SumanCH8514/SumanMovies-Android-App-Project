@@ -241,7 +241,7 @@ export function SiteHeader() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary/95 p-4 shadow-xl backdrop-blur-md sm:p-5"
+              className="relative z-10 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-bg-primary p-4 shadow-xl sm:p-5"
             >
             {[
               { title: "Explore", links: headerNavLinks },
@@ -261,10 +261,10 @@ export function SiteHeader() {
                         href={link.href}
                         onClick={() => setMobileMenuOpen(false)}
                         className={cn(
-                          "group flex min-h-[48px] items-center justify-between rounded-xl border px-3 py-2 text-[15px] font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                          "group flex min-h-[48px] items-center justify-between rounded-xl border px-3 py-2 text-[15px] font-medium transition-all duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-primary",
                           isActive
-                            ? "border-accent/50 bg-surface text-text-primary shadow-sm"
-                            : "border-border/70 bg-bg-secondary/50 text-text-secondary hover:border-text-primary/35 hover:bg-surface hover:text-text-primary hover:shadow-sm"
+                            ? "border-text-primary bg-surface-elevated text-text-primary shadow-sm"
+                            : "border-border bg-bg-secondary text-text-secondary hover:border-text-muted hover:bg-surface hover:text-text-primary hover:shadow-sm"
                         )}
                       >
                         <span className="flex min-w-0 items-center gap-3">
@@ -272,8 +272,8 @@ export function SiteHeader() {
                             className={cn(
                               "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors duration-150",
                               isActive
-                                ? "border-accent/40 bg-accent/10 text-accent"
-                                : "border-border/70 bg-bg-primary/80 text-text-muted group-hover:border-text-primary/25 group-hover:text-text-primary"
+                                ? "border-text-primary bg-text-primary text-bg-primary"
+                                : "border-border bg-surface-elevated text-text-muted group-hover:border-text-muted group-hover:text-text-primary"
                             )}
                           >
                             <Icon className="h-4 w-4" aria-hidden="true" />
@@ -284,8 +284,8 @@ export function SiteHeader() {
                           className={cn(
                             "h-4 w-4 shrink-0 transition-transform duration-150",
                             isActive
-                              ? "text-accent"
-                              : "text-text-muted/70 group-hover:translate-x-0.5 group-hover:text-text-primary"
+                              ? "text-text-primary"
+                              : "text-text-muted group-hover:translate-x-0.5 group-hover:text-text-primary"
                           )}
                           aria-hidden="true"
                         />
@@ -310,7 +310,7 @@ export function SiteHeader() {
                 href={siteConfig.githubRepoUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg-secondary/70 px-4 text-sm font-medium text-text-primary transition-all duration-150 hover:border-text-primary/35 hover:bg-surface hover:shadow-sm active:scale-[0.99]"
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg-secondary px-4 text-sm font-medium text-text-primary transition-all duration-150 hover:border-text-muted hover:bg-surface hover:shadow-sm active:scale-[0.99]"
               >
                 <Github className="h-4 w-4" aria-hidden="true" />
                 <span>View on GitHub</span>
