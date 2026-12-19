@@ -113,11 +113,11 @@ const showcases = [
     eyebrow: "Anime Discovery",
     title: "AniList-powered anime & episode hub",
     description:
-      "Explore ReAnime and AnimeXin catalogs enriched with AniList GraphQL metadata, relations, prequel/sequel links, and SUB/DUB indicators. Switch seamlessly between inline playback and sensor-landscape fullscreen.",
+      "Explore ReAnime and AnimeXin catalogs enriched with AniList GraphQL metadata, a dedicated Donghua filter, preserved filter and scroll state, and resilient FlixCloud/Anikoto playback with automatic WebView fallback.",
     highlights: [
-      "Compact grid and rich list episode pickers",
-      "Auto-play next episode & sequel transitions",
-      "Concurrent mirror racing for fast startup",
+      "Donghua filter with persistent scroll & state",
+      "FlixCloud URL refresh & HTTP 429 protection",
+      "Anikoto Dub → Sub → ReAnime auto-recovery",
     ],
   },
   {

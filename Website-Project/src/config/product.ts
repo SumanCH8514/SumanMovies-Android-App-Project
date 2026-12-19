@@ -139,9 +139,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "smart-skip-preview",
-    title: "Auto-Skip & Seek Previews",
+    title: "Real-Data Skip & Buffered Seek Bar",
     description:
-      "TheIntroDB intro/recap/credits skipping, end-of-episode Next Episode prompt, and proactive seek-bar frame previews.",
+      "TheIntroDB intro/recap/credits skipping (strictly when real API timestamps exist), buffered-progress seek bars across all players, and scrub preview thumbnails.",
     category: "player",
     iconName: "FastForward",
   },
@@ -155,9 +155,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "backdrop-neon-loader",
-    title: "Backdrop Loader & External Players",
+    title: "Adaptive Fullscreen & Smart Loader",
     description:
-      "Show the title's backdrop poster with a 4-edge neon perimeter chase while buffering, or hand off playback to external players anytime.",
+      "Auto-rotates fullscreen to match portrait or landscape video ratios, keeps portrait controls slidable at the bottom, and shows a minimal spinner during seeks.",
     category: "player",
     iconName: "Maximize2",
   },
@@ -195,17 +195,17 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "inline-anime-player",
-    title: "Inline & Fullscreen Anime Player",
+    title: "Inline, WebView & Auto-Recovery Player",
     description:
-      "Seamless sensor-landscape fullscreen transitions, mirror racing, and automatic prequel/sequel episode progression.",
+      "Seamless fullscreen rotation, transparent FlixCloud URL refresh with HTTP 429 cooldown, automatic WebView fallback with auto-fading controls, and prequel/sequel progression.",
     category: "anime",
     iconName: "Maximize2",
   },
   {
     id: "anikoto-outlined-subs",
-    title: "Grouped Servers & Outlined Captions",
+    title: "Donghua Filter & Smart Server Fallback",
     description:
-      "Switch cleanly between HD-1, HD-2, and Anikoto (Dub/Sub) with Currently Playing status and crisp black-outlined subtitles.",
+      "Browse Donghua (CN) with preserved filter & scroll state, and auto-recover across Anikoto Dub → Sub → ReAnime (FlixCloud) with crisp black-outlined subtitles.",
     category: "anime",
     iconName: "Subtitles",
   },
