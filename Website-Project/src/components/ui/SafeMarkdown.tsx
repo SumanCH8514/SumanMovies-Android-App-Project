@@ -1,4 +1,80 @@
+import { Fragment, type ReactNode } from "react";
 import { sanitizeMarkdownLines } from "@/lib/utils";
+
+function sanitizeHref(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("/")
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIndex = 0;
+
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      nodes.push(
+        <strong key={keyIndex++} className="font-semibold text-text-primary">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      nodes.push(
+        <code
+          key={keyIndex++}
+          className="rounded-md border border-border/60 bg-surface px-1.5 py-0.5 font-mono text-[0.8em] text-text-primary"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith("[")) {
+      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+      if (linkMatch) {
+        const [, label, rawHref] = linkMatch;
+        const safeHref = sanitizeHref(rawHref);
+        if (safeHref) {
+          nodes.push(
+            <a
+              key={keyIndex++}
+              href={safeHref}
+              target={safeHref.startsWith("/") ? undefined : "_blank"}
+              rel={safeHref.startsWith("/") ? undefined : "noopener noreferrer"}
+              className="font-medium text-accent underline decoration-accent/50 underline-offset-2 transition-colors hover:decoration-accent"
+            >
+              {label}
+            </a>,
+          );
+        } else {
+          nodes.push(label);
+        }
+      } else {
+        nodes.push(token);
+      }
+    }
+
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes.map((node, i) => <Fragment key={i}>{node}</Fragment>);
+}
 
 export function SafeMarkdown({ content }: { content: string }) {
   const lines = sanitizeMarkdownLines(content);
@@ -9,10 +85,14 @@ export function SafeMarkdown({ content }: { content: string }) {
         const trimmed = line.trim();
         if (!trimmed) return null;
 
+        if (trimmed === "---" || trimmed === "***") {
+          return <hr key={index} className="my-2 border-border/60" />;
+        }
+
         if (trimmed.startsWith("### ")) {
           return (
             <h4 key={index} className="pt-2 text-sm font-semibold text-text-primary">
-              {trimmed.slice(4)}
+              {renderInlineMarkdown(trimmed.slice(4))}
             </h4>
           );
         }
@@ -20,7 +100,7 @@ export function SafeMarkdown({ content }: { content: string }) {
         if (trimmed.startsWith("## ")) {
           return (
             <h3 key={index} className="pt-3 text-base font-semibold text-text-primary">
-              {trimmed.slice(3)}
+              {renderInlineMarkdown(trimmed.slice(3))}
             </h3>
           );
         }
@@ -28,7 +108,7 @@ export function SafeMarkdown({ content }: { content: string }) {
         if (trimmed.startsWith("# ")) {
           return (
             <h2 key={index} className="pt-3 text-lg font-semibold text-text-primary">
-              {trimmed.slice(2)}
+              {renderInlineMarkdown(trimmed.slice(2))}
             </h2>
           );
         }
@@ -40,12 +120,12 @@ export function SafeMarkdown({ content }: { content: string }) {
                 className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
                 aria-hidden="true"
               />
-              <span>{trimmed.slice(2)}</span>
+              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
             </div>
           );
         }
 
-        return <p key={index}>{trimmed}</p>;
+        return <p key={index}>{renderInlineMarkdown(trimmed)}</p>;
       })}
     </div>
   );
