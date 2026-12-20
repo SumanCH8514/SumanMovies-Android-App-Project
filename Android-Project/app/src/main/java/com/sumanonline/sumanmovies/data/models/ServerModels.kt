@@ -20,6 +20,7 @@ enum class StreamingServer(
     KISSJAV("kissjav", "KissJAV", "18+ MP4"),
     VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2"),
     ALLMOVIESHUB("allmovieshub", "AllMoviesHub", "R2 / PixelDrain"),
+    VEGAMOVIES9("vegamovies9", "VegaMovies9", "GDFlix / Direct"),
     MICROTV("microtv", "MicroTV", "Short Stories");
 
     companion object {

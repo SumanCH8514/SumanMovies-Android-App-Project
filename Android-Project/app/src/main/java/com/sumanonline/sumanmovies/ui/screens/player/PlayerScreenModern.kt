@@ -34,6 +34,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,6 +53,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -408,75 +410,95 @@ private fun DoubleTapSeekOverlay(
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = showRewind,
-            enter = fadeIn() + scaleIn(initialScale = 0.82f),
-            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            enter = fadeIn(tween(150)) + slideInHorizontally(tween(180)) { -it / 4 },
+            exit = fadeOut(tween(240)) + slideOutHorizontally(tween(220)) { -it / 5 },
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .fillMaxWidth(0.42f)
+                .fillMaxWidth(0.34f)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topEndPercent = 100, bottomEndPercent = 100))
-                    .background(Color.White.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FastRewind,
-                        contentDescription = "Rewind",
-                        tint = Color.White,
-                        modifier = Modifier.size(44.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "-${rewindSeconds}s",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            SeekEdgeArcOverlay(
+                isForward = false,
+                seconds = rewindSeconds
+            )
         }
 
         AnimatedVisibility(
             visible = showForward,
-            enter = fadeIn() + scaleIn(initialScale = 0.82f),
-            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            enter = fadeIn(tween(150)) + slideInHorizontally(tween(180)) { it / 4 },
+            exit = fadeOut(tween(240)) + slideOutHorizontally(tween(220)) { it / 5 },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.42f)
+                .fillMaxWidth(0.34f)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStartPercent = 100, bottomStartPercent = 100))
-                    .background(Color.White.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FastForward,
-                        contentDescription = "Forward",
-                        tint = Color.White,
-                        modifier = Modifier.size(44.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "+${forwardSeconds}s",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+            SeekEdgeArcOverlay(
+                isForward = true,
+                seconds = forwardSeconds
+            )
+        }
+    }
+}
+
+@Composable
+private fun SeekEdgeArcOverlay(
+    isForward: Boolean,
+    seconds: Int
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val path = androidx.compose.ui.graphics.Path().apply {
+                if (isForward) {
+                    moveTo(w, 0f)
+                    lineTo(w * 0.62f, 0f)
+                    quadraticBezierTo(-w * 0.18f, h / 2f, w * 0.62f, h)
+                    lineTo(w, h)
+                    close()
+                } else {
+                    moveTo(0f, 0f)
+                    lineTo(w * 0.38f, 0f)
+                    quadraticBezierTo(w * 1.18f, h / 2f, w * 0.38f, h)
+                    lineTo(0f, h)
+                    close()
                 }
+            }
+            drawPath(
+                path = path,
+                color = Color.Black.copy(alpha = 0.34f)
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(horizontal = 42.dp)
+        ) {
+            Icon(
+                imageVector = if (isForward) Icons.Default.FastForward else Icons.Default.FastRewind,
+                contentDescription = if (isForward) "Forward" else "Rewind",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            AnimatedContent(
+                targetState = "${seconds}s",
+                transitionSpec = {
+                    (fadeIn(tween(110)) + scaleIn(initialScale = 0.88f, animationSpec = tween(110))) togetherWith
+                        (fadeOut(tween(90)) + scaleOut(targetScale = 0.92f, animationSpec = tween(90)))
+                },
+                label = "seek_seconds_label"
+            ) { text ->
+                Text(
+                    text = text,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.2.sp
+                )
             }
         }
     }
@@ -547,11 +569,16 @@ fun MoviePlayerScreen(
     var isSpeedDialogOpen by remember { mutableStateOf(false) }
     var isPlayerSettingsOpen by remember { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
-    val resizeModes = listOf(
-        AspectRatioFrameLayout.RESIZE_MODE_FIT,
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-        AspectRatioFrameLayout.RESIZE_MODE_FILL
-    )
+    var resizeHudVisible by remember { mutableStateOf(false) }
+    var resizeHudTrigger by remember { mutableIntStateOf(0) }
+    val resizeOptions = remember { PlayerResizeOption.entries }
+    LaunchedEffect(resizeHudTrigger) {
+        if (resizeHudTrigger > 0) {
+            resizeHudVisible = true
+            delay(1200L)
+            resizeHudVisible = false
+        }
+    }
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val subFontSizeSp by viewModel.preferencesManager.subtitleFontSizeSp.collectAsState()
@@ -605,8 +632,13 @@ fun MoviePlayerScreen(
         }
     }
 
-    LaunchedEffect(resizeModeIndex) {
-        playerViewRef?.resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
+    LaunchedEffect(resizeModeIndex, playerViewRef) {
+        val option = resizeOptions[resizeModeIndex % resizeOptions.size]
+        playerViewRef?.let { pv ->
+            pv.resizeMode = option.exoResizeMode
+            pv.scaleX = option.scaleFactor
+            pv.scaleY = option.scaleFactor
+        }
     }
 
     LaunchedEffect(
@@ -702,7 +734,7 @@ fun MoviePlayerScreen(
                     PlayerView(ctx).apply {
                         player = viewModel.playerManager.getPlayer()
                         useController = false
-                        resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
+                        resizeMode = resizeOptions[resizeModeIndex % resizeOptions.size].exoResizeMode
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1154,15 +1186,14 @@ fun MoviePlayerScreen(
 
                             IconButton(
                                 onClick = {
-                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                                    resizeModeIndex = (resizeModeIndex + 1) % resizeOptions.size
+                                    resizeHudTrigger++
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AspectRatio,
-                                    contentDescription = "Aspect Ratio",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
+                                PlayerResizeModeIcon(
+                                    option = resizeOptions[resizeModeIndex % resizeOptions.size],
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -1352,6 +1383,11 @@ fun MoviePlayerScreen(
 
         GestureFeedbackOverlay(state = gestureHolder.uiState)
 
+        ResizeModeFeedbackOverlay(
+            visible = resizeHudVisible,
+            option = resizeOptions[resizeModeIndex % resizeOptions.size]
+        )
+
         DrawersAndDialogs(
             viewModel = viewModel,
             isSpeedDialogOpen = isSpeedDialogOpen,
@@ -1392,11 +1428,16 @@ fun SeriesPlayerScreen(
     var isSpeedDialogOpen by remember { mutableStateOf(false) }
     var isPlayerSettingsOpen by remember { mutableStateOf(false) }
     var resizeModeIndex by remember { mutableIntStateOf(0) }
-    val resizeModes = listOf(
-        AspectRatioFrameLayout.RESIZE_MODE_FIT,
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-        AspectRatioFrameLayout.RESIZE_MODE_FILL
-    )
+    var resizeHudVisible by remember { mutableStateOf(false) }
+    var resizeHudTrigger by remember { mutableIntStateOf(0) }
+    val resizeOptions = remember { PlayerResizeOption.entries }
+    LaunchedEffect(resizeHudTrigger) {
+        if (resizeHudTrigger > 0) {
+            resizeHudVisible = true
+            delay(1200L)
+            resizeHudVisible = false
+        }
+    }
 
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
     val subFontSizeSp by viewModel.preferencesManager.subtitleFontSizeSp.collectAsState()
@@ -1484,8 +1525,13 @@ fun SeriesPlayerScreen(
         }
     }
 
-    LaunchedEffect(resizeModeIndex) {
-        playerViewRef?.resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
+    LaunchedEffect(resizeModeIndex, playerViewRef) {
+        val option = resizeOptions[resizeModeIndex % resizeOptions.size]
+        playerViewRef?.let { pv ->
+            pv.resizeMode = option.exoResizeMode
+            pv.scaleX = option.scaleFactor
+            pv.scaleY = option.scaleFactor
+        }
     }
 
     LaunchedEffect(
@@ -1583,7 +1629,7 @@ fun SeriesPlayerScreen(
                     PlayerView(ctx).apply {
                         player = viewModel.playerManager.getPlayer()
                         useController = false
-                        resizeMode = resizeModes[resizeModeIndex % resizeModes.size]
+                        resizeMode = resizeOptions[resizeModeIndex % resizeOptions.size].exoResizeMode
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -2128,15 +2174,14 @@ fun SeriesPlayerScreen(
 
                             IconButton(
                                 onClick = {
-                                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
+                                    resizeModeIndex = (resizeModeIndex + 1) % resizeOptions.size
+                                    resizeHudTrigger++
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.AspectRatio,
-                                    contentDescription = "Aspect Ratio",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(19.dp)
+                                PlayerResizeModeIcon(
+                                    option = resizeOptions[resizeModeIndex % resizeOptions.size],
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
 
@@ -2714,6 +2759,11 @@ fun SeriesPlayerScreen(
         )
 
         GestureFeedbackOverlay(state = gestureHolder.uiState)
+
+        ResizeModeFeedbackOverlay(
+            visible = resizeHudVisible,
+            option = resizeOptions[resizeModeIndex % resizeOptions.size]
+        )
 
         DrawersAndDialogs(
             viewModel = viewModel,
@@ -5854,6 +5904,147 @@ private fun normalizeCompactQualityBadge(rawQuality: String, fallbackBucket: Str
         fallbackBucket.isNotBlank() -> fallbackBucket
         rawQuality.isNotBlank() -> rawQuality.replace(Regex("""(?i)\s*(full\s*hd|ultra\s*hd|fhd|uhd|hd|sd)\b"""), "").trim().ifBlank { "HD" }
         else -> "HD"
+    }
+}
+
+@OptIn(UnstableApi::class)
+private enum class PlayerResizeOption(
+    val label: String,
+    val exoResizeMode: Int,
+    val scaleFactor: Float
+) {
+    FIT_TO_SCREEN("FIT TO SCREEN", AspectRatioFrameLayout.RESIZE_MODE_FIT, 1f),
+    STRETCH("STRETCH", AspectRatioFrameLayout.RESIZE_MODE_FILL, 1f),
+    CROP("CROP", AspectRatioFrameLayout.RESIZE_MODE_ZOOM, 1f),
+    PERCENT_100("100%", AspectRatioFrameLayout.RESIZE_MODE_FIT, 0.84f)
+}
+
+@Composable
+private fun PlayerResizeModeIcon(
+    option: PlayerResizeOption,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White
+) {
+    AnimatedContent(
+        targetState = option,
+        transitionSpec = {
+            (fadeIn(tween(120)) + scaleIn(initialScale = 0.82f, animationSpec = tween(120))) togetherWith
+                (fadeOut(tween(100)) + scaleOut(targetScale = 0.86f, animationSpec = tween(100)))
+        },
+        label = "resize_icon_swap"
+    ) { mode ->
+        androidx.compose.foundation.Canvas(modifier = modifier) {
+            val stroke = 1.7.dp.toPx()
+            val w = size.width
+            val h = size.height
+            val padX = w * 0.08f
+            val padY = h * 0.14f
+            val rectW = w - padX * 2f
+            val rectH = h - padY * 2f
+            val corner = androidx.compose.ui.geometry.CornerRadius(2.4.dp.toPx(), 2.4.dp.toPx())
+            val style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke)
+
+            drawRoundRect(
+                color = tint,
+                topLeft = androidx.compose.ui.geometry.Offset(padX, padY),
+                size = androidx.compose.ui.geometry.Size(rectW, rectH),
+                cornerRadius = corner,
+                style = style
+            )
+
+            when (mode) {
+                PlayerResizeOption.FIT_TO_SCREEN -> {
+                    val cy = h / 2f
+                    val leftTip = padX + rectW * 0.18f
+                    val rightTip = padX + rectW * 0.82f
+                    val ah = rectH * 0.22f
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(leftTip, cy), androidx.compose.ui.geometry.Offset(rightTip, cy), stroke)
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(leftTip + ah * 0.9f, cy - ah)
+                        lineTo(leftTip, cy)
+                        lineTo(leftTip + ah * 0.9f, cy + ah)
+                        moveTo(rightTip - ah * 0.9f, cy - ah)
+                        lineTo(rightTip, cy)
+                        lineTo(rightTip - ah * 0.9f, cy + ah)
+                    }
+                    drawPath(p, tint, style = style)
+                }
+                PlayerResizeOption.STRETCH -> {
+                    val cx = w / 2f
+                    val cy = h / 2f
+                    val lx = padX + rectW * 0.16f
+                    val rx = padX + rectW * 0.84f
+                    val ty = padY + rectH * 0.18f
+                    val by = padY + rectH * 0.82f
+                    val ah = rectH * 0.16f
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(lx, cy), androidx.compose.ui.geometry.Offset(rx, cy), stroke * 0.9f)
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(cx, ty), androidx.compose.ui.geometry.Offset(cx, by), stroke * 0.9f)
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(lx + ah, cy - ah * 0.8f)
+                        lineTo(lx, cy)
+                        lineTo(lx + ah, cy + ah * 0.8f)
+                        moveTo(rx - ah, cy - ah * 0.8f)
+                        lineTo(rx, cy)
+                        lineTo(rx - ah, cy + ah * 0.8f)
+                        moveTo(cx - ah * 0.8f, ty + ah)
+                        lineTo(cx, ty)
+                        lineTo(cx + ah * 0.8f, ty + ah)
+                        moveTo(cx - ah * 0.8f, by - ah)
+                        lineTo(cx, by)
+                        lineTo(cx + ah * 0.8f, by - ah)
+                    }
+                    drawPath(p, tint, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke * 0.9f))
+                }
+                PlayerResizeOption.CROP -> {
+                    val innerPadX = rectW * 0.18f
+                    val innerPadY = rectH * 0.22f
+                    drawRect(
+                        color = tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(padX + innerPadX, padY + innerPadY),
+                        size = androidx.compose.ui.geometry.Size(rectW - innerPadX * 2f, rectH - innerPadY * 2f),
+                        style = style
+                    )
+                }
+                PlayerResizeOption.PERCENT_100 -> {
+                    val innerW = rectW * 0.44f
+                    val innerH = rectH * 0.46f
+                    drawRoundRect(
+                        color = tint,
+                        topLeft = androidx.compose.ui.geometry.Offset((w - innerW) / 2f, (h - innerH) / 2f),
+                        size = androidx.compose.ui.geometry.Size(innerW, innerH),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.ResizeModeFeedbackOverlay(
+    visible: Boolean,
+    option: PlayerResizeOption
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.92f, animationSpec = tween(140)),
+        exit = fadeOut(tween(260)) + scaleOut(targetScale = 0.96f, animationSpec = tween(240)),
+        modifier = Modifier.align(Alignment.Center)
+    ) {
+        Text(
+            text = option.label,
+            color = Color.White,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    offset = androidx.compose.ui.geometry.Offset(0f, 3f),
+                    blurRadius = 10f
+                )
+            )
+        )
     }
 }
 

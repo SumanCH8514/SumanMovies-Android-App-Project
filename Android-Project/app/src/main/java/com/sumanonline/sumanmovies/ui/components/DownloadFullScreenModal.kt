@@ -397,6 +397,7 @@ fun DownloadFullScreenModal(
                             StreamingServer.NXSHA -> "Nxsha"
                             StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
                             StreamingServer.MICROTV -> "MicroTV"
+                            StreamingServer.VEGAMOVIES9 -> "VegaMovies9"
                         }
 
                         Row(

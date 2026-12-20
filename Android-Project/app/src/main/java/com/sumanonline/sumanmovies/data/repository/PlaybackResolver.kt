@@ -20,6 +20,7 @@ import com.sumanonline.sumanmovies.data.remote.microtv.MicroTvMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
+import com.sumanonline.sumanmovies.data.remote.vegamovies9.VegaMovies9Client
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
 import com.sumanonline.sumanmovies.util.MediaMatcher
 import com.sumanonline.sumanmovies.util.StreamHealthValidator
@@ -91,7 +92,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.MICROTV) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.VEGAMOVIES9 || server == StreamingServer.MICROTV) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -111,6 +112,12 @@ class PlaybackResolver(
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(title, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.ALLMOVIESHUB -> AllMoviesHubClient.resolve(
                         providerId.orEmpty(), title, releaseYear, season, episode, tracker, forceRefresh
+                    ) to emptyList<SubtitleTrack>()
+                    StreamingServer.VEGAMOVIES9 -> VegaMovies9Client.resolveStreamsForItem(
+                        itemId = providerId.orEmpty(),
+                        title = title,
+                        episode = if (episode > 0) episode else 1,
+                        tracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.MICROTV -> resolveMicroTv(providerId, tracker)
                 }

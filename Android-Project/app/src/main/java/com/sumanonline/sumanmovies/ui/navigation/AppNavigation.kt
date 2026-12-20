@@ -765,7 +765,15 @@ fun AppNavigation(
                             }
                         }
                     )
-                    VegaMovies9Screen(catalog, onBack = { navController.popBackStack() })
+                    VegaMovies9Screen(
+                        viewModel = catalog,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.VEGAMOVIES9)
+                            launchPlayer(context, item, server = StreamingServer.VEGAMOVIES9)
+                        }
+                    )
                 }
 
                 composable(Screen.AllMoviesHub.route) { backStackEntry ->
