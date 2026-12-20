@@ -35,7 +35,34 @@ data class TmdbGenresResponse(
 
 data class TmdbCompanyDto(
     val id: Int,
-    val name: String
+    val name: String,
+    @SerializedName("logo_path") val logoPath: String? = null
+)
+
+data class TmdbReleaseDateEntryDto(
+    val certification: String? = null
+)
+
+data class TmdbReleaseDateCountryDto(
+    @SerializedName("iso_3166_1") val iso31661: String? = null,
+    @SerializedName("release_dates") val releaseDates: List<TmdbReleaseDateEntryDto>? = null
+)
+
+data class TmdbReleaseDatesResponseDto(
+    val results: List<TmdbReleaseDateCountryDto>? = null
+)
+
+data class TmdbContentRatingEntryDto(
+    @SerializedName("iso_3166_1") val iso31661: String? = null,
+    val rating: String? = null
+)
+
+data class TmdbContentRatingsResponseDto(
+    val results: List<TmdbContentRatingEntryDto>? = null
+)
+
+data class TmdbExternalIdsDto(
+    @SerializedName("imdb_id") val imdbId: String? = null
 )
 
 data class TmdbVideoDto(
@@ -43,7 +70,8 @@ data class TmdbVideoDto(
     val key: String,
     val name: String,
     val site: String,
-    val type: String
+    val type: String,
+    @SerializedName("official") val official: Boolean = false
 )
 
 data class TmdbVideosDto(
@@ -91,6 +119,11 @@ data class TmdbMovieDetailsDto(
     val similar: TmdbPagedResponse<TmdbMovieDto>?,
     val recommendations: TmdbPagedResponse<TmdbMovieDto>?,
     @SerializedName("production_companies") val productionCompanies: List<TmdbCompanyDto>?,
+    val networks: List<TmdbCompanyDto>? = null,
+    @SerializedName("imdb_id") val imdbId: String? = null,
+    @SerializedName("release_dates") val releaseDates: TmdbReleaseDatesResponseDto? = null,
+    @SerializedName("content_ratings") val contentRatings: TmdbContentRatingsResponseDto? = null,
+    @SerializedName("external_ids") val externalIds: TmdbExternalIdsDto? = null,
     val videos: TmdbVideosDto?,
     val images: TmdbImagesDto? = null
 )

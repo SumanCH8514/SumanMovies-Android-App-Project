@@ -31,7 +31,17 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         previousScreenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val initMediaId = intent.getStringExtra("EXTRA_MEDIA_ID") ?: ""
+        val initStreamProvider = intent.getStringExtra("EXTRA_STREAM_PROVIDER")
+        val initServerName = intent.getStringExtra("EXTRA_SERVER_NAME")
+        val isMicroTvLaunch = initServerName.equals("MICROTV", ignoreCase = true) ||
+            initStreamProvider.equals("microtv", ignoreCase = true) ||
+            initMediaId.startsWith("microtv:", ignoreCase = true)
+        requestedOrientation = if (isMicroTvLaunch) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
 
         volumeControlStream = AudioManager.STREAM_MUSIC
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -143,10 +153,18 @@ class PlayerActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(
                 playbackState.videoDisplayAspectRatio,
                 currentVideoKey,
-                castState.isCasting
+                castState.isCasting,
+                isMicroTvLaunch
             ) {
                 val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) isInPictureInPictureMode else false
                 if (castState.isCasting || inPip || hasUserOverriddenOrientation || hasAppliedAutoOrientationForVideo) {
+                    return@LaunchedEffect
+                }
+                if (isMicroTvLaunch) {
+                    hasAppliedAutoOrientationForVideo = true
+                    if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT) {
+                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    }
                     return@LaunchedEffect
                 }
                 val hint = VideoOrientationHelper.classifyVideoOrientation(playbackState.videoDisplayAspectRatio)

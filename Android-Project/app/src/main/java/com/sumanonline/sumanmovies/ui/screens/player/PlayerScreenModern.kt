@@ -952,6 +952,17 @@ fun MoviePlayerScreen(
                 val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
                     configuration.screenWidthDp < 600
                 val bottomControlsScrollState = rememberScrollState()
+                val isMicroTvPlayback = uiState.selectedServer == StreamingServer.MICROTV ||
+                    uiState.mediaId.startsWith("microtv:", ignoreCase = true)
+                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber) {
+                    mutableStateOf(false)
+                }
+                LaunchedEffect(isMicroTvPlayback, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
+                    if (isMicroTvPlayback && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
+                        hasAutoScrolledMicroTv = true
+                        bottomControlsScrollState.scrollTo(bottomControlsScrollState.maxValue)
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -1824,6 +1835,17 @@ fun SeriesPlayerScreen(
                 val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
                     configuration.screenWidthDp < 600
                 val bottomControlsScrollState = rememberScrollState()
+                val isMicroTvPlayback = uiState.selectedServer == StreamingServer.MICROTV ||
+                    uiState.mediaId.startsWith("microtv:", ignoreCase = true)
+                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber) {
+                    mutableStateOf(false)
+                }
+                LaunchedEffect(isMicroTvPlayback, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
+                    if (isMicroTvPlayback && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
+                        hasAutoScrolledMicroTv = true
+                        bottomControlsScrollState.scrollTo(bottomControlsScrollState.maxValue)
+                    }
+                }
 
                 Column(
                     modifier = Modifier

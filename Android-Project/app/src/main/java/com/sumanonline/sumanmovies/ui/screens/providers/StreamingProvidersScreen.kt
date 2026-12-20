@@ -109,6 +109,8 @@ private data class ProviderInfo(
 @Composable
 fun StreamingProvidersScreen(
     onBack: () -> Unit,
+    onNavigateToVegaMovies9: () -> Unit,
+    onNavigateToAllMoviesHub: () -> Unit,
     onNavigateToPlay4U: () -> Unit,
     onNavigateToMovieBox: () -> Unit,
     onNavigateToLiveTv: () -> Unit,
@@ -124,11 +126,14 @@ fun StreamingProvidersScreen(
     onNavigateToJapanJav: (() -> Unit)? = null,
     onNavigateToKissJav: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
+    onNavigateToMicroTv: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
     showBackButton: Boolean = true,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    // Snapshot once per visit so a tap never moves a chip or card mid-interaction.
+    val usage = remember(context) { ProviderUsage(context.applicationContext) }
     val reduceMotion = remember(context) {
         try {
             Settings.Global.getFloat(
@@ -212,16 +217,15 @@ fun StreamingProvidersScreen(
         label = "statusDotScale"
     )
 
-    val filterOptions = remember(showExplicitContent) {
+    val filterOptions = remember(showExplicitContent, usage) {
         buildList {
-            add("All")
             add("Movies")
             add("Web Series")
             add("Anime")
             add("K-Drama")
             add("TV")
             if (showExplicitContent) add("18+")
-        }
+        }.let { usage.ranking.filters(it) }
     }
     var selectedFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
@@ -232,7 +236,7 @@ fun StreamingProvidersScreen(
         }
     }
 
-    val providers = remember(showExplicitContent) {
+    val providers = remember(showExplicitContent, usage) {
         buildList {
             addAll(
                 listOf(
@@ -265,7 +269,7 @@ fun StreamingProvidersScreen(
                     ),
                     ProviderInfo(
                         id = "kmdl",
-                        name = "KMDL",
+                        name = "Korean Drama/Movies Watch",
                         subtitle = "Cloud MKV",
                         icon = Icons.Default.Cloud,
                         categories = setOf("Movies", "Web Series", "K-Drama"),
@@ -339,6 +343,33 @@ fun StreamingProvidersScreen(
                         onAction = { onNavigateToVegaMoviez?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
+                        id = "vegamovies9",
+                        name = "VegaMovies9",
+                        subtitle = "Movies, series, anime & multi-audio titles",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Movies", "Web Series", "Anime", "K-Drama"),
+                        searchKeywords = "vega movies 9 vegamovies9 hindi dual audio korean japanese",
+                        onAction = onNavigateToVegaMovies9
+                    ),
+                    ProviderInfo(
+                        id = "allmovieshub",
+                        name = "AllMoviesHub",
+                        subtitle = "Movies & series · R2 and PixelDrain",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Movies", "Web Series", "K-Drama"),
+                        searchKeywords = "allmovieshub all movies hub bollydrive gdflix pixeldrain dual audio hindi korean",
+                        onAction = onNavigateToAllMoviesHub
+                    ),
+                    ProviderInfo(
+                        id = "microtv",
+                        name = "Short MicroTV Stories",
+                        subtitle = "Short vertical stories · Direct MP4",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Movies", "Web Series"),
+                        searchKeywords = "microtv short microtv stories vertical drama hindi reels full episode",
+                        onAction = { onNavigateToMicroTv?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
                         id = "iptv",
                         name = "IpTV",
                         subtitle = "500+ HD channels · Sports & news",
@@ -392,7 +423,7 @@ fun StreamingProvidersScreen(
                     )
                 )
             }
-        }
+        }.let { usage.ranking.providers(it, ProviderInfo::id) }
     }
 
     val filteredProviders = remember(providers, selectedFilter, searchQuery) {
@@ -578,6 +609,7 @@ fun StreamingProvidersScreen(
                     }
             ) {
                 LazyRow(
+                    state = remember(filterOptions) { androidx.compose.foundation.lazy.LazyListState() },
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -629,7 +661,12 @@ fun StreamingProvidersScreen(
                                 .clickable(
                                     interactionSource = chipInteraction,
                                     indication = null
-                                ) { selectedFilter = filter }
+                                ) {
+                                    if (filter != selectedFilter) {
+                                        usage.recordFilter(filter)
+                                        selectedFilter = filter
+                                    }
+                                }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -725,6 +762,7 @@ fun StreamingProvidersScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = remember(providers) { androidx.compose.foundation.lazy.LazyListState() },
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -737,6 +775,10 @@ fun StreamingProvidersScreen(
                         itemsIndexed(displayList, key = { _, p -> p.id }) { index, provider ->
                             ProviderListCard(
                                 provider = provider,
+                                onOpen = {
+                                    usage.recordProvider(provider.id)
+                                    provider.onAction()
+                                },
                                 index = index,
                                 filterKey = "$activeFilter|$activeQuery",
                                 accent = accent,
@@ -757,6 +799,7 @@ fun StreamingProvidersScreen(
 @Composable
 private fun ProviderListCard(
     provider: ProviderInfo,
+    onOpen: () -> Unit,
     index: Int,
     filterKey: String,
     accent: Color,
@@ -827,7 +870,7 @@ private fun ProviderListCard(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = provider.onAction
+                onClick = onOpen
             )
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -863,7 +906,7 @@ private fun ProviderListCard(
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 

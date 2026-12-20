@@ -44,14 +44,14 @@ import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 
-private sealed interface ReleaseNoteBlock {
+internal sealed interface ReleaseNoteBlock {
     data class Heading(val text: String, val level: Int) : ReleaseNoteBlock
     data class Bullet(val text: String, val indentLevel: Int) : ReleaseNoteBlock
     data class Paragraph(val text: String) : ReleaseNoteBlock
     data object Divider : ReleaseNoteBlock
 }
 
-private fun parseReleaseNotesBlocks(raw: String): List<ReleaseNoteBlock> {
+internal fun parseReleaseNotesBlocks(raw: String): List<ReleaseNoteBlock> {
     val blocks = mutableListOf<ReleaseNoteBlock>()
     val lines = raw.replace("\r\n", "\n").split("\n")
     val tableAlignRegex = Regex("""^\|?(\s*:?-{2,}:?\s*\|)+\s*$""")
@@ -227,54 +227,7 @@ fun UpdateAvailableDialog(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             blocks.forEach { block ->
-                                when (block) {
-                                    is ReleaseNoteBlock.Heading -> {
-                                        Text(
-                                            text = formatInlineMarkdown(block.text, TextPrimary, accent),
-                                            color = TextPrimary,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = if (block.level <= 2) 13.sp else 12.5.sp,
-                                            lineHeight = 18.sp
-                                        )
-                                    }
-                                    is ReleaseNoteBlock.Bullet -> {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = if (block.indentLevel > 0) 12.dp else 0.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Text(
-                                                text = if (block.indentLevel > 0) "◦" else "•",
-                                                color = accent,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = formatInlineMarkdown(block.text, TextPrimary, accent),
-                                                color = TextSecondary,
-                                                fontSize = 12.sp,
-                                                lineHeight = 17.sp,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                    is ReleaseNoteBlock.Paragraph -> {
-                                        Text(
-                                            text = formatInlineMarkdown(block.text, TextPrimary, accent),
-                                            color = TextMuted,
-                                            fontSize = 12.sp,
-                                            lineHeight = 17.sp
-                                        )
-                                    }
-                                    ReleaseNoteBlock.Divider -> {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(vertical = 2.dp),
-                                            color = BorderDark
-                                        )
-                                    }
-                                }
+                                ReleaseNoteContent(block, accent)
                             }
                         }
                     }
@@ -436,4 +389,56 @@ fun UpdateAvailableDialog(
         titleContentColor = TextPrimary,
         textContentColor = TextSecondary
     )
+}
+
+@Composable
+internal fun ReleaseNoteContent(block: ReleaseNoteBlock, accent: Color) {
+    when (block) {
+        is ReleaseNoteBlock.Heading -> {
+            Text(
+                text = formatInlineMarkdown(block.text, TextPrimary, accent),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (block.level <= 2) 13.sp else 12.5.sp,
+                lineHeight = 18.sp
+            )
+        }
+        is ReleaseNoteBlock.Bullet -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = if (block.indentLevel > 0) 12.dp else 0.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = if (block.indentLevel > 0) "◦" else "•",
+                    color = accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = formatInlineMarkdown(block.text, TextPrimary, accent),
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        is ReleaseNoteBlock.Paragraph -> {
+            Text(
+                text = formatInlineMarkdown(block.text, TextPrimary, accent),
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        }
+        ReleaseNoteBlock.Divider -> {
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = BorderDark
+            )
+        }
+    }
 }

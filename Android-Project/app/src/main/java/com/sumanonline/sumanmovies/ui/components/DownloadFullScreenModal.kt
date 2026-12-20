@@ -12,6 +12,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,6 +104,7 @@ data class QualityCategoryMeta(
 )
 
 fun getQualityBucket(stream: StreamSource): String {
+    if (stream.provider == "allmovieshub" && stream.format == "HLS") return "HLS"
     val q = stream.quality.lowercase()
     val c = stream.category.lowercase()
     val t = (stream.title ?: stream.label).lowercase()
@@ -142,6 +145,7 @@ fun DownloadFullScreenModal(
 
     val standardCategories = remember {
         listOf(
+            QualityCategoryMeta("HLS", "HLS", "Online player", "Streaming", Color(0xFF14B8A6), Color(0xFF134E4A).copy(alpha = 0.5f)),
             QualityCategoryMeta("4K", "4K", "Ultra HD (2160p)", "HDR10 / DV", Color(0xFFF59E0B), Color(0xFF78350F).copy(alpha = 0.5f)),
             QualityCategoryMeta("1080p", "1080p", "Full HD", "60FPS BluRay", Color(0xFF10B981), Color(0xFF064E3B).copy(alpha = 0.5f)),
             QualityCategoryMeta("720p", "720p", "HD Standard", "WEB-DL", Color(0xFF3B82F6), Color(0xFF1E3A8A).copy(alpha = 0.5f)),
@@ -189,7 +193,8 @@ fun DownloadFullScreenModal(
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
                 StreamingServer.REANIME,
-                StreamingServer.NXSHA
+                StreamingServer.NXSHA,
+                StreamingServer.ALLMOVIESHUB
             )
         } else {
             listOf(
@@ -197,7 +202,8 @@ fun DownloadFullScreenModal(
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
-                StreamingServer.NXSHA
+                StreamingServer.NXSHA,
+                StreamingServer.ALLMOVIESHUB
             )
         }
     }
@@ -389,6 +395,8 @@ fun DownloadFullScreenModal(
                             StreamingServer.KISSJAV -> "KissJAV"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
+                            StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
+                            StreamingServer.MICROTV -> "MicroTV"
                         }
 
                         Row(
@@ -658,7 +666,7 @@ fun DownloadFullScreenModal(
                             )
 
                             val rawBadge = categoryItems.firstOrNull()?.sourceQualityTag
-                                ?: cat.defaultBadge
+                                ?: if (server == StreamingServer.ALLMOVIESHUB && cat.id != "HLS") "Direct" else cat.defaultBadge
                             val cleanBadge = when {
                                 rawBadge.contains("IMAX", ignoreCase = true) -> "IMAX"
                                 rawBadge.contains("BluRay", ignoreCase = true) -> "BluRay"
@@ -819,7 +827,8 @@ fun DownloadOptionCardV2(
     onDownload: (StreamMirror?) -> Unit,
     onCopyLink: (StreamMirror?) -> Unit
 ) {
-    val displayTitle = stream.getDisplayTitle()
+    val fileInfo = rememberDirectFileInfo(stream)
+    val displayTitle = fileInfo?.name ?: stream.getDisplayTitle()
     val isResolvingThisStream = resolvingStreamUrl != null &&
             (resolvingStreamUrl == stream.url || stream.mirrors.any { it.url == resolvingStreamUrl })
 
@@ -838,14 +847,14 @@ fun DownloadOptionCardV2(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
-                maxLines = 2,
+                maxLines = if (fileInfo != null) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(7.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -872,7 +881,11 @@ fun DownloadOptionCardV2(
                     )
                 }
 
-                val sizeText = stream.getDisplayFileSize()
+                if (fileInfo != null && !stream.mirrorName.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stream.mirrorName.orEmpty(), color = Color(0xFFFCD34D), fontSize = 11.sp)
+                }
+                val sizeText = fileInfo?.size ?: if (stream.provider == "allmovieshub") "" else stream.getDisplayFileSize()
                 if (sizeText.isNotBlank()) {
                     Spacer(modifier = Modifier.width(7.dp))
                     Box(

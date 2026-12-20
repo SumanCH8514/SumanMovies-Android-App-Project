@@ -337,7 +337,8 @@ class CastForegroundService : Service() {
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_sumanmovies)
+            .setColor(0xFFF5A623.toInt())
             .setContentTitle(epSuffix)
             .setContentText("Casting to $deviceName • $timeText")
             .setSubText(if (isPlaying) "Playing on TV" else "Paused on TV")

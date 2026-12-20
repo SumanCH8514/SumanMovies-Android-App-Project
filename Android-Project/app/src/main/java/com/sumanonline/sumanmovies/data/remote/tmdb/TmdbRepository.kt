@@ -721,6 +721,50 @@ class TmdbRepository(
         return "$imageBaseUrl$best"
     }
 
+    private fun mapNetworks(items: List<TmdbCompanyDto>?): List<com.sumanonline.sumanmovies.data.models.NetworkInfo> {
+        if (items.isNullOrEmpty()) return emptyList()
+        return items
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.name.trim().lowercase() }
+            .take(8)
+            .map {
+                com.sumanonline.sumanmovies.data.models.NetworkInfo(
+                    id = it.id,
+                    name = it.name.trim(),
+                    logoUrl = it.logoPath?.takeIf { path -> path.isNotBlank() }?.let { path -> "$imageBaseUrl$path" }
+                )
+            }
+    }
+
+    private fun extractMovieCertification(releaseDates: TmdbReleaseDatesResponseDto?): String? {
+        val countries = releaseDates?.results ?: return null
+        val usCert = countries
+            .firstOrNull { it.iso31661.equals("US", ignoreCase = true) }
+            ?.releaseDates
+            ?.firstOrNull { !it.certification.isNullOrBlank() }
+            ?.certification
+            ?.trim()
+        if (!usCert.isNullOrBlank()) return usCert
+        return countries
+            .asSequence()
+            .flatMap { it.releaseDates.orEmpty().asSequence() }
+            .mapNotNull { it.certification?.trim()?.takeIf { c -> c.isNotBlank() } }
+            .firstOrNull()
+    }
+
+    private fun extractTvCertification(contentRatings: TmdbContentRatingsResponseDto?): String? {
+        val entries = contentRatings?.results ?: return null
+        val usRating = entries
+            .firstOrNull { it.iso31661.equals("US", ignoreCase = true) }
+            ?.rating
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+        if (usRating != null) return usRating
+        return entries
+            .mapNotNull { it.rating?.trim()?.takeIf { r -> r.isNotBlank() } }
+            .firstOrNull()
+    }
+
     suspend fun getMovieDetails(movieId: Int, lang: String = "en-US"): MediaDetails? {
         return try {
             val dto = api.getMovieDetails(movieId, language = lang)
@@ -740,18 +784,13 @@ class TmdbRepository(
                 )
             } ?: emptyList()
 
-            val trailers = dto.videos?.results?.filter { it.site.equals("YouTube", ignoreCase = true) }?.map {
-                com.sumanonline.sumanmovies.data.models.TrailerItem(
-                    id = it.id,
-                    title = it.name,
-                    key = it.key,
-                    site = it.site,
-                    thumbnailUrl = "https://img.youtube.com/vi/${it.key}/hqdefault.jpg"
-                )
-            } ?: emptyList()
+            val trailers = dto.videos.officialTrailers()
 
             val similar = dto.similar?.results?.take(10)?.map { dtoToMediaItem(it, MediaType.MOVIE) } ?: emptyList()
             val recommendations = dto.recommendations?.results?.take(10)?.map { dtoToMediaItem(it, MediaType.MOVIE) } ?: emptyList()
+
+            val movieNetworks = mapNetworks(dto.productionCompanies)
+            val movieCert = extractMovieCertification(dto.releaseDates)
 
             MediaDetails(
                 id = dto.id.toString(),
@@ -762,10 +801,13 @@ class TmdbRepository(
                 mediaType = MediaType.MOVIE,
                 year = dto.releaseDate?.take(4),
                 releaseDate = dto.releaseDate,
+                contentRating = movieCert,
+                imdbId = dto.imdbId?.takeIf { it.isNotBlank() },
                 rating = dto.voteAverage,
                 ratingsCount = dto.voteCount ?: 1992,
                 runtimeMinutes = dto.runtime,
-                productionCompany = dto.productionCompanies?.firstOrNull()?.name ?: "Universal Pictures",
+                productionCompany = dto.productionCompanies?.firstOrNull()?.name,
+                networks = movieNetworks,
                 totalSeasons = null,
                 posterUrl = dto.posterPath?.let { "$imageBaseUrl$it" },
                 backdropUrl = dto.backdropPath?.let { "$backdropBaseUrl$it" },
@@ -812,18 +854,13 @@ class TmdbRepository(
                 )
             } ?: emptyList()
 
-            val trailers = dto.videos?.results?.filter { it.site.equals("YouTube", ignoreCase = true) }?.map {
-                com.sumanonline.sumanmovies.data.models.TrailerItem(
-                    id = it.id,
-                    title = it.name,
-                    key = it.key,
-                    site = it.site,
-                    thumbnailUrl = "https://img.youtube.com/vi/${it.key}/hqdefault.jpg"
-                )
-            } ?: emptyList()
+            val trailers = dto.videos.officialTrailers()
 
             val similar = dto.similar?.results?.take(10)?.map { dtoToMediaItem(it, MediaType.SERIES) } ?: emptyList()
             val recommendations = dto.recommendations?.results?.take(10)?.map { dtoToMediaItem(it, MediaType.SERIES) } ?: emptyList()
+
+            val tvNetworks = mapNetworks(dto.networks).ifEmpty { mapNetworks(dto.productionCompanies) }
+            val tvCert = extractTvCertification(dto.contentRatings)
 
             MediaDetails(
                 id = dto.id.toString(),
@@ -834,10 +871,13 @@ class TmdbRepository(
                 mediaType = MediaType.SERIES,
                 year = dto.firstAirDate?.take(4),
                 releaseDate = dto.firstAirDate,
+                contentRating = tvCert,
+                imdbId = dto.externalIds?.imdbId?.takeIf { it.isNotBlank() },
                 rating = dto.voteAverage,
                 ratingsCount = dto.voteCount ?: 4090,
                 runtimeMinutes = dto.episodeRunTime?.firstOrNull(),
-                productionCompany = dto.productionCompanies?.firstOrNull()?.name ?: "Amazon Studios",
+                productionCompany = dto.networks?.firstOrNull()?.name ?: dto.productionCompanies?.firstOrNull()?.name,
+                networks = tvNetworks,
                 totalSeasons = dto.numberOfSeasons ?: seasons.size,
                 posterUrl = dto.posterPath?.let { "$imageBaseUrl$it" },
                 backdropUrl = dto.backdropPath?.let { "$backdropBaseUrl$it" },

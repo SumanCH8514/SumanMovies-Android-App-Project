@@ -1,7 +1,9 @@
 package com.sumanonline.sumanmovies.data.repository
 
+import com.sumanonline.sumanmovies.data.remote.allmovieshub.AllMoviesHubClient
 import com.sumanonline.sumanmovies.data.download.AppDownloadManager
 import com.sumanonline.sumanmovies.data.local.AppDatabase
+import com.sumanonline.sumanmovies.data.remote.tmdb.matchDetails
 import com.sumanonline.sumanmovies.data.local.entities.DownloadEntity
 import com.sumanonline.sumanmovies.data.local.entities.FavoriteEntity
 import com.sumanonline.sumanmovies.data.local.entities.WatchHistoryEntity
@@ -1129,6 +1131,10 @@ class MediaRepository(
     }
 
     suspend fun getSeasonEpisodesForMedia(mediaId: String, seasonNumber: Int): List<Episode> {
+        if (mediaId.startsWith("allmovieshub:")) {
+            return getDetails(mediaId, MediaType.SERIES)?.seasons.orEmpty()
+                .firstOrNull { it.seasonNumber == seasonNumber }?.episodes.orEmpty()
+        }
         var movieBoxEpisodes: List<Episode> = emptyList()
         if (mediaId.startsWith("moviebox:")) {
             val cleanId = mediaId.removePrefix("moviebox:")
@@ -1307,8 +1313,15 @@ class MediaRepository(
 
     suspend fun getDetails(id: String, type: MediaType): MediaDetails? {
         val cached = itemCache[id]
+        if (id.startsWith("allmovieshub:")) {
+            return try {
+                AllMoviesHubClient.details(id, cached)
+            } catch (_: java.io.IOException) {
+                null
+            }
+        }
         val cleanId = id.removePrefix("play4u:").removePrefix("moviebox:").trim()
-        val tmdbId = id.toIntOrNull() ?: cleanId.toIntOrNull() ?: cached?.tmdbId ?: run {
+        val tmdbId = id.toIntOrNull() ?: cached?.tmdbId?.takeIf { it > 0 } ?: run {
             if (cleanId.startsWith("tt")) {
                 tmdbRepo.findTmdbIdByImdbId(cleanId, type)
             } else null
@@ -1406,17 +1419,8 @@ class MediaRepository(
             val hsDetails = hiStreamClient.getDetails(id)
             if (hsDetails != null) {
                 val tmdbDetails = runCatching {
-                    val searchResults = tmdbRepo.search(hsDetails.title)
-                    val targetYear = hsDetails.year ?: cached?.year
-                    val matched = if (!targetYear.isNullOrBlank()) {
-                        searchResults.firstOrNull { it.year == targetYear && it.mediaType == hsDetails.mediaType }
-                            ?: searchResults.firstOrNull { it.year == targetYear }
-                            ?: searchResults.firstOrNull { it.mediaType == hsDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    } else {
-                        searchResults.firstOrNull { it.mediaType == hsDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    }
+                    val title = cleanTitleForTmdbLookup(hsDetails.title)
+                    val matched = tmdbRepo.search(title).matchDetails(title, hsDetails.mediaType, hsDetails.year ?: cached?.year)
                     matched?.tmdbId?.let { tid ->
                         if (matched.mediaType == MediaType.MOVIE) {
                             tmdbRepo.getMovieDetails(tid)
@@ -1500,17 +1504,8 @@ class MediaRepository(
             val vmDetails = vegaMoviezClient.getDetails(id)
             if (vmDetails != null) {
                 val tmdbDetails = runCatching {
-                    val searchResults = tmdbRepo.search(vmDetails.title)
-                    val targetYear = vmDetails.year ?: cached?.year
-                    val matched = if (!targetYear.isNullOrBlank()) {
-                        searchResults.firstOrNull { it.year == targetYear && it.mediaType == vmDetails.mediaType }
-                            ?: searchResults.firstOrNull { it.year == targetYear }
-                            ?: searchResults.firstOrNull { it.mediaType == vmDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    } else {
-                        searchResults.firstOrNull { it.mediaType == vmDetails.mediaType }
-                            ?: searchResults.firstOrNull()
-                    }
+                    val title = cleanTitleForTmdbLookup(vmDetails.title)
+                    val matched = tmdbRepo.search(title).matchDetails(title, vmDetails.mediaType, vmDetails.year ?: cached?.year)
                     matched?.tmdbId?.let { tid ->
                         if (matched.mediaType == MediaType.MOVIE) {
                             tmdbRepo.getMovieDetails(tid)
@@ -1584,20 +1579,7 @@ class MediaRepository(
         val candidateYear = cached?.year ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(cleanId)?.value
 
         if (candidateTitle.isNotBlank()) {
-            val searchResults = tmdbRepo.search(candidateTitle)
-            val matched = if (!candidateYear.isNullOrBlank()) {
-                searchResults.firstOrNull { it.year == candidateYear && it.mediaType == type && it.title.trim().equals(candidateTitle, ignoreCase = true) }
-                    ?: searchResults.firstOrNull { it.year == candidateYear && it.mediaType == type }
-                    ?: searchResults.firstOrNull { it.title.trim().equals(candidateTitle, ignoreCase = true) && it.mediaType == type }
-                    ?: searchResults.firstOrNull { it.year == candidateYear }
-                    ?: searchResults.firstOrNull { it.mediaType == type }
-                    ?: searchResults.firstOrNull()
-            } else {
-                searchResults.firstOrNull { it.title.trim().equals(candidateTitle, ignoreCase = true) && it.mediaType == type }
-                    ?: searchResults.firstOrNull { it.mediaType == type }
-                    ?: searchResults.firstOrNull()
-            }
-
+            val matched = tmdbRepo.search(candidateTitle).matchDetails(candidateTitle, type, candidateYear)
             if (matched?.tmdbId != null) {
                 val fullDetails = if (matched.mediaType == MediaType.MOVIE) {
                     tmdbRepo.getMovieDetails(matched.tmdbId)

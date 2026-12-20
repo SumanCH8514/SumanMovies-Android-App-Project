@@ -74,7 +74,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.sumanonline.sumanmovies.ui.components.rememberDirectFileInfo
+import com.sumanonline.sumanmovies.data.models.cleanMediaFileName
 import com.sumanonline.sumanmovies.data.models.getDisplayFileSize
+import com.sumanonline.sumanmovies.ui.components.rememberProviderShimmerBrush
 import com.sumanonline.sumanmovies.ui.components.PlayNowButton
 import com.sumanonline.sumanmovies.ui.components.PlayNowStyle
 import androidx.compose.runtime.Composable
@@ -141,6 +147,7 @@ fun DetailsScreen(
     val details = state.details
     val context = LocalContext.current
     var previewScreenshotIndex by remember { mutableStateOf<Int?>(null) }
+    var showTrailersSection by remember(state.details?.id) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -148,28 +155,7 @@ fun DetailsScreen(
             .background(BgDark)
     ) {
         if (state.isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .align(Alignment.TopStart)
-                        .padding(16.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
-                }
-                CircularProgressIndicator(color = accent)
-            }
+            DetailsScreenSkeleton(onBack = onBack)
         } else if (details != null) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -216,17 +202,16 @@ fun DetailsScreen(
                                 )
                         )
 
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .statusBarsPadding()
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             IconButton(
                                 onClick = onBack,
                                 modifier = Modifier
+                                    .align(Alignment.CenterStart)
                                     .size(40.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.55f))
@@ -236,27 +221,6 @@ fun DetailsScreen(
                                     contentDescription = "Back",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.Black.copy(alpha = 0.65f))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "IMDb ",
-                                    color = Color(0xFFF5C518),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = String.format("%.1f", details.rating ?: 8.0f),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold
                                 )
                             }
                         }
@@ -314,37 +278,170 @@ fun DetailsScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        if (details.genres.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = details.genres.take(3).joinToString(" • "),
+                                color = Color(0xFFCBD5E1),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
 
-                        val metaParts = mutableListOf<String>()
-                        details.year?.let { metaParts.add(it) }
-                        details.productionCompany?.let { metaParts.add(it) }
-
-                        if (details.mediaType == MediaType.MOVIE) {
-                            details.runtimeMinutes?.let { dur ->
+                        val durationOrSeasons = if (details.mediaType == MediaType.MOVIE) {
+                            details.runtimeMinutes?.takeIf { it > 0 }?.let { dur ->
                                 val h = dur / 60
                                 val m = dur % 60
-                                metaParts.add(if (h > 0) "${h}h ${m}m" else "${m}m")
+                                if (h > 0) "${h}h ${m}m" else "${m}m"
                             }
                         } else {
                             val seasonsCount = details.totalSeasons ?: details.seasons.size
                             if (seasonsCount > 0) {
-                                metaParts.add(if (seasonsCount == 1) "1 Season" else "$seasonsCount Seasons")
+                                if (seasonsCount == 1) "1 Season" else "$seasonsCount Seasons"
+                            } else null
+                        }
+
+                        val cleanYear = details.year?.trim()?.takeIf { it.isNotBlank() }
+                        val cleanCert = details.contentRating?.trim()?.takeIf { it.isNotBlank() }
+                        val imdbScore = details.imdbRating?.takeIf { it > 0f }
+                        val tmdbScore = details.rating?.takeIf { it > 0f }
+
+                        if (cleanYear != null || cleanCert != null || durationOrSeasons != null || imdbScore != null || tmdbScore != null) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (cleanYear != null) {
+                                    Text(
+                                        text = cleanYear,
+                                        color = TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                if (cleanCert != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(0xFF1A1D24))
+                                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = cleanCert,
+                                            color = Color(0xFFE2E8F0),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                if (durationOrSeasons != null) {
+                                    Text(
+                                        text = durationOrSeasons,
+                                        color = TextSecondary,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+
+                                if (imdbScore != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(0xFFF5C518))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            androidx.compose.foundation.Image(
+                                                painter = androidx.compose.ui.res.painterResource(
+                                                    id = com.sumanonline.sumanmovies.R.drawable.ic_imdb_star
+                                                ),
+                                                contentDescription = "IMDb",
+                                                modifier = Modifier.size(9.dp)
+                                            )
+                                            Text(
+                                                text = "IMDb",
+                                                color = Color.Black,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                letterSpacing = (-0.4).sp,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Text(
+                                            text = String.format(java.util.Locale.US, "%.1f", imdbScore),
+                                            color = TextPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                if (tmdbScore != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(0xFF0D253F))
+                                                .border(0.8.dp, Color(0xFF01B4E4).copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            androidx.compose.foundation.Image(
+                                                painter = androidx.compose.ui.res.painterResource(
+                                                    id = com.sumanonline.sumanmovies.R.drawable.ic_tmdb_mark
+                                                ),
+                                                contentDescription = "TMDB",
+                                                modifier = Modifier
+                                                    .width(13.dp)
+                                                    .height(9.dp)
+                                            )
+                                            Text(
+                                                text = "TMDB",
+                                                color = Color(0xFF90CEA1),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                letterSpacing = 0.2.sp,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Text(
+                                            text = String.format(java.util.Locale.US, "%.1f", tmdbScore),
+                                            color = TextPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
-
-                        if (details.genres.isNotEmpty()) {
-                            metaParts.add(details.genres.take(2).joinToString(" & "))
-                        }
-
-                        Text(
-                            text = metaParts.joinToString(" • "),
-                            color = TextSecondary,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
 
                         Spacer(modifier = Modifier.height(12.dp))
 
@@ -432,22 +529,14 @@ fun DetailsScreen(
                                     icon = Icons.Default.Movie,
                                     label = "Trailer",
                                     onClick = {
-                                        val trailer = details.trailers.firstOrNull()
-                                        if (trailer != null) {
-                                            val item = MediaItem(
-                                                id = "trailer-${trailer.id}",
-                                                title = "${details.title} (Trailer)",
-                                                posterUrl = trailer.thumbnailUrl ?: details.posterUrl,
-                                                mediaType = MediaType.MOVIE
-                                            )
-                                            val trailerStream = StreamSource(
-                                                quality = "HD",
-                                                format = "MP4",
-                                                url = "https://www.youtube.com/watch?v=${trailer.key}",
-                                                label = "Trailer",
-                                                provider = "YouTube"
-                                            )
-                                            onPlay(item, trailerStream, null, listOf(trailerStream), emptyList())
+                                        if (details.trailers.isNotEmpty()) {
+                                            showTrailersSection = !showTrailersSection
+                                        } else {
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "No trailers available for this title",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
                                         }
                                     }
                                 )
@@ -561,6 +650,37 @@ fun DetailsScreen(
                                     onSwitchServer = { srv -> viewModel.switchToFallbackServer(srv) },
                                     modifier = Modifier.padding(top = 10.dp)
                                 )
+                            }
+                        }
+                    }
+                }
+
+                if (details.networks.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(22.dp))
+
+                        Text(
+                            text = "Networks",
+                            color = TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(
+                                items = details.networks,
+                                key = { "${it.id}_${it.name}" }
+                            ) { network ->
+                                NetworkLogoCard(network = network)
                             }
                         }
                     }
@@ -713,84 +833,171 @@ fun DetailsScreen(
                             }
                         }
                     }
-                } else if (!details.id.startsWith("japanjav:") && !details.id.startsWith("kissjav:")) {
+                } else if (!details.id.startsWith("japanjav:") && !details.id.startsWith("kissjav:") && details.trailers.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(26.dp))
-
-                        Text(
-                            text = "Trailers & Teasers",
-                            color = TextPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        val trailersList = if (details.trailers.isNotEmpty()) {
-                            details.trailers
-                        } else {
-                            listOf(
-                                TrailerItem("t1", "Official Trailer", "key1", "YouTube", details.backdropUrl),
-                                TrailerItem("t2", "SDCC Teaser", "key2", "YouTube", details.posterUrl)
-                            )
-                        }
-
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        AnimatedVisibility(
+                            visible = showTrailersSection,
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
                         ) {
-                            items(trailersList) { tr ->
-                                Column(
-                                    modifier = Modifier
-                                        .width(210.dp)
-                                        .clickable { }
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(210.dp)
-                                            .height(118.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(CardDark)
-                                    ) {
-                                        val thumb = tr.thumbnailUrl ?: details.backdropUrl
-                                        if (!thumb.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = thumb,
-                                                contentDescription = tr.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Spacer(modifier = Modifier.height(26.dp))
 
-                                        Box(
+                                Text(
+                                    text = "Trailers & Teasers",
+                                    color = TextPrimary,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(details.trailers) { tr ->
+                                        Column(
                                             modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.65f))
-                                                .align(Alignment.Center),
-                                            contentAlignment = Alignment.Center
+                                                .width(210.dp)
+                                                .clickable {
+                                                    openYouTubeTrailer(context, tr.key)
+                                                }
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Default.PlayArrow,
-                                                contentDescription = "Play",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(24.dp)
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(210.dp)
+                                                    .height(118.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CardDark)
+                                            ) {
+                                                val thumb = tr.thumbnailUrl ?: details.backdropUrl
+                                                if (!thumb.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = thumb,
+                                                        contentDescription = tr.title,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(42.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color.Black.copy(alpha = 0.65f))
+                                                        .align(Alignment.Center),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.PlayArrow,
+                                                        contentDescription = "Play",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.height(6.dp))
+
+                                            Text(
+                                                text = tr.title,
+                                                color = TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
 
-                                    Spacer(modifier = Modifier.height(6.dp))
+                if (details.cast.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(26.dp))
 
-                                    Text(
-                                        text = tr.title,
-                                        color = TextPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Cast & Crew",
+                                color = TextPrimary,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                text = "See All >",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(details.cast.chunked(2)) { pair ->
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    pair.forEach { castMember ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.width(180.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(46.dp)
+                                                    .clip(CircleShape)
+                                                    .background(CardElevated)
+                                            ) {
+                                                if (!castMember.profileUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = castMember.profileUrl,
+                                                        contentDescription = castMember.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                            }
+
+                                            Spacer(modifier = Modifier.width(10.dp))
+
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = castMember.name,
+                                                    color = TextPrimary,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+
+                                                Spacer(modifier = Modifier.height(2.dp))
+
+                                                Text(
+                                                    text = castMember.character ?: "Actor",
+                                                    color = TextMuted,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -887,92 +1094,6 @@ fun DetailsScreen(
                                             color = Color(0xFFF59E0B),
                                             trackColor = CardElevated
                                         )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (details.cast.isNotEmpty()) {
-                    item {
-                        Spacer(modifier = Modifier.height(26.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Cast & Crew",
-                                color = TextPrimary,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                text = "See All >",
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(details.cast.chunked(2)) { pair ->
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    pair.forEach { castMember ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.width(180.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(46.dp)
-                                                    .clip(CircleShape)
-                                                    .background(CardElevated)
-                                            ) {
-                                                if (!castMember.profileUrl.isNullOrBlank()) {
-                                                    AsyncImage(
-                                                        model = castMember.profileUrl,
-                                                        contentDescription = castMember.name,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize()
-                                                    )
-                                                }
-                                            }
-
-                                            Spacer(modifier = Modifier.width(10.dp))
-
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = castMember.name,
-                                                    color = TextPrimary,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-
-                                                Spacer(modifier = Modifier.height(2.dp))
-
-                                                Text(
-                                                    text = castMember.character ?: "Actor",
-                                                    color = TextMuted,
-                                                    fontSize = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -2019,7 +2140,10 @@ private fun QualitySelectionBottomSheet(
                 ) {
                     groupedStreams.forEach { (category, categoryItems) ->
                         val isExpanded = expandedCategories[category] ?: false
-                        val topSourceTag = categoryItems.firstOrNull()?.sourceQualityTag ?: "BluRay"
+                        val topSourceTag = categoryItems.firstOrNull()?.sourceQualityTag
+                            ?: if (server == StreamingServer.ALLMOVIESHUB) {
+                                if (categoryItems.firstOrNull()?.format == "HLS") "HLS" else "Direct"
+                            } else "BluRay"
 
                         item(key = "header_$category") {
                             CategorySectionHeader(
@@ -2165,85 +2289,81 @@ private fun DownloadOptionCard(
     onPlay: (StreamMirror?) -> Unit,
     onDownload: (StreamMirror?) -> Unit
 ) {
-    val displayTitle = stream.getDisplayTitle()
+    val fileInfo = rememberDirectFileInfo(stream)
+    val cleanedTitle = fileInfo?.name ?: remember(stream.title, stream.label, stream.url) {
+        cleanMediaFileName(stream.getDisplayTitle())
+    }
+    val formatBadge = stream.format.uppercase().trim().ifBlank { "MKV" }
+    val codecBadge = formatCodecBadge(stream.codec)
+    val sizeBadge = fileInfo?.size ?: stream.sizeFormatted?.trim()?.takeIf { it.isNotBlank() }
+    val domainBadge = remember(stream.url, stream.provider) {
+        if (stream.provider.equals("moviebox", ignoreCase = true)) null
+        else extractStreamHostLabel(stream.url)
+    }
     val isResolvingThisStream = resolvingStreamUrl != null &&
             (resolvingStreamUrl == stream.url || stream.mirrors.any { it.url == resolvingStreamUrl })
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF13151B))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .padding(14.dp)
     ) {
         Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                StreamMetaBadge(
+                    text = formatBadge,
+                    bgColor = Color(0xFF1E293B),
+                    borderColor = Color(0xFF334155),
+                    textColor = Color(0xFFE2E8F0)
+                )
+
+                StreamMetaBadge(
+                    text = codecBadge,
+                    bgColor = Color(0xFF0F766E).copy(alpha = 0.28f),
+                    borderColor = Color(0xFF14B8A6).copy(alpha = 0.42f),
+                    textColor = Color(0xFF5EEAD4)
+                )
+
+                if (!domainBadge.isNullOrBlank()) {
+                    val isR2 = domainBadge.equals("R2", ignoreCase = true)
+                    StreamMetaBadge(
+                        text = domainBadge,
+                        bgColor = if (isR2) Color(0xFFF59E0B).copy(alpha = 0.16f) else Color(0xFF6366F1).copy(alpha = 0.20f),
+                        borderColor = if (isR2) Color(0xFFF59E0B).copy(alpha = 0.45f) else Color(0xFF818CF8).copy(alpha = 0.42f),
+                        textColor = if (isR2) Color(0xFFFCD34D) else Color(0xFFC7D2FE)
+                    )
+                }
+                if (!sizeBadge.isNullOrBlank()) {
+                    StreamMetaBadge(
+                        text = sizeBadge,
+                        bgColor = Color(0xFFEA580C).copy(alpha = 0.20f),
+                        borderColor = Color(0xFFF97316).copy(alpha = 0.48f),
+                        textColor = Color(0xFFFDBA74)
+                    )
+                }
+
+            }
+
+            Spacer(modifier = Modifier.height(9.dp))
 
             Text(
-                text = displayTitle,
+                text = cleanedTitle,
                 color = TextPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.5.sp,
-                lineHeight = 18.sp
+                lineHeight = 19.sp,
+                maxLines = if (fileInfo != null) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                if (!stream.sizeFormatted.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFFEA580C))
-                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = stream.sizeFormatted ?: "",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-
-                if (!stream.audioLangs.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF0D9488))
-                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = stream.audioLangs ?: "",
-                            color = Color.White,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-
-                if (!stream.sourceQualityTag.isNullOrBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF15803D))
-                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
-                    ) {
-                        Text(
-                            text = stream.sourceQualityTag ?: "",
-                            color = Color.White,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
 
             if (isResolvingThisStream) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2367,79 +2487,152 @@ private fun DownloadOptionCard(
                     }
                 }
             } else {
+                val statusLabel = listOfNotNull(
+                    stream.audioLangs?.trim()?.takeIf { it.isNotBlank() },
+                    stream.sourceQualityTag?.trim()?.takeIf { it.isNotBlank() }
+                ).joinToString(" • ").ifBlank {
+                    if (mode == QualityModalMode.STREAM) "Direct Stream" else "Direct Download"
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .weight(1f)
+                            .padding(end = 10.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E))
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "${stream.format} • ${stream.codec ?: "H264"}",
+                            text = statusLabel,
                             color = TextSecondary,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 10.5.sp
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (mode == QualityModalMode.STREAM) {
-                            Button(
-                                onClick = { onPlay(null) },
-                                shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Play",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        } else {
-                            Button(
-                                onClick = { onDownload(null) },
-                                shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF272F45),
-                                    contentColor = Color.White
-                                ),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileDownload,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Download",
-                                    color = Color.White,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
+                    if (mode == QualityModalMode.STREAM) {
+                        Button(
+                            onClick = { onPlay(null) },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Play",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = { onDownload(null) },
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF272F45),
+                                contentColor = Color.White
+                            ),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.15f)),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Download",
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StreamMetaBadge(
+    text: String,
+    bgColor: Color,
+    borderColor: Color,
+    textColor: Color
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .border(1.dp, borderColor, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = textColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            letterSpacing = 0.2.sp
+        )
+    }
+}
+
+private fun formatCodecBadge(rawCodec: String?): String {
+    val clean = rawCodec?.trim()?.uppercase() ?: ""
+    return when {
+        clean.isBlank() || clean == "H264" || clean == "X264" || clean == "AVC" -> "H.264"
+        clean == "H265" || clean == "X265" || clean == "HEVC" -> "H.265"
+        clean == "AV1" -> "AV1"
+        clean == "VP9" -> "VP9"
+        else -> clean
+    }
+}
+
+private fun extractStreamHostLabel(url: String): String? {
+    val host = try {
+        android.net.Uri.parse(url).host?.lowercase()?.trim()?.removePrefix("www.")
+    } catch (_: Throwable) {
+        null
+    } ?: return null
+    if (host.isBlank()) return null
+    return when {
+        host == "r2.dev" || host.endsWith(".r2.dev") || host.endsWith(".r2.cloudflarestorage.com") -> "R2"
+        host.contains("pixeldrain") -> "PixelDirect"
+        host == "video-downloads.googleusercontent.com" || host.endsWith(".googleusercontent.com") || host == "drive.google.com" -> "GoogleDirect"
+        host == "megaplay.buzz" || host.endsWith(".megaplay.buzz") -> "MegaPlay"
+        host == "flixcloud.cc" || host.endsWith(".flixcloud.cc") -> "FlixCloud"
+        host == "spacedl.top" || host.endsWith(".spacedl.top") -> "SpaceDL"
+        host.endsWith(".workers.dev") -> "Cloudflare"
+        else -> {
+            val parts = host.split('.').filter { it.isNotBlank() }
+            val name = if (parts.size >= 2) parts[parts.size - 2] else host
+            name.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         }
     }
 }
@@ -2454,6 +2647,7 @@ private data class QualityCategoryMeta(
 )
 
 private fun getQualityBucket(stream: StreamSource): String {
+    if (stream.provider == "allmovieshub" && stream.format == "HLS") return "HLS"
     val q = stream.quality.lowercase()
     val c = stream.category.lowercase()
     val t = (stream.title ?: stream.label).lowercase()
@@ -2490,6 +2684,7 @@ private fun DownloadFullScreenModal(
 ) {
     val standardCategories = remember {
         listOf(
+            QualityCategoryMeta("HLS", "HLS", "Online player", "Streaming", Color(0xFF14B8A6), Color(0xFF134E4A).copy(alpha = 0.5f)),
             QualityCategoryMeta("4K", "4K", "Ultra HD (2160p)", "HDR10 / DV", Color(0xFFF59E0B), Color(0xFF78350F).copy(alpha = 0.5f)),
             QualityCategoryMeta("1080p", "1080p", "Full HD", "60FPS BluRay", Color(0xFF10B981), Color(0xFF064E3B).copy(alpha = 0.5f)),
             QualityCategoryMeta("720p", "720p", "HD Standard", "WEB-DL", Color(0xFF3B82F6), Color(0xFF1E3A8A).copy(alpha = 0.5f)),
@@ -2541,7 +2736,8 @@ private fun DownloadFullScreenModal(
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
                 StreamingServer.REANIME,
-                StreamingServer.NXSHA
+                StreamingServer.NXSHA,
+                StreamingServer.ALLMOVIESHUB
             )
         } else {
             listOf(
@@ -2549,7 +2745,8 @@ private fun DownloadFullScreenModal(
                 StreamingServer.HDHUB4U,
                 StreamingServer.PLAY4U,
                 StreamingServer.MOVIEBOX,
-                StreamingServer.NXSHA
+                StreamingServer.NXSHA,
+                StreamingServer.ALLMOVIESHUB
             )
         }
     }
@@ -2747,6 +2944,8 @@ private fun DownloadFullScreenModal(
                             StreamingServer.KISSJAV -> "KissJAV"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
+                            StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
+                            StreamingServer.MICROTV -> "MicroTV"
                         }
 
                         Row(
@@ -3003,7 +3202,7 @@ private fun DownloadFullScreenModal(
                             )
 
                             val rawBadge = categoryItems.firstOrNull()?.sourceQualityTag
-                                ?: cat.defaultBadge
+                                ?: if (server == StreamingServer.ALLMOVIESHUB && cat.id != "HLS") "Direct" else cat.defaultBadge
                             val cleanBadge = when {
                                 rawBadge.contains("IMAX", ignoreCase = true) -> "IMAX"
                                 rawBadge.contains("BluRay", ignoreCase = true) -> "BluRay"
@@ -3146,7 +3345,8 @@ private fun DownloadOptionCardV2(
     onDownload: (StreamMirror?) -> Unit,
     onCopyLink: (StreamMirror?) -> Unit
 ) {
-    val displayTitle = stream.getDisplayTitle()
+    val fileInfo = rememberDirectFileInfo(stream)
+    val displayTitle = fileInfo?.name ?: stream.getDisplayTitle()
     val isResolvingThisStream = resolvingStreamUrl != null &&
             (resolvingStreamUrl == stream.url || stream.mirrors.any { it.url == resolvingStreamUrl })
 
@@ -3165,14 +3365,14 @@ private fun DownloadOptionCardV2(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,
-                maxLines = 2,
+                maxLines = if (fileInfo != null) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis
             )
 
             Spacer(modifier = Modifier.height(7.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -3199,7 +3399,11 @@ private fun DownloadOptionCardV2(
                     )
                 }
 
-                val sizeText = stream.getDisplayFileSize()
+                if (fileInfo != null && !stream.mirrorName.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stream.mirrorName.orEmpty(), color = Color(0xFFFCD34D), fontSize = 11.sp)
+                }
+                val sizeText = fileInfo?.size ?: if (stream.provider == "allmovieshub") "" else stream.getDisplayFileSize()
                 if (sizeText.isNotBlank()) {
                     Spacer(modifier = Modifier.width(7.dp))
                     Box(
@@ -3417,6 +3621,584 @@ private fun DownloadOptionCardV2(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DetailsScreenSkeleton(onBack: () -> Unit) {
+    val brush = rememberProviderShimmerBrush()
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 60.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(350.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(brush)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.35f),
+                                    Color.Transparent,
+                                    BgDark.copy(alpha = 0.75f),
+                                    BgDark
+                                )
+                            )
+                        )
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(184.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .width(168.dp)
+                        .height(13.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(50.dp)
+                            .height(15.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(58.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(58.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(brush)
+                )
+                Spacer(modifier = Modifier.height(7.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.74f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(brush)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .width(74.dp)
+                        .height(11.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(4) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(brush)
+                            )
+                            Spacer(modifier = Modifier.height(7.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(54.dp)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(brush)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Start)
+                        .width(136.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(brush)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                repeat(3) {
+                    Column(
+                        modifier = Modifier
+                            .width(128.dp)
+                            .height(66.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CardElevated)
+                            .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(66.dp)
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(brush)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(brush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(42.dp)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(brush)
+                            )
+                        }
+                    }
+                }
+            }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .width(86.dp)
+                        .height(16.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    repeat(3) {
+                        Box(
+                            modifier = Modifier
+                                .width(112.dp)
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(brush)
+                        )
+                    }
+                }
+
+            Spacer(modifier = Modifier.height(26.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(110.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                repeat(2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        repeat(2) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(brush)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(86.dp)
+                                            .height(12.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(brush)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(58.dp)
+                                            .height(10.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(brush)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(26.dp))
+
+                Box(
+                    modifier = Modifier
+                        .width(146.dp)
+                        .height(18.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CardDark)
+                        .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(110.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(62.dp)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(brush)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(78.dp)
+                                    .height(12.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(brush)
+                            )
+                            Spacer(modifier = Modifier.height(7.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(60.dp)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(brush)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0.95f, 0.72f, 0.48f, 0.30f, 0.18f).forEach { fraction ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(brush)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(CardElevated)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(fraction)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(brush)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(26.dp))
+
+            SkeletonPosterRow(titleWidth = 158.dp, brush = brush)
+
+            Spacer(modifier = Modifier.height(26.dp))
+
+            SkeletonPosterRow(titleWidth = 128.dp, brush = brush)
+        }
+
+        Box(
+            modifier = Modifier
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f))
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkLogoCard(
+    network: com.sumanonline.sumanmovies.data.models.NetworkInfo
+) {
+    var logoFailed by remember(network.logoUrl) { mutableStateOf(false) }
+    val showLogo = !network.logoUrl.isNullOrBlank() && !logoFailed
+
+    Box(
+        modifier = Modifier
+            .height(50.dp)
+            .widthIn(min = 96.dp, max = 148.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF3F4F6))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (showLogo) {
+            AsyncImage(
+                model = network.logoUrl,
+                contentDescription = network.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                onError = { logoFailed = true }
+            )
+        } else {
+            Text(
+                text = network.name,
+                color = Color(0xFF111827),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 13.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkeletonPosterRow(
+    titleWidth: androidx.compose.ui.unit.Dp,
+    brush: Brush
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .width(titleWidth)
+                .height(18.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(brush)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            repeat(3) {
+                Column(modifier = Modifier.width(120.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(120.dp)
+                            .height(176.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(brush)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.56f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun openYouTubeTrailer(context: android.content.Context, videoKey: String) {
+    val cleanKey = videoKey.trim()
+    if (cleanKey.isBlank()) {
+        android.widget.Toast.makeText(context, "Trailer unavailable", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        val appIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:$cleanKey")).apply {
+            setPackage("com.google.android.youtube")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(appIntent)
+    } catch (_: Exception) {
+        try {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://www.youtube.com/watch?v=$cleanKey")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webIntent)
+        } catch (_: Exception) {
+            android.widget.Toast.makeText(context, "Unable to open YouTube trailer", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }

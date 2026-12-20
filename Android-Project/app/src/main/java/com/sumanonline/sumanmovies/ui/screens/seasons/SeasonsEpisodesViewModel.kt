@@ -65,6 +65,17 @@ class SeasonsEpisodesViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             val details = repository.getDetails(mediaId, MediaType.SERIES)
+            if (mediaId.startsWith("allmovieshub:")) {
+                val seasons = details?.seasons.orEmpty()
+                val first = seasons.firstOrNull()
+                _uiState.update { it.copy(
+                    seasons = seasons, selectedSeason = first?.seasonNumber ?: 1,
+                    episodes = first?.episodes.orEmpty(), isLoading = false,
+                    posterUrl = details?.posterUrl, releaseYear = details?.year,
+                    downloadModalServer = StreamingServer.ALLMOVIESHUB
+                ) }
+                return@launch
+            }
             val seasonsList = details?.seasons?.ifEmpty {
                 listOf(
                     Season(1, "Season 1", 8),
@@ -427,6 +438,11 @@ class SeasonsEpisodesViewModel(
     private fun loadSeasonEpisodes(seasonNumber: Int) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
+            if (mediaId.startsWith("allmovieshub:")) {
+                val episodes = _uiState.value.seasons.firstOrNull { it.seasonNumber == seasonNumber }?.episodes.orEmpty()
+                _uiState.update { it.copy(episodes = episodes, isLoading = false) }
+                return@launch
+            }
             val tmdbId = mediaId.toIntOrNull()
             val episodes = if (tmdbId != null) {
                 repository.getSeasonEpisodes(tmdbId, seasonNumber)

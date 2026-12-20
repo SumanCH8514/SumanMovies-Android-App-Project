@@ -79,6 +79,10 @@ class DetailsViewModel(
     private val mediaId: String,
     private val mediaTypeStr: String
 ) : ViewModel() {
+
+    companion object {
+        private val imdbRatingCache = java.util.concurrent.ConcurrentHashMap<String, Float>()
+    }
     private val _uiState = MutableStateFlow(DetailsUiState())
     val uiState: StateFlow<DetailsUiState> = _uiState.asStateFlow()
     private var userManuallySelectedServer = false
@@ -104,6 +108,7 @@ class DetailsViewModel(
             "xprimehub" -> StreamingServer.XPRIMEHUB
             "japanjav" -> StreamingServer.JAPANJAV
             "kissjav" -> StreamingServer.KISSJAV
+            "allmovieshub" -> StreamingServer.ALLMOVIESHUB
             "vegamoviez" -> StreamingServer.VEGAMOVIEZ
             else -> null
         }
@@ -208,7 +213,7 @@ class DetailsViewModel(
         repository.setSelectedServer(mediaId, server)
 
         if (serverState?.status == ServerAvailability.AVAILABLE) {
-            if (openModalIfSupported && (server == StreamingServer.FOURKHDHUB || server == StreamingServer.HDHUB4U || server == StreamingServer.MOVIEBOX || server == StreamingServer.REANIME)) {
+            if (openModalIfSupported && (server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.FOURKHDHUB || server == StreamingServer.HDHUB4U || server == StreamingServer.MOVIEBOX || server == StreamingServer.REANIME)) {
                 openQualityModal(server)
             }
         } else if (serverState == null || serverState.status == ServerAvailability.OFFLINE) {
@@ -926,7 +931,15 @@ class DetailsViewModel(
     }
 
     fun selectSeason(seasonNumber: Int) {
-        _uiState.value = _uiState.value.copy(selectedSeason = seasonNumber)
+        if (seasonNumber == _uiState.value.selectedSeason) return
+        checkServersJob?.cancel()
+        _uiState.update { it.copy(
+            selectedSeason = seasonNumber,
+            episodes = emptyList(),
+            serverStates = DetailsUiState().serverStates,
+            availableStreams = emptyList(),
+            isStreamsLoading = true
+        ) }
         loadEpisodes(seasonNumber)
     }
 
@@ -937,7 +950,13 @@ class DetailsViewModel(
     private fun loadDetails() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
-            val d = repository.getDetails(mediaId, mediaType)
+            val d = try {
+                repository.getDetails(mediaId, mediaType)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
 
             val seasonsList = if (d != null && d.mediaType != MediaType.MOVIE) {
                 d.seasons
@@ -978,22 +997,119 @@ class DetailsViewModel(
             _uiState.value = _uiState.value.copy(
                 details = d,
                 seasons = seasonsList,
+                selectedSeason = seasonsList.firstOrNull()?.seasonNumber ?: 1,
                 selectedServer = initialServer,
                 isLoading = false
             )
 
             if (d != null) {
+                val realImdbId = d.imdbId?.trim()?.takeIf { it.startsWith("tt") }
+                if (realImdbId != null && d.imdbRating == null) {
+                    fetchImdbRatingAsync(d.id, realImdbId, d.mediaType)
+                }
                 if (seasonsList.isNotEmpty()) {
                     loadEpisodes(seasonsList.first().seasonNumber)
+                } else {
+                    checkServersAvailability(d.title, 1, 1)
                 }
-                checkServersAvailability(d.title, 1, 1)
             }
         }
     }
 
+    private fun fetchImdbRatingAsync(detailsId: String, imdbId: String, type: MediaType) {
+        val cached = imdbRatingCache[imdbId]
+        if (cached != null) {
+            val current = _uiState.value.details
+            if (current != null && current.id == detailsId) {
+                _uiState.value = _uiState.value.copy(
+                    details = current.copy(imdbRating = cached)
+                )
+            }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val rating = fetchImdbRatingFromGraphQl(imdbId)
+                ?: fetchImdbRatingFromCinemeta(imdbId, type)
+                ?: return@launch
+            imdbRatingCache[imdbId] = rating
+            val current = _uiState.value.details ?: return@launch
+            if (current.id == detailsId) {
+                _uiState.value = _uiState.value.copy(
+                    details = current.copy(imdbRating = rating)
+                )
+            }
+        }
+    }
+
+    private fun fetchImdbRatingFromGraphQl(imdbId: String): Float? {
+        return try {
+            val queryJson = org.json.JSONObject()
+                .put("query", "{ title(id: \"$imdbId\") { ratingsSummary { aggregateRating } } }")
+                .toString()
+            val conn = (java.net.URL("https://caching.graphql.imdb.com/").openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Origin", "https://www.imdb.com")
+                setRequestProperty("Referer", "https://www.imdb.com/")
+                setRequestProperty("x-imdb-client-name", "imdb-web-next")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+            }
+            try {
+                conn.outputStream.use { it.write(queryJson.toByteArray(Charsets.UTF_8)) }
+                if (conn.responseCode !in 200..299) return null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = org.json.JSONObject(body)
+                val summary = root.optJSONObject("data")?.optJSONObject("title")?.optJSONObject("ratingsSummary")
+                    ?: return null
+                if (summary.isNull("aggregateRating")) return null
+                val value = summary.optDouble("aggregateRating", Double.NaN)
+                if (value.isNaN()) return null
+                val parsed = value.toFloat()
+                if (parsed > 0f && parsed <= 10f) parsed else null
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchImdbRatingFromCinemeta(imdbId: String, type: MediaType): Float? {
+        val kind = if (type == MediaType.MOVIE) "movie" else "series"
+        val endpoint = "https://v3-cinemeta.strem.io/meta/$kind/$imdbId.json"
+        return try {
+            val conn = (java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = org.json.JSONObject(body)
+                val raw = root.optJSONObject("meta")?.optString("imdbRating", "")?.trim().orEmpty()
+                val parsed = raw.toFloatOrNull() ?: return null
+                if (parsed > 0f && parsed <= 10f) parsed else null
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private var episodesJob: Job? = null
+
     private fun loadEpisodes(seasonNumber: Int) {
+        episodesJob?.cancel()
         val tmdbId = _uiState.value.details?.tmdbId ?: mediaId.toIntOrNull()
-        viewModelScope.launch {
+        episodesJob = viewModelScope.launch {
             val eps = if (tmdbId != null) {
                 repository.getSeasonEpisodes(tmdbId, seasonNumber)
             } else {
@@ -1014,6 +1130,7 @@ class DetailsViewModel(
                 }
             }
 
+            if (_uiState.value.selectedSeason != seasonNumber) return@launch
             _uiState.value = _uiState.value.copy(episodes = eps)
             val d = _uiState.value.details
             if (d != null) {
@@ -1060,7 +1177,7 @@ class DetailsViewModel(
                 val cached = repository.getCachedServerState(srv, title, actualSeason, actualEpisode, mediaId, yr)
                 if (cached != null) {
                     initialStates[srv] = cached
-                } else if (initialStates[srv]?.status != ServerAvailability.AVAILABLE) {
+                } else {
                     initialStates[srv] = ServerState(server = srv, status = ServerAvailability.CHECKING)
                 }
             }
@@ -1074,7 +1191,8 @@ class DetailsViewModel(
             _uiState.value = _uiState.value.copy(
                 selectedServer = initialActiveServer,
                 serverStates = initialStates,
-                availableStreams = cachedSelectedStreams ?: _uiState.value.availableStreams
+                availableStreams = cachedSelectedStreams.orEmpty(),
+                isStreamsLoading = allServers.any { initialStates[it]?.status == ServerAvailability.CHECKING }
             )
 
             val serversToCheck = listOf(initialActiveServer) + allServers.filter { it != initialActiveServer }
@@ -1088,6 +1206,7 @@ class DetailsViewModel(
                     val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
                     val resolved = repository.resolveServer(srv, title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
                     _uiState.update { state ->
+                        if (!isMovie && state.selectedSeason != season) return@update state
                         val updated = state.serverStates.toMutableMap()
                         updated[srv] = resolved
 
@@ -1106,7 +1225,7 @@ class DetailsViewModel(
                             }
                         }
 
-                        val stillChecking = updated.values.any { it.status == ServerAvailability.CHECKING }
+                        val stillChecking = allServers.any { updated[it]?.status == ServerAvailability.CHECKING }
                         state.copy(
                             selectedServer = activeServer,
                             serverStates = updated,

@@ -33,8 +33,10 @@ import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.ThumbnailPreviewM
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.ThumbnailRepository
 import com.sumanonline.sumanmovies.util.StreamHealthValidator
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -153,6 +155,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _serverSubtitlesCache = ConcurrentHashMap<StreamingServer, List<SubtitleTrack>>()
     private val _seasonEpisodesCache = ConcurrentHashMap<Int, List<Episode>>()
     private var prefetchJob: Job? = null
+    private var nextEpisodePrefetchDeferred: Deferred<ServerState?>? = null
+    @Volatile
+    private var prefetchedNextEpisodeKey: String? = null
+    @Volatile
+    private var prefetchedNextEpisodeState: ServerState? = null
+    @Volatile
+    private var prefetchedNextEpisodeTimestampMs: Long = 0L
     private var episodeLoadJob: Job? = null
     private var skipSegmentsJob: Job? = null
     private var openSubtitlesSearchJob: Job? = null
@@ -656,40 +665,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         selectedAudioTrack = mappedTracks.firstOrNull { it.isSelected } ?: mappedTracks.firstOrNull()
                     )
                 }
-                val s = _uiState.value
-                if (
-                    pState.isEnded &&
-                    !hasAutoAdvancedCurrentEpisode &&
-                    s.autoPlayNextEpisode &&
-                    s.hasNextEpisode &&
-                    !s.isLoadingStreams &&
-                    s.resolvingStreamUrl == null &&
-                    s.playbackErrorMessage == null &&
-                    s.currentStream != null &&
-                    !playerManager.hasPendingInitialSeek() &&
-                    (pState.durationMs > 0L || pState.currentPositionMs > 0L)
-                ) {
-                    hasAutoAdvancedCurrentEpisode = true
-                    if (s.mediaId.isNotBlank() && pState.durationMs > 0L) {
-                        val curEp = s.currentSeasonEpisodes.firstOrNull {
-                            it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
-                        }
-                        val still = curEp?.stillUrl ?: s.episodeStillUrl
-                        repository.saveWatchProgress(
-                            mediaId = s.mediaId,
-                            title = s.mediaTitle,
-                            mediaType = s.mediaType,
-                            posterUrl = s.posterUrl,
-                            season = s.seasonNumber,
-                            episode = s.episodeNumber,
-                            positionMs = pState.durationMs,
-                            durationMs = pState.durationMs,
-                            backdropUrl = s.backdropUrl,
-                            stillUrl = still,
-                            providerName = s.selectedServer.name
-                        )
-                    }
-                    playNextEpisode()
+                if (pState.isEnded) {
+                    advanceToNextEpisodeFromEnd(pState.currentPositionMs, pState.durationMs)
                 }
             }
         }
@@ -843,6 +820,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val error = state.errorMessage
                 val current = _uiState.value.currentStream
 
+                if ((state.recoveryMessage != null || error != null) &&
+                    isNearEpisodeEnd(state.currentPositionMs, state.durationMs) &&
+                    advanceToNextEpisodeFromEnd(state.currentPositionMs, state.durationMs)
+                ) {
+                    lastHandledError = null
+                    lastHandledStreamKey = null
+                    return@collectLatest
+                }
+
                 if (error != null && current != null && state.recoveryMessage == null) {
                     val streamKey = "${current.url}#${current.quality}#${current.format}"
                     if (error == lastHandledError && streamKey == lastHandledStreamKey) {
@@ -861,6 +847,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun triggerAutoFallback(failedStream: StreamSource, reason: String) {
+        val playbackSnapshot = playerManager.playbackState.value
+        if (isNearEpisodeEnd(playbackSnapshot.currentPositionMs, playbackSnapshot.durationMs) &&
+            advanceToNextEpisodeFromEnd(playbackSnapshot.currentPositionMs, playbackSnapshot.durationMs)
+        ) {
+            return
+        }
         if (failedStream.provider == "reanime" && failedStream.mirrorName?.startsWith("FlixCloud-HLS:") == true) {
             val accessId = failedStream.mirrorName.removePrefix("FlixCloud-HLS:")
             com.sumanonline.sumanmovies.data.remote.reanime.FlixCloudHlsResolver.invalidateCache(accessId)
@@ -1046,6 +1038,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 durationMs = current.durationMs,
                                 posterUrl = s.backdropUrl ?: s.posterUrl
                             )
+                        }
+
+                        if (s.hasNextEpisode &&
+                            s.mediaType != MediaType.MOVIE &&
+                            s.mediaType != MediaType.TV_CHANNEL &&
+                            !s.isLoadingStreams &&
+                            s.currentStream != null
+                        ) {
+                            val ratio = current.currentPositionMs.toDouble() / current.durationMs.toDouble()
+                            if (ratio >= 0.80) {
+                                prefetchNextEpisodeIfNeeded(s)
+                            }
                         }
                     }
 
@@ -1723,16 +1727,50 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _serverSubtitlesCache.clear()
             val activeServer = _uiState.value.selectedServer
             val absEp = calculateAbsoluteEpisode(seasonNum, epNum)
-            var resolvedState = repository.resolveServer(
-                activeServer,
-                cleanBase,
-                seasonNum,
-                epNum,
-                _uiState.value.mediaId,
-                _uiState.value.releaseYear,
-                false,
-                absEp
-            )
+            val targetPrefetchKey = "${_uiState.value.mediaId}:${activeServer.name}:s${seasonNum}e${epNum}"
+            val isPrefetchFresh = (System.currentTimeMillis() - prefetchedNextEpisodeTimestampMs) < 10 * 60 * 1000L
+            val inFlightDeferred = if (prefetchedNextEpisodeKey == targetPrefetchKey && isPrefetchFresh) {
+                nextEpisodePrefetchDeferred
+            } else {
+                null
+            }
+            val completedPreload = if (prefetchedNextEpisodeKey == targetPrefetchKey && isPrefetchFresh) {
+                prefetchedNextEpisodeState
+            } else {
+                null
+            }
+            if (inFlightDeferred == null) {
+                nextEpisodePrefetchDeferred?.cancel()
+            }
+            nextEpisodePrefetchDeferred = null
+            prefetchedNextEpisodeKey = null
+            prefetchedNextEpisodeState = null
+            prefetchedNextEpisodeTimestampMs = 0L
+
+            val preloaded = when {
+                completedPreload != null && completedPreload.streams.isNotEmpty() -> completedPreload
+                inFlightDeferred != null -> try {
+                    inFlightDeferred.await()
+                } catch (_: Exception) {
+                    null
+                }
+                else -> null
+            }
+
+            var resolvedState = if (preloaded != null && preloaded.streams.isNotEmpty()) {
+                preloaded
+            } else {
+                repository.resolveServer(
+                    activeServer,
+                    cleanBase,
+                    seasonNum,
+                    epNum,
+                    _uiState.value.mediaId,
+                    _uiState.value.releaseYear,
+                    false,
+                    absEp
+                )
+            }
             if (resolvedState.streams.isEmpty()) {
                 resolvedState = repository.resolveServer(
                     activeServer,
@@ -1898,6 +1936,137 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         loadDrawerSeasonEpisodes(seasonNum, epNum, _uiState.value.tmdbId)
+    }
+
+    private fun resolveNextEpisodeTarget(state: PlayerUiState): Pair<Int, Int>? {
+        if (state.mediaType == MediaType.MOVIE || state.mediaType == MediaType.TV_CHANNEL) return null
+        val curSeason = state.seasonNumber
+        val curEp = state.episodeNumber
+        val maxEpInSeason = state.currentSeasonEpisodes.maxOfOrNull { it.episodeNumber }
+            ?: state.seasonsList.firstOrNull { it.seasonNumber == curSeason }?.episodeCount?.takeIf { it > 0 }
+            ?: 8
+        return if (curEp < maxEpInSeason) {
+            curSeason to (curEp + 1)
+        } else {
+            val nextSeason = state.seasonsList.firstOrNull { it.seasonNumber > curSeason }?.seasonNumber
+                ?: return null
+            val isContinuous = curEp > 50 || curEp > (state.seasonsList.firstOrNull { it.seasonNumber == curSeason }?.episodeCount ?: 0)
+            val targetEp = if (isContinuous) curEp + 1 else 1
+            nextSeason to targetEp
+        }
+    }
+
+    private fun prefetchNextEpisodeIfNeeded(state: PlayerUiState) {
+        val (nextSeason, nextEp) = resolveNextEpisodeTarget(state) ?: return
+        val activeServer = state.selectedServer
+        val key = "${state.mediaId}:${activeServer.name}:s${nextSeason}e${nextEp}"
+        val now = System.currentTimeMillis()
+        val isFresh = (now - prefetchedNextEpisodeTimestampMs) < 10 * 60 * 1000L
+
+        if (prefetchedNextEpisodeKey == key && isFresh) {
+            if (nextEpisodePrefetchDeferred?.isActive == true || prefetchedNextEpisodeState != null) {
+                return
+            }
+        }
+
+        nextEpisodePrefetchDeferred?.cancel()
+        val cleanBase = state.mediaTitle
+            .replace(Regex("""\[[^]]*]"""), "")
+            .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .ifBlank { state.mediaTitle }
+        val absEp = calculateAbsoluteEpisode(nextSeason, nextEp)
+
+        prefetchedNextEpisodeKey = key
+        prefetchedNextEpisodeState = null
+        prefetchedNextEpisodeTimestampMs = now
+        nextEpisodePrefetchDeferred = viewModelScope.async(Dispatchers.IO) {
+            try {
+                val resolved = repository.resolveServer(
+                    activeServer,
+                    cleanBase,
+                    nextSeason,
+                    nextEp,
+                    state.mediaId,
+                    state.releaseYear,
+                    false,
+                    absEp
+                )
+                if (resolved.streams.isNotEmpty() && prefetchedNextEpisodeKey == key) {
+                    prefetchedNextEpisodeState = resolved
+                    prefetchedNextEpisodeTimestampMs = System.currentTimeMillis()
+                    resolved
+                } else {
+                    if (prefetchedNextEpisodeKey == key) {
+                        prefetchedNextEpisodeKey = null
+                        prefetchedNextEpisodeTimestampMs = 0L
+                    }
+                    null
+                }
+            } catch (_: Exception) {
+                if (prefetchedNextEpisodeKey == key) {
+                    prefetchedNextEpisodeKey = null
+                    prefetchedNextEpisodeTimestampMs = 0L
+                }
+                null
+            }
+        }
+    }
+
+    private fun isNearEpisodeEnd(positionMs: Long, durationMs: Long): Boolean {
+        if (durationMs <= 0L || positionMs <= 0L) return false
+        val remainingMs = durationMs - positionMs
+        val ratio = positionMs.toDouble() / durationMs.toDouble()
+        return ratio >= 0.97 || (ratio >= 0.90 && remainingMs <= 30_000L)
+    }
+
+    private fun advanceToNextEpisodeFromEnd(positionMs: Long, durationMs: Long): Boolean {
+        val s = _uiState.value
+        if (
+            hasAutoAdvancedCurrentEpisode ||
+            !s.autoPlayNextEpisode ||
+            !s.hasNextEpisode ||
+            s.isLoadingStreams ||
+            s.resolvingStreamUrl != null ||
+            s.currentStream == null ||
+            playerManager.hasPendingInitialSeek() ||
+            (durationMs <= 0L && positionMs <= 0L)
+        ) {
+            return false
+        }
+        hasAutoAdvancedCurrentEpisode = true
+        playerManager.clearError()
+        _uiState.value = s.copy(
+            recoveryMessage = null,
+            playbackErrorMessage = null,
+            pendingFallbackStream = null
+        )
+        if (s.mediaId.isNotBlank() && durationMs > 0L) {
+            val curEp = s.currentSeasonEpisodes.firstOrNull {
+                it.seasonNumber == s.seasonNumber && it.episodeNumber == s.episodeNumber
+            }
+            val still = curEp?.stillUrl ?: s.episodeStillUrl
+            viewModelScope.launch {
+                repository.saveWatchProgress(
+                    mediaId = s.mediaId,
+                    title = s.mediaTitle,
+                    mediaType = s.mediaType,
+                    posterUrl = s.posterUrl,
+                    season = s.seasonNumber,
+                    episode = s.episodeNumber,
+                    positionMs = durationMs,
+                    durationMs = durationMs,
+                    backdropUrl = s.backdropUrl,
+                    stillUrl = still,
+                    providerName = s.selectedServer.name
+                )
+            }
+        }
+        playNextEpisode()
+        return true
     }
 
     fun playNextEpisode() {
@@ -2953,6 +3122,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         super.onCleared()
+        nextEpisodePrefetchDeferred?.cancel()
+        prefetchJob?.cancel()
         thumbnailPreviewManager.cancelAll()
         thumbnailRepository.releaseSession()
         connectivityObserver.stopObserving()

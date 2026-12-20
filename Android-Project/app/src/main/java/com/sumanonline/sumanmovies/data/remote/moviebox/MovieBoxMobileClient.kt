@@ -1223,7 +1223,7 @@ class MovieBoxMobileClient(
             val idStr = subject.get("subjectId")?.asString ?: subject.get("id")?.asString ?: cleanId
             val title = subject.get("title")?.asString ?: subject.get("name")?.asString ?: "Untitled"
             val sType = safeInt(subject, "subjectType", "stype", default = 1)
-            val mediaType = if (sType == 2) MediaType.SERIES else MediaType.MOVIE
+            val mediaType = if (sType == 2 || sType == 7) MediaType.SERIES else MediaType.MOVIE
 
             val rawYear = subject.get("releaseDate")?.asString ?: subject.get("year")?.asString ?: ""
             val year = Regex("""\b(19\d{2}|20\d{2})\b""").find(rawYear)?.value
@@ -1558,7 +1558,7 @@ class MovieBoxMobileClient(
                     ?: ""
                 val sType = subjectObj.get("subjectType")?.asInt ?: subjectObj.get("stype")?.asInt
                 if (sType != null) {
-                    isMovie = (sType != 2)
+                    isMovie = (sType != 2 && sType != 7)
                 }
 
                 val origLangRaw = subjectObj.get("originalLanguage")?.asString

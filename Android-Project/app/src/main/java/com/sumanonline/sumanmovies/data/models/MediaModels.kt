@@ -40,6 +40,12 @@ data class TrailerItem(
     val thumbnailUrl: String? = null
 )
 
+data class NetworkInfo(
+    val id: Int,
+    val name: String,
+    val logoUrl: String? = null
+)
+
 data class MediaDetails(
     val id: String,
     val tmdbId: Int? = null,
@@ -49,11 +55,15 @@ data class MediaDetails(
     val mediaType: MediaType = MediaType.MOVIE,
     val year: String? = null,
     val releaseDate: String? = null,
+    val contentRating: String? = null,
+    val imdbId: String? = null,
+    val imdbRating: Float? = null,
     val rating: Float? = null,
     val ratingsCount: Int = 1992,
     val ratingBreakdown: List<Float> = listOf(0.68f, 0.22f, 0.06f, 0.03f, 0.01f),
     val runtimeMinutes: Int? = null,
     val productionCompany: String? = null,
+    val networks: List<NetworkInfo> = emptyList(),
     val totalSeasons: Int? = null,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
@@ -180,16 +190,33 @@ private fun decodePercentUtf8(input: String): String {
 }
 
 private val MEDIA_SITE_WATERMARK_REGEX = Regex(
-    """(?i)(?:[._\-\s]*[\[(]?(?:www\.)?(?:kimoitv|dramachi|dramacool|kisskh)(?:\.[a-z]{2,6})?[])]?|[._\-\s]*[\[(](?:www\.)?[a-z0-9-]+\.[a-z]{2,6}[])])"""
+    """(?i)(?:[._\-\s]*[\[(]?(?:www\.)?(?:kimoitv|dramachi|dramacool|kisskh|vegamoviez|vegamovies|vegamoive|moviesmod|moviesleech|uhdmovies|hdhub4u|hdhub4you|4khdhub|fourkhdhub|katmoviehd|mkvcinemas|mkvking|filmyzilla|filmy4wap|filmyhit|bollyflix|bolly4u|dotmovies|extramovies|olamovies|movies4u|worldfree4u|9xmovies|pagalmovies|downloadhub|skymovieshd|hubdrive|hubcloud|gdflix|vcloud|filepress|histream|moviesflix|themoviesflix|hdmovie2|sdmoviespoint|mlwbd|toonworld4all|rareanimes|raretoons|animepahe|gogoanime|hianime|kmdl|play4u|moviebox|ssr[_\-\s]?movies|jio[_\-\s]?rockers|tamilrockers|tamilblasters|isaimini|movierulz|ibomma|bappam|mp4moviez|filmymeet|fzmovies|yts|yify)(?:\.[a-z0-9]{2,10}){0,2}[])]?|[._\-\s]*[\[(](?:www\.)?[a-z0-9-]+\.[a-z]{2,6}[])])"""
 )
+
+private val TRAILING_DOMAIN_WATERMARK_REGEX = Regex(
+    """(?i)[._\-\s]+(?:www\.)?[a-z0-9]{2,}\.(?:tv|org|com|net|in|io|me|to|cc|co|is|li|pw|vc|pro|fun|vip|top|xyz|site|online|live|info|biz|club|app|dev|lol|fit|ws|bz|gg|ch|fi|nl|be|ms|fo|foo|link|lat|mom|hair|cam|cfd|click|quest|shop|store|wiki|blog|news|pics|uno|gay|re|sh|st|sx|tk|ml|ga|cf|gq|su|ru|eu|uk|us|ca|au|de|fr|es|it|br|mx|pk|bd|lk|np|sg|hk|tw|jp|kr|cn)$"""
+)
+
+private val allMoviesHubTag = Regex(
+    """(?i)(?:^|[._\s-]+)[\[(]?(?:www\.)?allmovieshub(?:\.(?:lat|com|in|net|org|is|site|surf|support))?[\])]?(?=[._\s-]|$)"""
+)
+
+// Remove only the provider tag. Keep punctuation in release names and never rewrite the URL.
+internal fun withoutAllMoviesHubTag(name: String): String {
+    val stem = name.substringBeforeLast('.', name)
+    val clean = stem.replace(allMoviesHubTag, "").trimStart('.', '_', '-', ' ')
+    return if (clean.isBlank() || clean == stem) name else clean + name.substring(stem.length)
+}
 
 fun cleanMediaFileName(name: String): String {
     val trimmed = name.trim()
     if (trimmed.isBlank() || !trimmed.contains('.')) return trimmed
     val ext = trimmed.substringAfterLast('.')
-    val origStem = trimmed.substringBeforeLast('.')
+    val origStem = withoutAllMoviesHubTag(trimmed).substringBeforeLast('.')
     val cleanedStem = origStem
         .replace(MEDIA_SITE_WATERMARK_REGEX, "")
+        .replace(TRAILING_DOMAIN_WATERMARK_REGEX, "")
+        .replace(Regex("""[._\-\s]+\.|\.[._\-\s]+"""), ".")
         .replace(Regex("""_{2,}"""), "_")
         .replace(Regex("""-{2,}"""), "-")
         .replace(Regex("""\.{2,}"""), ".")

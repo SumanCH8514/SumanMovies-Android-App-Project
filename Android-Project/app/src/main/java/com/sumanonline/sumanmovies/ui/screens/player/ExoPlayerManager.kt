@@ -273,15 +273,21 @@ class ExoPlayerManager(private val context: Context) {
                                     }
                                 }
                             }
+                            if (isEnded) {
+                                pendingStartPositionMs = 0L
+                                recoveryEngine.cancel()
+                            }
                             val seekable = isCurrentMediaItemSeekable && isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                            val safeDuration = duration.coerceAtLeast(if (isEnded) _playbackState.value.durationMs else 0L)
                             _playbackState.value = _playbackState.value.copy(
                                 isBuffering = isBuffering,
                                 isEnded = isEnded,
                                 isSeekable = seekable,
-                                isSeeking = if (isReady) false else _playbackState.value.isSeeking,
-                                durationMs = duration.coerceAtLeast(0L),
-                                errorMessage = if (isReady || isBuffering) null else _playbackState.value.errorMessage,
-                                recoveryMessage = if (isReady) null else _playbackState.value.recoveryMessage
+                                isSeeking = if (isReady || isEnded) false else _playbackState.value.isSeeking,
+                                currentPositionMs = if (isEnded) safeDuration.coerceAtLeast(_playbackState.value.currentPositionMs) else _playbackState.value.currentPositionMs,
+                                durationMs = safeDuration,
+                                errorMessage = if (isReady || isBuffering || isEnded) null else _playbackState.value.errorMessage,
+                                recoveryMessage = if (isReady || isEnded) null else _playbackState.value.recoveryMessage
                             )
                         }
 
@@ -322,6 +328,11 @@ class ExoPlayerManager(private val context: Context) {
                                 } else {
                                     rawPos
                                 }
+                                val safeDuration = duration.coerceAtLeast(_playbackState.value.durationMs).coerceAtLeast(0L)
+                                _playbackState.value = _playbackState.value.copy(
+                                    currentPositionMs = currentPos,
+                                    durationMs = safeDuration
+                                )
                                 val playWhenReadyState = playWhenReady
                                 diagnostics.recordRetryAttempt()
                                 recoveryEngine.scheduleRetry(
@@ -345,10 +356,14 @@ class ExoPlayerManager(private val context: Context) {
                                 return
                             }
 
+                            val rawPos = currentPosition.coerceAtLeast(0L)
+                            val safeDuration = duration.coerceAtLeast(_playbackState.value.durationMs).coerceAtLeast(0L)
                             val userMsg = formatUserPlaybackError(error)
                             _playbackState.value = _playbackState.value.copy(
                                 isBuffering = false,
                                 recoveryMessage = null,
+                                currentPositionMs = rawPos,
+                                durationMs = safeDuration,
                                 errorMessage = userMsg
                             )
                         }

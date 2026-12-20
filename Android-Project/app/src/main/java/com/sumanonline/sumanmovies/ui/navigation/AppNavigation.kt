@@ -3,7 +3,14 @@ package com.sumanonline.sumanmovies.ui.navigation
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.navigation.NavBackStackEntry
+import com.sumanonline.sumanmovies.ui.components.bottomTabs
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
@@ -76,6 +83,12 @@ import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavScreen
 import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavScreen
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
+import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvScreen
+import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvViewModel
+import com.sumanonline.sumanmovies.ui.screens.vegamovies9.VegaMovies9Screen
+import com.sumanonline.sumanmovies.ui.screens.vegamovies9.VegaMovies9ViewModel
+import com.sumanonline.sumanmovies.ui.screens.allmovieshub.AllMoviesHubScreen
+import com.sumanonline.sumanmovies.ui.screens.allmovieshub.AllMoviesHubViewModel
 import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezScreen
 import com.sumanonline.sumanmovies.ui.screens.vegamoviez.VegaMoviezViewModel
 import com.sumanonline.sumanmovies.ui.screens.player.PlayerActivity
@@ -90,6 +103,31 @@ import com.sumanonline.sumanmovies.ui.screens.seasons.SeasonsEpisodesViewModel
 import com.sumanonline.sumanmovies.ui.screens.settings.SettingsScreen
 import com.sumanonline.sumanmovies.ui.screens.settings.SettingsViewModel
 import androidx.compose.material3.MaterialTheme
+
+private val rootTabRoutes = bottomTabs.map { it.route }
+
+// The visual order determines movement, even when Navigation restores a saved tab stack.
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(rtl: Boolean): Int? {
+    val from = rootTabRoutes.indexOf(initialState.destination.route)
+    val to = rootTabRoutes.indexOf(targetState.destination.route)
+    if (from < 0 || to < 0) return null
+    return if (rtl) from.compareTo(to) else to.compareTo(from)
+}
+
+private fun tabEnter(direction: Int, scale: Float): EnterTransition {
+    if (scale <= 0f || direction == 0) return EnterTransition.None
+    return slideInHorizontally(tween((220 * scale).toInt(), easing = LinearOutSlowInEasing)) {
+        direction * it / 10
+    } + fadeIn(tween((180 * scale).toInt(), easing = LinearOutSlowInEasing))
+}
+
+private fun tabExit(direction: Int, scale: Float): ExitTransition {
+    if (scale <= 0f || direction == 0) return ExitTransition.None
+    val duration = (160 * scale).toInt()
+    return slideOutHorizontally(tween(duration, easing = LinearOutSlowInEasing)) {
+        -direction * it / 16
+    } + fadeOut(tween(duration))
+}
 
 @Composable
 fun AppNavigation(
@@ -111,14 +149,7 @@ fun AppNavigation(
     val customState by customizationViewModel.uiState.collectAsState()
     val downloadsBadgeCount = libraryState.downloads.count { it.status == "DOWNLOADING" || it.status == "COMPLETED" || it.status == "PAUSED" }
 
-    val showBottomBar = when (currentRoute) {
-        Screen.Home.route,
-        Screen.StreamingProviders.route,
-        Screen.Activity.route,
-        Screen.Library.route,
-        Screen.Profile.route -> true
-        else -> false
-    }
+    val showBottomBar = currentRoute in rootTabRoutes
 
     fun launchPlayer(
         context: Context,
@@ -241,21 +272,15 @@ fun AppNavigation(
                 )
             }
 
-            val rootTabRoutes = setOf(
-                Screen.Home.route,
-                Screen.StreamingProviders.route,
-                Screen.Activity.route,
-                Screen.Library.route,
-                Screen.Profile.route
-            )
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
                 enterTransition = {
-                    val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
-                    if (isRootSwitch) {
-                        fadeIn(animationSpec = tween((220 * animScale).toInt().coerceAtLeast(0), easing = LinearOutSlowInEasing))
+                    val direction = tabDirection(rtl)
+                    if (direction != null) {
+                        tabEnter(direction, animScale)
                     } else {
                         slideIntoContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -264,9 +289,9 @@ fun AppNavigation(
                     }
                 },
                 exitTransition = {
-                    val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
-                    if (isRootSwitch) {
-                        fadeOut(animationSpec = tween((180 * animScale).toInt().coerceAtLeast(0), easing = FastOutLinearInEasing))
+                    val direction = tabDirection(rtl)
+                    if (direction != null) {
+                        tabExit(direction, animScale)
                     } else {
                         slideOutOfContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -276,9 +301,9 @@ fun AppNavigation(
                     }
                 },
                 popEnterTransition = {
-                    val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
-                    if (isRootSwitch) {
-                        fadeIn(animationSpec = tween((220 * animScale).toInt().coerceAtLeast(0), easing = LinearOutSlowInEasing))
+                    val direction = tabDirection(rtl)
+                    if (direction != null) {
+                        tabEnter(direction, animScale)
                     } else {
                         slideIntoContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.End,
@@ -288,9 +313,9 @@ fun AppNavigation(
                     }
                 },
                 popExitTransition = {
-                    val isRootSwitch = initialState.destination.route in rootTabRoutes && targetState.destination.route in rootTabRoutes
-                    if (isRootSwitch) {
-                        fadeOut(animationSpec = tween((180 * animScale).toInt().coerceAtLeast(0), easing = FastOutLinearInEasing))
+                    val direction = tabDirection(rtl)
+                    if (direction != null) {
+                        tabExit(direction, animScale)
                     } else {
                         slideOutOfContainer(
                             towards = AnimatedContentTransitionScope.SlideDirection.End,
@@ -716,6 +741,54 @@ fun AppNavigation(
                         }
                     )
                 }
+                composable(Screen.MicroTv.route) { backStackEntry ->
+                    val microTvViewModel: MicroTvViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    MicroTvScreen(
+                        viewModel = microTvViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.MICROTV)
+                            launchPlayer(context, item, server = StreamingServer.MICROTV)
+                        }
+                    )
+                }
+                composable(Screen.VegaMovies9.route) { backStackEntry ->
+                    val catalog: VegaMovies9ViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return VegaMovies9ViewModel(repository) as T
+                            }
+                        }
+                    )
+                    VegaMovies9Screen(catalog, onBack = { navController.popBackStack() })
+                }
+
+                composable(Screen.AllMoviesHub.route) { backStackEntry ->
+                    val allMoviesHubViewModel: AllMoviesHubViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return AllMoviesHubViewModel(repository) as T
+                            }
+                        }
+                    )
+                    AllMoviesHubScreen(
+                        viewModel = allMoviesHubViewModel,
+                        onBack = { navController.popBackStack() },
+                        onMediaClick = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.ALLMOVIESHUB)
+                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        }
+                    )
+                }
+
                 composable(Screen.VegaMoviez.route) { backStackEntry ->
                     val vegaMoviezViewModel: VegaMoviezViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -772,7 +845,10 @@ fun AppNavigation(
                         onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
                         onNavigateToJapanJav = { navController.navigate(Screen.JapanJav.route) },
                         onNavigateToKissJav = { navController.navigate(Screen.KissJav.route) },
+                        onNavigateToVegaMovies9 = { navController.navigate(Screen.VegaMovies9.route) },
+                        onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
+                        onNavigateToMicroTv = { navController.navigate(Screen.MicroTv.route) },
                         showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->

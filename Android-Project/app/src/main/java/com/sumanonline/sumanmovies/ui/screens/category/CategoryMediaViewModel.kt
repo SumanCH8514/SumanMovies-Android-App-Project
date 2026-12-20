@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 enum class CategorySortOption(val displayName: String) {
-    POPULAR("Most Popular"),
-    NEWEST("Newest Release"),
-    OLDEST("Oldest Release"),
-    TITLE_AZ("Title (A to Z)"),
-    TITLE_ZA("Title (Z to A)")
+    POPULAR("Default"),
+    TITLE_AZ("A-Z"),
+    TITLE_ZA("Z-A"),
+    RATING_HIGH("Rating High"),
+    RATING_LOW("Rating Low"),
+    NEWEST("Year New"),
+    OLDEST("Year Old")
 }
 
 enum class CategoryTypeFilter(val displayName: String) {
@@ -265,6 +267,18 @@ class CategoryMediaViewModel(
 
         return when (sort) {
             CategorySortOption.POPULAR -> filtered
+            CategorySortOption.TITLE_AZ -> filtered.sortedBy { it.title.lowercase() }
+            CategorySortOption.TITLE_ZA -> filtered.sortedByDescending { it.title.lowercase() }
+            CategorySortOption.RATING_HIGH -> filtered.sortedWith(
+                compareByDescending<MediaItem> {
+                    it.rating ?: -1f
+                }.thenBy { it.title.lowercase() }
+            )
+            CategorySortOption.RATING_LOW -> filtered.sortedWith(
+                compareBy<MediaItem> {
+                    it.rating ?: Float.MAX_VALUE
+                }.thenBy { it.title.lowercase() }
+            )
             CategorySortOption.NEWEST -> filtered.sortedWith(
                 compareByDescending<MediaItem> {
                     it.year?.toIntOrNull() ?: 0
@@ -276,8 +290,6 @@ class CategoryMediaViewModel(
                     if (yr != null && yr > 1900) yr else 9999
                 }.thenBy { it.title.lowercase() }
             )
-            CategorySortOption.TITLE_AZ -> filtered.sortedBy { it.title.lowercase() }
-            CategorySortOption.TITLE_ZA -> filtered.sortedByDescending { it.title.lowercase() }
         }
     }
 }

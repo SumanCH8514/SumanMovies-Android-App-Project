@@ -74,7 +74,7 @@ fun AboutProjectScreen(
     val accent = LocalAppAccent.current.color
     val context = LocalContext.current
 
-    var showChangelogDialog by remember { mutableStateOf(false) }
+    var showChangelogDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showDisclaimerDialog by remember { mutableStateOf(false) }
 
@@ -386,113 +386,7 @@ fun AboutProjectScreen(
     }
 
     if (showChangelogDialog) {
-        AlertDialog(
-            onDismissRequest = { showChangelogDialog = false },
-            title = {
-                Text(
-                    text = "What's New in v${BuildConfig.VERSION_NAME}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        Text(
-                            text = "Major Highlights in v1.2.7:",
-                            color = accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Aspect-Ratio Auto Fullscreen & Buffered Seek Bars: Automatically switches between portrait and landscape fullscreen based on actual video dimensions, rotation metadata, and pixel aspect ratio, with distinct buffered progress tracks across all players.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• ReAnime FlixCloud Resilience & WebView Mode: Transparent mid-play ResolvingDataSource URL refresh, HTTP 429 Retry-After cooldown & TTL caching, same-server HLS ↔ Direct fallback, automatic FlixCloud WebView fallback with auto-fading controls & fullscreen rotation, and Anikoto Dub → Sub → ReAnime recovery.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Vertical Player Controls, Minimal Seek Spinner & Donghua Filter: Horizontally slidable bottom controls anchored at the bottom in portrait mode, minimal spinner over video during seeks, Donghua catalog filter on ReAnime, preserved filter/scroll state on back navigation, and ReAnime promoted to #2 on Streaming Providers.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Japan JAV & KissJAV Opt-In Providers & Real-Data Skip Segments: Added 18+ gated providers with modern grid filters and removed estimated demo Skip Intro/Credits fallbacks so skip buttons only appear when backed by real API data.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Previous Releases (v1.2.0 – v1.2.6):",
-                            color = accent,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• ReAnime Unified Player & Drawers: Redesigned inline & fullscreen ReAnime player matching the Main Player with Episode, Audio, Subtitle, Quality, and Server drawers.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• ReAnime Dub, Genre & Full Catalog: Added Dub filter, anime-specific Genre selector, and full paginated catalog browsing beyond the initial 32 titles.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Smart Track Labeling & Disambiguation: Distinguishes multiple English/Japanese audio & subtitle tracks (e.g. Signs/Songs, Dubtitle, Option 1/2/3).",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Critical Crash & Stability Fixes: Fixed ART VerifyError crash when opening anime details and eliminated ICU4C regex issues in track parsing.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                    item {
-                        Text(
-                            text = "• Auto-Skip & Auto-Play Next: TheIntroDB intro/recap/outro skipping and automatic next-episode/sequel playback across both players.",
-                            color = TextSecondary,
-                            fontSize = 12.5.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showChangelogDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) {
-                    Text("Close", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            containerColor = CardElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary
-        )
+        ChangelogDialog(onDismiss = { showChangelogDialog = false })
     }
 
     if (showLicensesDialog) {

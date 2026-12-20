@@ -786,6 +786,7 @@ private fun SettingsProviderDropdownItem(
             com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIEBOX,
             com.sumanonline.sumanmovies.data.models.StreamingServer.HISTREAM,
             com.sumanonline.sumanmovies.data.models.StreamingServer.VEGAMOVIEZ,
+            com.sumanonline.sumanmovies.data.models.StreamingServer.ALLMOVIESHUB,
             com.sumanonline.sumanmovies.data.models.StreamingServer.HDHUB4U,
             com.sumanonline.sumanmovies.data.models.StreamingServer.FOURKHDHUB,
             com.sumanonline.sumanmovies.data.models.StreamingServer.ANIMEXIN,

@@ -20,6 +20,7 @@ abstract class BaseProviderCatalogViewModel : ViewModel() {
     private var catalogJob: Job? = null
 
     abstract val tabs: List<ProviderCatalogTab>
+    protected open val allowSparsePages = false
 
     protected abstract suspend fun fetchGenres(): List<ProviderCatalogGenre>
 
@@ -137,7 +138,7 @@ abstract class BaseProviderCatalogViewModel : ViewModel() {
         loadPage(1)
     }
 
-    fun refresh() {
+    open fun refresh() {
         val currentQuery = _uiState.value.query.trim()
         if (currentQuery.isNotBlank()) {
             searchImmediately()
@@ -172,16 +173,25 @@ abstract class BaseProviderCatalogViewModel : ViewModel() {
             }.onSuccess { (fetched, hasMore) ->
                 val existing = if (page == 1) emptyList() else _uiState.value.items
                 val merged = (existing + fetched).distinctBy { it.id }
+                val sparse = allowSparsePages && hasMore && merged.size == existing.size
                 _uiState.value = _uiState.value.copy(
                     items = merged,
                     isLoading = false,
                     currentPage = page,
-                    hasMore = hasMore && fetched.isNotEmpty(),
-                    errorMessage = if (merged.isEmpty()) "No titles available right now." else null
+                    hasMore = hasMore && (sparse || fetched.isNotEmpty()),
+                    showPaginationButton = allowSparsePages,
+                    manualNextPage = sparse,
+                    errorMessage = when {
+                        sparse -> "No new matches on these pages."
+                        merged.isEmpty() -> "No titles available right now."
+                        else -> null
+                    }
                 )
             }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
+                    manualNextPage = allowSparsePages && page > 1,
                     errorMessage = error.message ?: "Failed to load catalog"
                 )
             }
@@ -190,7 +200,7 @@ abstract class BaseProviderCatalogViewModel : ViewModel() {
 
     private suspend fun executeSearch(query: String) {
         catalogJob?.cancel()
-        _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
+        _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, manualNextPage = false)
         runCatching {
             performSearch(query)
         }.onSuccess { results ->
@@ -201,6 +211,7 @@ abstract class BaseProviderCatalogViewModel : ViewModel() {
                 errorMessage = if (results.isEmpty()) "No results found for \"$query\"" else null
             )
         }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
                 errorMessage = error.message ?: "Search failed"

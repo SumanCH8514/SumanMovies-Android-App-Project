@@ -88,7 +88,9 @@ data class ProviderCatalogUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val currentPage: Int = 1,
-    val hasMore: Boolean = true
+    val hasMore: Boolean = true,
+    val showPaginationButton: Boolean = false,
+    val manualNextPage: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -112,7 +114,8 @@ fun ProviderCatalogScreenContent(
     onLoadNextPage: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
-    genreChipInsertIndex: Int = tabs.size
+    genreChipInsertIndex: Int = tabs.size,
+    additionalFilters: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {}
 ) {
     val accent = LocalAppAccent.current.color
     val gridState = rememberLazyGridState()
@@ -126,7 +129,7 @@ fun ProviderCatalogScreenContent(
     }
 
     LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && state.hasMore && !state.isLoading && state.query.isBlank()) {
+        if (shouldLoadMore && state.hasMore && !state.isLoading && state.query.isBlank() && state.errorMessage == null) {
             onLoadNextPage()
         }
     }
@@ -296,6 +299,7 @@ fun ProviderCatalogScreenContent(
                     }
                 }
 
+                additionalFilters()
                 if (state.availableGenres.isNotEmpty()) {
                     item(key = "genre_filter_chip") {
                         val isGenreSelected = state.selectedGenre != null && state.query.isBlank()
@@ -405,8 +409,8 @@ fun ProviderCatalogScreenContent(
                             fontSize = 13.sp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        TextButton(onClick = onRefresh) {
-                            Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = if (state.manualNextPage) onLoadNextPage else onRefresh) {
+                            Text(if (state.manualNextPage) "Load more" else "Retry", color = accent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -464,6 +468,12 @@ fun ProviderCatalogScreenContent(
                     if (state.isLoading && state.items.isNotEmpty()) {
                         item(span = { GridItemSpan(3) }) {
                             ProviderPaginationSkeletonRow(count = 3)
+                        }
+                    } else if (state.hasMore && state.query.isBlank() && state.showPaginationButton) {
+                        item(span = { GridItemSpan(3) }) {
+                            TextButton(onClick = onLoadNextPage) {
+                                Text("Load more", color = accent)
+                            }
                         }
                     }
                 }

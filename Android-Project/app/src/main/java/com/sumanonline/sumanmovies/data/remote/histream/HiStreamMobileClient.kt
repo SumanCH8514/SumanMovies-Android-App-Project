@@ -203,7 +203,7 @@ class HiStreamMobileClient {
         } else {
             client
         }
-        for (attempt in 0..1) {
+        for (attempt in 0..2) {
             try {
                 val req = Request.Builder()
                     .url("$baseUrl$pathAndQuery")
@@ -215,23 +215,32 @@ class HiStreamMobileClient {
                     if (isSearch) {
                         probeTracker?.recordSearchResponse(resp.code, body, "histream.lol")
                     }
-                    if ((resp.code == 401 || resp.code == 403) && attempt == 0) {
-                        return@use null to true
+                    if ((resp.code == 401 || resp.code == 403) && attempt < 2) {
+                        return@use Pair<JsonObject?, Int>(null, 1)
+                    }
+                    if ((resp.code == 429 || resp.code in 500..504) && attempt < 2) {
+                        return@use Pair<JsonObject?, Int>(null, 2)
                     }
                     if (!resp.isSuccessful || body.isNullOrBlank()) {
-                        return@use null to false
+                        return@use Pair<JsonObject?, Int>(null, 0)
                     }
                     val obj = JsonParser.parseString(body).takeIf { it.isJsonObject }?.asJsonObject
-                    obj to false
+                    Pair(obj, 0)
                 }
-                if (result.second) {
+                if (result.second == 1) {
                     ensureSession(forceRefresh = true)
+                    kotlinx.coroutines.delay(250L * (attempt + 1))
+                    continue
+                }
+                if (result.second == 2) {
+                    kotlinx.coroutines.delay(350L * (attempt + 1))
                     continue
                 }
                 return@withContext result.first
             } catch (e: Exception) {
                 if (isSearch) probeTracker?.recordSearchException(e)
-                if (attempt == 1) return@withContext null
+                if (attempt >= 2) return@withContext null
+                kotlinx.coroutines.delay(300L * (attempt + 1))
             }
         }
         null
@@ -491,15 +500,39 @@ class HiStreamMobileClient {
             candidateGroups.add(gObj)
         }
         val baseGroups = if (candidateGroups.isNotEmpty()) candidateGroups else groupsArr.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }
-        val groupsToResolve = selectPreferredQualityGroups(baseGroups)
+        val sortedBaseGroups = baseGroups.sortedBy { g ->
+            val q = g.get("quality")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            val h = g.get("head")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            hiStreamQualityRank("$q $h")
+        }
+        val groupsToResolve = selectPreferredQualityGroups(sortedBaseGroups)
 
-        val allStreams = coroutineScope {
+        val resolvedList = coroutineScope {
             groupsToResolve.map { gObj ->
                 async {
                     resolveGroupStreams(gObj, isMovie, episode, titleReferer, probeTracker)
                 }
             }.awaitAll().flatten()
+        }.toMutableList()
+
+        val has1080 = resolvedList.any { it.quality.contains("1080") }
+        if (!has1080) {
+            val selectedKeys = groupsToResolve.mapNotNull { it.get("k")?.takeIf { k -> !k.isJsonNull }?.asString }.toSet()
+            val fallback1080Groups = sortedBaseGroups.filter { g ->
+                val k = g.get("k")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+                val label = "${g.get("quality")?.takeIf { !it.isJsonNull }?.asString.orEmpty()} ${g.get("head")?.takeIf { !it.isJsonNull }?.asString.orEmpty()}"
+                k.isNotBlank() && k !in selectedKeys && label.contains("1080", ignoreCase = true)
+            }
+            for (gObj in fallback1080Groups) {
+                val extra = resolveGroupStreams(gObj, isMovie, episode, titleReferer, probeTracker)
+                if (extra.isNotEmpty()) {
+                    resolvedList.addAll(extra)
+                    break
+                }
+            }
         }
+
+        val allStreams = resolvedList
 
         if (allStreams.isNotEmpty()) {
             probeTracker?.recordRawStreamsFound(allStreams.size)
@@ -667,7 +700,7 @@ class HiStreamMobileClient {
             "/sapi/dl?k=${URLEncoder.encode(hostKey, "UTF-8")}",
             referer = titleReferer,
             probeTracker = probeTracker,
-            timeoutMs = 35000L
+            timeoutMs = 22000L
         ) ?: return emptyList()
 
         val file = dlJson.get("file")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
@@ -764,26 +797,45 @@ class HiStreamMobileClient {
     }
 
     private suspend fun resolveGoRedirect(goKey: String, titleReferer: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val req = Request.Builder()
-                .url("$baseUrl/sapi/go?k=${URLEncoder.encode(goKey, "UTF-8")}&m=d")
-                .header("User-Agent", mobileUserAgent)
-                .header("Referer", titleReferer)
-                .build()
-            redirectClient.newCall(req).execute().use { resp ->
-                if (resp.code in 300..399) {
-                    val loc = resp.header("Location")?.trim()?.takeIf { it.isNotBlank() } ?: return@use null
-                    val resolved = resp.request.url.resolve(loc)?.toString() ?: loc
-                    normalizeDirectDownloadUrl(resolved)
-                } else {
-                    val body = resp.body?.string().orEmpty()
-                    val directMatch = Regex("""https?://(?:video-downloads\.googleusercontent\.com/[^\s"'<>]+|[^\s"'<>]*\.r2\.(?:cloudflarestorage\.com|dev)/[^\s"'<>]+|pixeldrain\.(?:com|dev)/u/[a-zA-Z0-9_-]+)""", RegexOption.IGNORE_CASE).find(body)
-                    directMatch?.value?.let { normalizeDirectDownloadUrl(it) }
+        val url = "$baseUrl/sapi/go?k=${URLEncoder.encode(goKey, "UTF-8")}&m=d"
+        for (attempt in 0..2) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", mobileUserAgent)
+                    .header("Referer", titleReferer)
+                    .build()
+                val outcome = redirectClient.newCall(req).execute().use { resp ->
+                    if (resp.code in 300..399) {
+                        val loc = resp.header("Location")?.trim()?.takeIf { it.isNotBlank() }
+                        val resolved = loc?.let { resp.request.url.resolve(it)?.toString() ?: it }
+                        Pair(resolved?.let { normalizeDirectDownloadUrl(it) }, 0)
+                    } else if ((resp.code == 401 || resp.code == 403) && attempt < 2) {
+                        Pair(null, 1)
+                    } else if ((resp.code == 429 || resp.code in 500..504) && attempt < 2) {
+                        Pair(null, 2)
+                    } else {
+                        val body = resp.body?.string().orEmpty()
+                        val directMatch = Regex("""https?://(?:video-downloads\.googleusercontent\.com/[^\s"'<>]+|[^\s"'<>]*\.r2\.(?:cloudflarestorage\.com|dev)/[^\s"'<>]+|pixeldrain\.(?:com|dev)/u/[a-zA-Z0-9_-]+)""", RegexOption.IGNORE_CASE).find(body)
+                        Pair(directMatch?.value?.let { normalizeDirectDownloadUrl(it) }, 0)
+                    }
                 }
+                if (outcome.second == 1) {
+                    ensureSession(forceRefresh = true)
+                    kotlinx.coroutines.delay(200L * (attempt + 1))
+                    continue
+                }
+                if (outcome.second == 2) {
+                    kotlinx.coroutines.delay(300L * (attempt + 1))
+                    continue
+                }
+                return@withContext outcome.first
+            } catch (_: Exception) {
+                if (attempt >= 2) return@withContext null
+                kotlinx.coroutines.delay(250L * (attempt + 1))
             }
-        } catch (_: Exception) {
-            null
         }
+        null
     }
 
     private suspend fun resolveRelayStreamUrl(streamKey: String, titleReferer: String): String? {

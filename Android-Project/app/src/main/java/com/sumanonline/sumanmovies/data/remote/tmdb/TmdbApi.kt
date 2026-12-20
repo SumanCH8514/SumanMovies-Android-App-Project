@@ -90,7 +90,7 @@ interface TmdbApi {
     @GET("movie/{movie_id}")
     suspend fun getMovieDetails(
         @Path("movie_id") movieId: Int,
-        @Query("append_to_response") append: String = "credits,similar,videos,recommendations,images",
+        @Query("append_to_response") append: String = "credits,similar,videos,recommendations,images,release_dates",
         @Query("include_image_language") imageLanguages: String = "en,null",
         @Query("language") language: String = "en-US"
     ): TmdbMovieDetailsDto
@@ -98,7 +98,7 @@ interface TmdbApi {
     @GET("tv/{tv_id}")
     suspend fun getTvDetails(
         @Path("tv_id") tvId: Int,
-        @Query("append_to_response") append: String = "credits,similar,videos,recommendations,images",
+        @Query("append_to_response") append: String = "credits,similar,videos,recommendations,images,content_ratings,external_ids",
         @Query("include_image_language") imageLanguages: String = "en,null",
         @Query("language") language: String = "en-US"
     ): TmdbMovieDetailsDto

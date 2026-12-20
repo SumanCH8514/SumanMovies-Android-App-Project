@@ -6,7 +6,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +83,14 @@ sealed class NavTab(
     object Profile : NavTab(Screen.Profile.route, Icons.Filled.Person, Icons.Outlined.PersonOutline, "Profile")
 }
 
+internal val bottomTabs = listOf(
+    NavTab.Home,
+    NavTab.Providers,
+    NavTab.Activity,
+    NavTab.Library,
+    NavTab.Profile
+)
+
 @Composable
 fun BottomNavBar(
     currentRoute: String?,
@@ -84,13 +98,7 @@ fun BottomNavBar(
     modifier: Modifier = Modifier,
     downloadsCount: Int = 0
 ) {
-    val tabs = listOf(
-        NavTab.Home,
-        NavTab.Providers,
-        NavTab.Activity,
-        NavTab.Library,
-        NavTab.Profile
-    )
+    val tabs = bottomTabs
     val accent = LocalAppAccent.current.color
     val barStyle = LocalBottomBarStyle.current
     val blurGlass = LocalBlurGlassEnabled.current
@@ -154,11 +162,22 @@ fun BottomNavBar(
             .height(if (showLabels) 62.dp else 56.dp)
     }
 
+    val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
+    val indicatorIndex = animateFloatAsState(
+        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
+        animationSpec = tween((220 * speedScale).roundToInt()),
+        label = "bottomTabIndicator"
+    )
+    val rowWidth = remember { mutableIntStateOf(0) }
+    val indicatorColor = accent.copy(alpha = if (barStyle.hasGlow) 0.22f else 0.16f)
+
     Box(modifier = containerModifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .selectableGroup()
+                .onSizeChanged { rowWidth.intValue = it.width },
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -166,11 +185,6 @@ fun BottomNavBar(
                 val isSelected = currentRoute == tab.route
                 val interactionSource = remember { MutableInteractionSource() }
 
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) accent.copy(alpha = if (barStyle.hasGlow) 0.22f else 0.16f) else Color.Transparent,
-                    animationSpec = tween(durationMillis = animMs),
-                    label = "navPillBg"
-                )
                 val iconTint by animateColorAsState(
                     targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                     animationSpec = tween(durationMillis = animMs),
@@ -193,7 +207,9 @@ fun BottomNavBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable(
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
                             interactionSource = interactionSource,
                             indication = null
                         ) {
@@ -206,8 +222,20 @@ fun BottomNavBar(
                     Box(
                         modifier = Modifier
                             .size(width = 50.dp, height = 32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(pillBg),
+                            .drawBehind {
+                                if (isSelected) {
+                                    // Draw relative to the icon so label and badge sizes never shift the pill.
+                                    val step = rowWidth.intValue.toFloat() / tabs.size
+                                    val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
+                                    val x = (indicatorIndex.value - selectedIndex) * step * direction
+                                    drawRoundRect(
+                                        color = indicatorColor,
+                                        topLeft = Offset(x, 0f),
+                                        size = size,
+                                        cornerRadius = CornerRadius(size.height / 2)
+                                    )
+                                }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         if (tab == NavTab.Library && downloadsCount > 0) {

@@ -636,11 +636,12 @@ fun HiStreamScreen(
 }
 
 @Composable
-private fun HiStreamDropdownChip(
+internal fun HiStreamDropdownChip(
     label: String,
     isSelected: Boolean,
     accent: Color,
     contentDescription: String,
+    leadingIcon: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     Box(
@@ -658,6 +659,7 @@ private fun HiStreamDropdownChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            leadingIcon?.invoke()
             Text(
                 text = label,
                 color = if (isSelected) Color.Black else TextSecondary,
@@ -675,7 +677,7 @@ private fun HiStreamDropdownChip(
 }
 
 @Composable
-private fun HiStreamPlatformLogo(
+internal fun HiStreamPlatformLogo(
     platform: HiStreamPlatform,
     sizeDp: Int
 ) {
@@ -711,7 +713,7 @@ private fun HiStreamPlatformLogo(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HiStreamOptionGridBottomSheet(
+internal fun HiStreamOptionGridBottomSheet(
     title: String,
     subtitle: String,
     options: List<ProviderCatalogGenre>,
@@ -721,6 +723,7 @@ private fun HiStreamOptionGridBottomSheet(
     bottomInset: androidx.compose.ui.unit.Dp,
     onSelect: (ProviderCatalogGenre) -> Unit,
     onClear: () -> Unit,
+    optionIcon: (@Composable (ProviderCatalogGenre) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -793,12 +796,16 @@ private fun HiStreamOptionGridBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                            if (optionIcon != null) {
+                                optionIcon(option)
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
                             Text(
                                 text = option.name,
                                 color = if (isCurrent) accent else TextPrimary,
                                 fontSize = 13.sp,
                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
+                                maxLines = if (optionIcon == null) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )

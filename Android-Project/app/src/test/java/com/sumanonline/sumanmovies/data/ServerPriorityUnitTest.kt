@@ -12,6 +12,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ServerPriorityUnitTest {
+    @Test fun allMoviesHubAppearsOnceInEveryCatalog() {
+        for (category in ContentCategory.entries) {
+            for (hasReAnime in listOf(false, true)) {
+                val servers = StreamingServer.getAvailableServers(category, hasReAnime)
+                assertEquals(1, servers.count { it == StreamingServer.ALLMOVIESHUB })
+            }
+        }
+    }
+
 
     @Test
     fun resolveContentCategoryIdentifiesStandardAnimeAndKDrama() {

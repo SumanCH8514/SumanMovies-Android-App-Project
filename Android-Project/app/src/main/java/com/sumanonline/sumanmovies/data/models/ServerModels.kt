@@ -18,7 +18,9 @@ enum class StreamingServer(
     XPRIMEHUB("xprimehub", "XPrimeHub", "18+ Direct"),
     JAPANJAV("japanjav", "Japan JAV", "18+ JAV"),
     KISSJAV("kissjav", "KissJAV", "18+ MP4"),
-    VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2");
+    VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2"),
+    ALLMOVIESHUB("allmovieshub", "AllMoviesHub", "R2 / PixelDrain"),
+    MICROTV("microtv", "MicroTV", "Short Stories");
 
     companion object {
         fun fromId(id: String?): StreamingServer {
@@ -43,6 +45,7 @@ enum class StreamingServer(
                     FOURKHDHUB,
                     HISTREAM,
                     VEGAMOVIEZ,
+                    ALLMOVIESHUB,
                     KMDL,
                     DRAMACHI
                 )
@@ -54,6 +57,7 @@ enum class StreamingServer(
                         DRAMACHI,
                         HISTREAM,
                         VEGAMOVIEZ,
+                        ALLMOVIESHUB,
                         HDHUB4U,
                         FOURKHDHUB
                     )
@@ -65,6 +69,7 @@ enum class StreamingServer(
                         MOVIEBOX,
                         HISTREAM,
                         VEGAMOVIEZ,
+                        ALLMOVIESHUB,
                         HDHUB4U,
                         FOURKHDHUB,
                         KMDL,

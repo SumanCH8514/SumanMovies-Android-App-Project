@@ -189,6 +189,9 @@ class ReAnimeDetailsViewModel(
     private var preferredServerName: String? = null
     private var preferredServerType: String? = null
     private var userPreferredWebEmbed: Boolean = false
+    private var nextEpisodePrefetchKey: String? = null
+    private var nextEpisodePrefetchDeferred: Deferred<ReAnimePlaybackInfo?>? = null
+    private var nextEpisodePrefetchTimestampMs: Long = 0L
 
     init {
         loadDetails(initialMediaId)
@@ -387,12 +390,66 @@ class ReAnimeDetailsViewModel(
         val nextEp = state.nextEpisode
         if (nextEp != null) {
             if (state.isLoadingPlayback && state.currentlyPlayingEpisode == nextEp.episodeNumber) return
-            playEpisodeNumber(nextEp.episodeNumber, state.details)
+            val details = state.details
+            val key = "${details?.slug.orEmpty()}:${nextEp.episodeNumber}:${preferredServerName.orEmpty()}:${preferredServerType.orEmpty()}"
+            val isFresh = (System.currentTimeMillis() - nextEpisodePrefetchTimestampMs) < 2 * 60 * 1000L
+            val preloaded = if (nextEpisodePrefetchKey == key && isFresh) {
+                nextEpisodePrefetchDeferred
+            } else {
+                nextEpisodePrefetchDeferred?.cancel()
+                null
+            }
+            nextEpisodePrefetchKey = null
+            nextEpisodePrefetchDeferred = null
+            nextEpisodePrefetchTimestampMs = 0L
+            playEpisodeNumber(
+                episodeNumber = nextEp.episodeNumber,
+                currentDetails = details,
+                preloadedPlayback = preloaded
+            )
             return
         }
         val sequel = state.sequelSeason ?: return
         showAutoSkipNotice("Loading ${sequel.title}")
         loadDetails(sequel.id)
+    }
+
+    private fun prefetchNextEpisodeIfNeeded(state: ReAnimeDetailsUiState) {
+        val nextEp = state.nextEpisode ?: return
+        val details = state.details ?: return
+        val slug = details.slug.ifBlank { details.id.ifBlank { initialMediaId } }
+        val anilistId = details.anilistId
+        val key = "${details.slug.orEmpty()}:${nextEp.episodeNumber}:${preferredServerName.orEmpty()}:${preferredServerType.orEmpty()}"
+        val now = System.currentTimeMillis()
+        val isFresh = (now - nextEpisodePrefetchTimestampMs) < 2 * 60 * 1000L
+        if (nextEpisodePrefetchKey == key && isFresh && nextEpisodePrefetchDeferred != null) return
+
+        nextEpisodePrefetchDeferred?.cancel()
+        nextEpisodePrefetchKey = key
+        nextEpisodePrefetchTimestampMs = now
+        val prefServer = preferredServerName
+        val prefType = preferredServerType ?: defaultPreferredDataType()
+        nextEpisodePrefetchDeferred = viewModelScope.async(Dispatchers.IO) {
+            try {
+                val res = repository.resolveReAnimePlayback(
+                    anilistId = anilistId,
+                    slug = slug,
+                    episodeNumber = nextEp.episodeNumber,
+                    preferredServerName = prefServer,
+                    preferredDataType = prefType
+                )
+                if (res != null && nextEpisodePrefetchKey == key) {
+                    nextEpisodePrefetchTimestampMs = System.currentTimeMillis()
+                }
+                res
+            } catch (_: Exception) {
+                if (nextEpisodePrefetchKey == key) {
+                    nextEpisodePrefetchKey = null
+                    nextEpisodePrefetchTimestampMs = 0L
+                }
+                null
+            }
+        }
     }
 
     fun playPreviousEpisode() {
@@ -1129,6 +1186,13 @@ class ReAnimeDetailsViewModel(
             lastSavedTimestamp = now
             saveCurrentProgress()
         }
+
+        if (durationMs > 0L && state.hasNextEpisode) {
+            val ratio = positionMs.toDouble() / durationMs.toDouble()
+            if (ratio >= 0.80) {
+                prefetchNextEpisodeIfNeeded(state)
+            }
+        }
     }
 
     fun saveCurrentProgress() {
@@ -1198,6 +1262,7 @@ class ReAnimeDetailsViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        nextEpisodePrefetchDeferred?.cancel()
         saveCurrentProgress()
     }
 }

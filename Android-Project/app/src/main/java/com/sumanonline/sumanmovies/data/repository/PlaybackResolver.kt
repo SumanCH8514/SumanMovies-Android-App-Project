@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.data.repository
 
+import com.sumanonline.sumanmovies.data.remote.allmovieshub.AllMoviesHubClient
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.ServerAvailability
 import com.sumanonline.sumanmovies.data.models.ServerState
@@ -15,6 +16,7 @@ import com.sumanonline.sumanmovies.data.remote.hdhub4u.HDHub4uMobileClient
 import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.megaplay.MegaPlayAnikotoClient
+import com.sumanonline.sumanmovies.data.remote.microtv.MicroTvMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
@@ -33,6 +35,7 @@ class PlaybackResolver(
     private val movieBoxClient: MovieBoxMobileClient,
     private val fourKHdHubClient: FourKHdHubMobileClient = FourKHdHubMobileClient(),
     private val hdHub4uClient: HDHub4uMobileClient = HDHub4uMobileClient(),
+    private val microTvClient: MicroTvMobileClient = MicroTvMobileClient(),
     private val play4UClient: Play4UMobileClient = Play4UMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val kmdlClient: KMDLMobileClient = KMDLMobileClient(),
@@ -47,7 +50,8 @@ class PlaybackResolver(
     private val japanJavClient = com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavMobileClient()
     private val kissJavClient = com.sumanonline.sumanmovies.data.remote.kissjav.KissJavMobileClient()
     private val serverCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, ServerState>>()
-    private val cacheTtlMs = 15 * 60 * 1000L
+    private fun cacheTtlMs(server: StreamingServer) =
+        if (server == StreamingServer.ALLMOVIESHUB) 2 * 60 * 1000L else 15 * 60 * 1000L
 
     fun getCachedServer(
         server: StreamingServer,
@@ -59,8 +63,8 @@ class PlaybackResolver(
     ): ServerState? {
         val cleanTitle = MediaMatcher.normalizeForMatching(title)
         val key = "${server.name}:$cleanTitle:$season:$episode:${providerId ?: ""}:${releaseYear ?: ""}"
-        val entry = serverCache[key] ?: return null
-        if (System.currentTimeMillis() - entry.first < cacheTtlMs && entry.second.status == ServerAvailability.AVAILABLE) {
+        val entry = serverCache["$key:"] ?: return null
+        if (System.currentTimeMillis() - entry.first < cacheTtlMs(server) && entry.second.status == ServerAvailability.AVAILABLE) {
             return entry.second
         }
         return null
@@ -80,14 +84,14 @@ class PlaybackResolver(
         val key = "${server.name}:$cleanTitle:$season:$episode:${providerId ?: ""}:${releaseYear ?: ""}:${absoluteEpisode ?: ""}"
         if (!forceRefresh) {
             val cached = serverCache[key]
-            if (cached != null && System.currentTimeMillis() - cached.first < cacheTtlMs && cached.second.status == ServerAvailability.AVAILABLE) {
+            if (cached != null && System.currentTimeMillis() - cached.first < cacheTtlMs(server) && cached.second.status == ServerAvailability.AVAILABLE) {
                 return@withContext cached.second
             }
         }
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.MICROTV) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -105,6 +109,10 @@ class PlaybackResolver(
                     StreamingServer.JAPANJAV -> resolveJapanJav(providerId, tracker)
                     StreamingServer.KISSJAV -> resolveKissJav(providerId, tracker)
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.ALLMOVIESHUB -> AllMoviesHubClient.resolve(
+                        providerId.orEmpty(), title, releaseYear, season, episode, tracker, forceRefresh
+                    ) to emptyList<SubtitleTrack>()
+                    StreamingServer.MICROTV -> resolveMicroTv(providerId, tracker)
                 }
 
                 val preFiltered = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
@@ -1049,6 +1057,17 @@ class PlaybackResolver(
             releaseYear = releaseYear,
             isMovie = isMovie,
             probeTracker = tracker
+        )
+        return streams to emptyList()
+    }
+
+    private suspend fun resolveMicroTv(
+        providerId: String?,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val streams = microTvClient.resolveStreams(
+            mediaIdOrSlug = providerId.orEmpty(),
+            tracker = tracker
         )
         return streams to emptyList()
     }
