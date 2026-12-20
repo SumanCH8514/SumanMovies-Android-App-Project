@@ -28,6 +28,11 @@ sealed class Screen(val route: String) {
     object AllMoviesHub : Screen("allmovieshub")
     object VegaMoviez : Screen("vegamoviez")
     object MicroTv : Screen("microtv")
+    object YoTurkish : Screen("yoturkish")
+    object YoTurkishDetails : Screen("yoturkish_details/{slug}") {
+        fun createRoute(slug: String) =
+            "yoturkish_details/${java.net.URLEncoder.encode(slug, "UTF-8")}"
+    }
     object ReAnimeDetails : Screen("reanime_details/{mediaId}") {
         fun createRoute(mediaId: String) =
             "reanime_details/${java.net.URLEncoder.encode(mediaId, "UTF-8")}"

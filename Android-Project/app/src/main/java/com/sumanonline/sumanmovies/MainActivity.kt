@@ -215,6 +215,13 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate(Screen.ReAnimeDetails.createRoute(reanimeId)) {
                                     launchSingleTop = true
                                 }
+                            } else if (mediaId.startsWith("yoturkish:", ignoreCase = true) ||
+                                rawType.equals("yoturkish", ignoreCase = true)
+                            ) {
+                                val ytSlug = mediaId.removePrefix("yoturkish:").substringBefore(":ep:").trim('/')
+                                navController.navigate(Screen.YoTurkishDetails.createRoute(ytSlug)) {
+                                    launchSingleTop = true
+                                }
                             } else {
                                 val mediaType = when (rawType.lowercase()) {
                                     "movie" -> "MOVIE"

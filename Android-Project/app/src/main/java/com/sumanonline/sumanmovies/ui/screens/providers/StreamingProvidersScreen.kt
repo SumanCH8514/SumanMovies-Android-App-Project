@@ -127,6 +127,7 @@ fun StreamingProvidersScreen(
     onNavigateToKissJav: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToMicroTv: (() -> Unit)? = null,
+    onNavigateToYoTurkish: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
     showBackButton: Boolean = true,
     onNavigateToCategory: ((String, String) -> Unit)? = null
@@ -368,6 +369,15 @@ fun StreamingProvidersScreen(
                         categories = setOf("Movies", "Web Series"),
                         searchKeywords = "microtv short microtv stories vertical drama hindi reels full episode",
                         onAction = { onNavigateToMicroTv?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
+                        id = "yoturkish",
+                        name = "YoTurkish",
+                        subtitle = "Turkish series · English subtitles",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Web Series"),
+                        searchKeywords = "yoturkish turkish series drama eng sub hls mp4 arafta",
+                        onAction = { onNavigateToYoTurkish?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
                         id = "iptv",

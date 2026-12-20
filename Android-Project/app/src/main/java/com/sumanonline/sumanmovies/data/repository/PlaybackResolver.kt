@@ -21,6 +21,7 @@ import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.vegamovies9.VegaMovies9Client
+import com.sumanonline.sumanmovies.data.remote.yoturkish.YoTurkishMobileClient
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
 import com.sumanonline.sumanmovies.util.MediaMatcher
 import com.sumanonline.sumanmovies.util.StreamHealthValidator
@@ -37,6 +38,7 @@ class PlaybackResolver(
     private val fourKHdHubClient: FourKHdHubMobileClient = FourKHdHubMobileClient(),
     private val hdHub4uClient: HDHub4uMobileClient = HDHub4uMobileClient(),
     private val microTvClient: MicroTvMobileClient = MicroTvMobileClient(),
+    private val yoTurkishClient: YoTurkishMobileClient = YoTurkishMobileClient(),
     private val play4UClient: Play4UMobileClient = Play4UMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
     private val kmdlClient: KMDLMobileClient = KMDLMobileClient(),
@@ -92,7 +94,7 @@ class PlaybackResolver(
 
         val tracker = ProviderProbeTracker()
         try {
-            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.VEGAMOVIES9 || server == StreamingServer.MICROTV) 30000L else 15000L
+            val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.VEGAMOVIES9 || server == StreamingServer.MICROTV || server == StreamingServer.YOTURKISH) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
                     StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
@@ -120,6 +122,7 @@ class PlaybackResolver(
                         tracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.MICROTV -> resolveMicroTv(providerId, tracker)
+                    StreamingServer.YOTURKISH -> resolveYoTurkish(title, episode, providerId, tracker)
                 }
 
                 val preFiltered = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
@@ -1074,6 +1077,21 @@ class PlaybackResolver(
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         val streams = microTvClient.resolveStreams(
             mediaIdOrSlug = providerId.orEmpty(),
+            tracker = tracker
+        )
+        return streams to emptyList()
+    }
+
+    private suspend fun resolveYoTurkish(
+        title: String,
+        episode: Int,
+        providerId: String?,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val streams = yoTurkishClient.resolveEpisodeStreams(
+            mediaIdOrSlug = providerId.orEmpty(),
+            episodeNumber = if (episode > 0) episode else 1,
+            mediaTitle = title,
             tracker = tracker
         )
         return streams to emptyList()

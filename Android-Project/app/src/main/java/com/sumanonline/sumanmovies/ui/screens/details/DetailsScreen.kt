@@ -2947,6 +2947,7 @@ private fun DownloadFullScreenModal(
                             StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
                             StreamingServer.MICROTV -> "MicroTV"
                             StreamingServer.VEGAMOVIES9 -> "VegaMovies9"
+                            StreamingServer.YOTURKISH -> "YoTurkish"
                         }
 
                         Row(

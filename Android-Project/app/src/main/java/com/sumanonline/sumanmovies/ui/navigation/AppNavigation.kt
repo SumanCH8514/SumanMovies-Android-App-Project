@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -85,6 +86,9 @@ import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavScreen
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvScreen
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvViewModel
+import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishDetailsScreen
+import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishScreen
+import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishViewModel
 import com.sumanonline.sumanmovies.ui.screens.vegamovies9.VegaMovies9Screen
 import com.sumanonline.sumanmovies.ui.screens.vegamovies9.VegaMovies9ViewModel
 import com.sumanonline.sumanmovies.ui.screens.allmovieshub.AllMoviesHubScreen
@@ -755,6 +759,62 @@ fun AppNavigation(
                         }
                     )
                 }
+                composable(Screen.YoTurkish.route) { backStackEntry ->
+                    val yoTurkishViewModel: YoTurkishViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    val actorSlug = backStackEntry.savedStateHandle.get<String>("selected_actor_slug")
+                    val actorName = backStackEntry.savedStateHandle.get<String>("selected_actor_name")
+                    LaunchedEffect(actorSlug, actorName) {
+                        if (!actorSlug.isNullOrBlank() && !actorName.isNullOrBlank()) {
+                            yoTurkishViewModel.openActor(
+                                com.sumanonline.sumanmovies.data.remote.yoturkish.YoTurkishActor(
+                                    name = actorName,
+                                    slug = actorSlug
+                                )
+                            )
+                            backStackEntry.savedStateHandle.remove<String>("selected_actor_slug")
+                            backStackEntry.savedStateHandle.remove<String>("selected_actor_name")
+                        }
+                    }
+                    YoTurkishScreen(
+                        viewModel = yoTurkishViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenDetails = { item ->
+                            navController.navigate(Screen.YoTurkishDetails.createRoute(item.slug))
+                        },
+                        onPlayEpisode = { item, season, ep ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.YOTURKISH)
+                            launchPlayer(context, item, season = season, episode = ep, server = StreamingServer.YOTURKISH)
+                        }
+                    )
+                }
+                composable(
+                    route = Screen.YoTurkishDetails.route,
+                    arguments = listOf(navArgument("slug") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val slug = java.net.URLDecoder.decode(
+                        backStackEntry.arguments?.getString("slug").orEmpty(),
+                        "UTF-8"
+                    )
+                    YoTurkishDetailsScreen(
+                        showSlug = slug,
+                        onBack = { navController.popBackStack() },
+                        onActorClick = { actor ->
+                            navController.previousBackStackEntry?.savedStateHandle?.apply {
+                                set("selected_actor_slug", actor.slug)
+                                set("selected_actor_name", actor.name)
+                            }
+                            navController.popBackStack()
+                        },
+                        onPlayEpisode = { item, season, ep ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.YOTURKISH)
+                            launchPlayer(context, item, season = season, episode = ep, server = StreamingServer.YOTURKISH)
+                        }
+                    )
+                }
                 composable(Screen.VegaMovies9.route) { backStackEntry ->
                     val catalog: VegaMovies9ViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -857,6 +917,7 @@ fun AppNavigation(
                         onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
                         onNavigateToMicroTv = { navController.navigate(Screen.MicroTv.route) },
+                        onNavigateToYoTurkish = { navController.navigate(Screen.YoTurkish.route) },
                         showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->

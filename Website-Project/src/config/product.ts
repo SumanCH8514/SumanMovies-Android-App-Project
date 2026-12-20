@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.8",
-  repositoryVersionCode: 11,
+  repositoryVersionName: "1.2.9",
+  repositoryVersionCode: 12,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -109,7 +109,7 @@ export const productFeatures: ProductFeature[] = [
     id: "genre-catalog-browsing",
     title: "Provider Hubs, Continue Watching & Skeletons",
     description:
-      "Dedicated browsable catalogs with genre/language filters, provider-scoped Continue Watching rows, shimmer skeleton loaders, and deep-link sharing with Android App Links.",
+      "Dedicated browsable catalogs (including VegaMovies9, AllMoviesHub, YoTurkish, and MicroTV) with filters, landscape Continue Watching cards, shimmer skeletons, and deep-link sharing.",
     category: "discovery",
     iconName: "Sparkles",
   },
@@ -133,7 +133,7 @@ export const productFeatures: ProductFeature[] = [
     id: "gesture-pip-controls",
     title: "Gestures, Speed & Picture-in-Picture",
     description:
-      "Swipe vertically for brightness and volume, double-tap to seek 10s, adjust playback speed, change aspect ratio, or enter PiP.",
+      "Swipe vertically for brightness and volume, double-tap to seek 10s with subtle edge-arc indicators, switch MX-style aspect ratios, adjust speed, or enter PiP.",
     category: "player",
     iconName: "Sliders",
   },
@@ -461,6 +461,27 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.2.9",
+    date: "2026-12-20",
+    summary:
+      "Adds YoTurkish, VegaMovies9, AllMoviesHub, and Short MicroTV Stories providers, redesigns Content Details with real-time IMDb ratings and TMDB Network cards, upgrades Continue Watching landscape cards, polishes seek/resize player overlays, and improves near-EOF auto-next episode reliability.",
+    added: [
+      "YoTurkish provider for Turkish drama series with English subtitles, actor profiles, and genre/year filters.",
+      "VegaMovies9 and AllMoviesHub providers with shared genre/year filters and direct Google Direct, PixelDrain, R2, and transfer.it mirror resolution.",
+      "Short MicroTV Stories provider for vertical short dramas with live search, 20-item pagination, and portrait-locked playback.",
+      "Real-time IMDb ratings (GraphQL + Cinemeta fallback) and TMDB Network logo cards on the redesigned Content Details screen, plus an in-app Changelog viewer.",
+    ],
+    changed: [
+      "Replaced the heavy semicircle seek overlay and boxed resize HUD with subtle edge-arc seek indicators and MX-style aspect-ratio mode labels.",
+      "Redesigned provider Continue Watching cards with landscape thumbnails, time-left pills, progress overlays, and one-tap removal synced to cloud storage.",
+      "Stripped embedded release/domain watermarks from Stream Links titles, added sticky genre headers with sorting, and ranked providers by usage.",
+    ],
+    fixed: [
+      "Fixed auto-play next episode failing on near-EOF errors by snapshotting playback position and advancing cleanly to prefetched episodes.",
+      "Fixed MovieBox short drama series (subjectType 7) always playing Episode 1 by preserving season and episode parameters.",
+    ],
+  },
   {
     version: "1.2.8",
     date: "2026-12-19",

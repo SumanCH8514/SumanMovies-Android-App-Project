@@ -51,7 +51,6 @@ class AppUpdateManager(
     internal fun releasePage(version: String) =
         "https://github.com/$repoOwner/$repoName/releases/tag/v$version"
 
-    // The latest release may be newer than the installed app.
     internal suspend fun changelog(version: String, cache: SharedPreferences): Changelog =
         withContext(Dispatchers.IO) {
             val tag = "v$version"
@@ -145,15 +144,31 @@ class AppUpdateManager(
             var assetSizeBytes = 0L
             val assets = json.getAsJsonArray("assets")
             if (assets != null) {
-                for (elem in assets) {
+                val apkAssets = assets.mapNotNull { elem ->
                     val asset = elem.asJsonObject
                     val name = asset.get("name")?.asString ?: ""
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        downloadUrl = asset.get("browser_download_url")?.asString ?: htmlUrl
-                        assetName = name
-                        assetSizeBytes = asset.get("size")?.asLong ?: 0L
-                        break
-                    }
+                    if (name.endsWith(".apk", ignoreCase = true)) asset else null
+                }
+                val preferredAsset = apkAssets.firstOrNull { asset ->
+                    val lower = (asset.get("name")?.asString ?: "").lowercase()
+                    !lower.contains("-tv-") &&
+                        !lower.contains("_tv_") &&
+                        !lower.contains("android-tv") &&
+                        !lower.contains("leanback") &&
+                        !lower.contains("debug") &&
+                        !lower.contains("unsigned")
+                } ?: apkAssets.firstOrNull { asset ->
+                    val lower = (asset.get("name")?.asString ?: "").lowercase()
+                    !lower.contains("-tv-") &&
+                        !lower.contains("_tv_") &&
+                        !lower.contains("android-tv") &&
+                        !lower.contains("leanback")
+                } ?: apkAssets.firstOrNull()
+
+                if (preferredAsset != null) {
+                    downloadUrl = preferredAsset.get("browser_download_url")?.asString ?: htmlUrl
+                    assetName = preferredAsset.get("name")?.asString ?: ""
+                    assetSizeBytes = preferredAsset.get("size")?.asLong ?: 0L
                 }
             }
 

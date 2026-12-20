@@ -21,7 +21,8 @@ enum class StreamingServer(
     VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2"),
     ALLMOVIESHUB("allmovieshub", "AllMoviesHub", "R2 / PixelDrain"),
     VEGAMOVIES9("vegamovies9", "VegaMovies9", "GDFlix / Direct"),
-    MICROTV("microtv", "MicroTV", "Short Stories");
+    MICROTV("microtv", "MicroTV", "Short Stories"),
+    YOTURKISH("yoturkish", "YoTurkish", "HLS / MP4");
 
     companion object {
         fun fromId(id: String?): StreamingServer {
@@ -47,7 +48,6 @@ enum class StreamingServer(
                     HISTREAM,
                     VEGAMOVIEZ,
                     ALLMOVIESHUB,
-                    KMDL,
                     DRAMACHI
                 )
                 ContentCategory.K_DRAMA -> {
@@ -60,7 +60,8 @@ enum class StreamingServer(
                         VEGAMOVIEZ,
                         ALLMOVIESHUB,
                         HDHUB4U,
-                        FOURKHDHUB
+                        FOURKHDHUB,
+                        YOTURKISH
                     )
                     if (hasReAnime) base + REANIME else base
                 }
@@ -73,8 +74,8 @@ enum class StreamingServer(
                         ALLMOVIESHUB,
                         HDHUB4U,
                         FOURKHDHUB,
-                        KMDL,
-                        DRAMACHI
+                        DRAMACHI,
+                        YOTURKISH
                     )
                     if (hasReAnime) base + REANIME else base
                 }

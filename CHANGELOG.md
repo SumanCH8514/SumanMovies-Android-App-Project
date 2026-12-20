@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.9] - 2026-12-20
+
+### What's New
+- **YoTurkish Provider**: Browse and stream Turkish drama series with English subtitles, actor profiles, episode lists, and genre/year filters.
+- **VegaMovies9 & AllMoviesHub**: Added two new movie and web series hubs with shared genre/year filtering, multi-audio support, and fast direct mirror resolution (Google Direct, PixelDrain, R2, and transfer.it).
+- **Short MicroTV Stories**: Added vertical short-form drama stories with live search, 20-item incremental pagination, saved scroll position, and portrait-locked playback.
+- **Real-Time IMDb Ratings & Redesigned Details**: Content details now show verified IMDb ratings alongside TMDB scores, a clean single-line metadata row (year, content rating, runtime/seasons), dedicated genre lines, TMDB Network logo cards, and collapsible Trailers & Teasers that open directly in the YouTube app.
+- **In-App Changelog Viewer**: View release notes directly from the About screen.
+
+### UI & Experience Improvements
+- **Refined Seek & Resize Overlays**: Replaced the heavy white semicircle seek wash with a subtle curved edge arc and minimal floating seconds indicator, and replaced the boxed resize HUD with clean MX-style aspect-ratio icons and centered mode labels (`FIT TO SCREEN`, `STRETCH`, `CROP`, `100%`).
+- **Redesigned Provider Continue Watching**: Landscape Continue Watching cards now display time-left pills, bottom-overlay progress indicators, and one-tap removal synced across local storage and cloud sync.
+- **Cleaner Stream Links & Provider Discovery**: Stripped embedded release and domain watermarks from server source titles, placed quality/mirror badges above titles, added sticky genre headers with sorting, and ranked streaming providers by your usage.
+- **Monochrome Notification Icon**: Updated media, cast, and download notifications to use a clean monochrome status bar icon.
+
+### Streaming & Playback
+- **Direct-Play on VegaMovies9 & Hardened HiStream**: VegaMovies9 now resolves GDFlix direct mirrors directly into the native player instead of browser-only link sheets, and HiStream 1080p stream extraction has been hardened.
+- **Portrait MicroTV Playback**: Short vertical stories lock cleanly to portrait orientation with auto-scrolled bottom player controls.
+
+### Performance & Stability
+- **Safe Details Loading**: Added a full-screen skeleton loader on Details that reliably exits on network errors without leaving the screen stuck.
+- **Platform-Safe Update Detection**: Strengthened `AppUpdateManager` to prioritize signed Android Mobile release APKs when checking GitHub Releases.
+
+### Bug Fixes
+- **Auto-Play Next Episode Reliability**: Fixed next-episode auto-play failing near the end of an episode by snapshotting playback position, advancing immediately to prefetched episodes, and clearing stale seek/error states on completion.
+- **MovieBox Short Drama Episodes**: Fixed MovieBox short drama series (`subjectType 7`) always playing Episode 1 by preserving season and episode parameters during details loading and stream resolution.
+
+---
+
 ## [1.2.8] - 2026-12-19
 
 ### Overview
