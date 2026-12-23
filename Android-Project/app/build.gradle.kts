@@ -9,8 +9,8 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
-val appVersionCode = 12
-val appVersionName = "1.2.9"
+val appVersionCode = 13
+val appVersionName = "1.3.0"
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {

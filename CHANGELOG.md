@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-23
+
+### What's New
+- **Media Downloader Suite**: Added a dedicated Media Downloader hub with category filters and platform-specific downloaders for **YouTube**, **YouTube Shorts**, **Instagram**, **Facebook**, **X/Twitter**, and **LinkedIn**, featuring live link previews, Best quality defaults, custom audio/video mixing, real-time progress, and structured `MediaDownloader` storage folders.
+- **Share Sheet Integration**: Share links directly from YouTube, Instagram, Facebook, X/Twitter, LinkedIn, or browsers into **Media Downloader SumanOnline** via the Android Share Sheet without cluttering your app launcher.
+- **Spotify & YouTube Music Downloader**: Search songs with 30-second artwork previews and a neon mini-player, download Best-quality MP3s, and automatically embed studio album metadata, HD cover art (up to 1400px), and time-synced + romanized lyrics (`.lrc` sidecars and ID3 `SYLT`/`USLT` tags).
+- **Offline Music Player & Synced Lyrics**: Audio downloads open in a dedicated Poweramp-style offline Music Player with artwork-tinted backgrounds, interactive waveform seeking, speed/sleep/repeat/shuffle controls, and a full-screen synced lyrics view with tap-to-seek.
+- **WhatsApp Status Downloader**: Save photos and videos from WhatsApp and WhatsApp Business with an animated brand toggle, 3-column Recent/Saved grid, and full-screen in-window preview supporting Android 11+ SAF and legacy storage.
+
+### UI & Experience Improvements
+- **Audio-Aware Library & File Manager Integration**: Download cards now distinguish offline audio tracks with format badges, `"Open inside file manager"` shortcuts, a live device storage summary card with auto-delete toggle, a Delete Download confirmation modal, and real filenames in download notifications.
+- **Redesigned Library, Favorites & Activity Screens**: Refreshed layouts with theme-aware `BrandFooterWatermark`, fixed Profile header status-bar overlap, and marquee subtitles on Media Downloader cards.
+- **Provider Directory & Naming Polish**: Renamed **ReAnime** to **SumanAnime** and **KissJAV** to **KoreaJAV**, pinned Streaming Providers filters, and excluded 18+ providers from the All tab.
+
+### Streaming & Playback
+- **SumanAnime Player Parity**: Aligned the SumanAnime player with the main player, adding 4-mode resize feedback, curved seek arcs, neon initial loader, audio language flags, Seasons vs. Related tabs, list/grid toggle, external anime servers, and matching skeleton loaders.
+- **YoTurkish & KoreaJAV Playback Improvements**: Improved YoTurkish search with Turkish-character ASCII normalization and best-match scoring, and fixed KoreaJAV `tubegifs`/`get_file` stream playback.
+
+### Performance & Stability
+- **Disk-Safe Social Downloads**: Added UTF-8 byte-safe filename truncation so long social captions never fail when saving to device storage.
+
+### Bug Fixes
+- **SumanAnime Fullscreen Auto-Advance**: Fixed fullscreen auto-advance to the next anime episode.
+- **Audio Preview Mini-Player Cleanup**: Fixed the 30-second preview mini-player staying visible after playback completes.
+
+---
+
 ## [1.2.9] - 2026-12-20
 
 ### What's New

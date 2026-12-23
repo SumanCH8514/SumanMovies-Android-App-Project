@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.2.9",
-  repositoryVersionCode: 12,
+  repositoryVersionName: "1.3.0",
+  repositoryVersionCode: 13,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -179,17 +179,17 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "offline-playback-share",
-    title: "Persistent Offline Library",
+    title: "Media Downloader, Music Player & Offline Library",
     description:
-      "Play authorized downloaded media offline inside SumanMovies or open files in external players via FileProvider.",
+      "Download from YouTube, Instagram, Facebook, X, LinkedIn, Spotify, and WhatsApp Status, auto-tag MP3s with HD art and synced lyrics, and play offline in the built-in Music Player.",
     category: "downloads",
     iconName: "HardDrive",
   },
   {
     id: "anilist-anime-hub",
-    title: "AniList-Enriched Anime Hub",
+    title: "SumanAnime & AniList Hub",
     description:
-      "Dedicated ReAnime and AnimeXin views with GraphQL metadata, relations, compact/list episode pickers, and SUB/DUB tags.",
+      "Dedicated SumanAnime and AnimeXin views with GraphQL metadata, Seasons vs. Related tabs, list/grid toggles, and main-player UI parity.",
     category: "anime",
     iconName: "Sparkles",
   },
@@ -461,6 +461,27 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.3.0",
+    date: "2026-12-23",
+    summary:
+      "Introduces the Media Downloader suite (YouTube, Shorts, Instagram, Facebook, X/Twitter, LinkedIn) with Android Share Sheet integration, a Spotify & YouTube Music downloader with automatic ID3v2.3 metadata, HD cover art & synced lyrics, a Poweramp-style offline Music Player, WhatsApp Status Downloader, and SumanAnime player parity.",
+    added: [
+      "Media Downloader hub supporting YouTube, YouTube Shorts, Instagram, Facebook, X/Twitter, and LinkedIn with live previews, Best quality default, and Android Share Sheet routing.",
+      "Spotify & YouTube Music downloader with 30-second song previews, Best-quality MP3 conversion, automatic studio-album ID3v2.3 tagging, HD artwork, and synced/romanized lyrics (.lrc + SYLT/USLT).",
+      "Dedicated offline Music Player with artwork-tinted ambient backgrounds, waveform seeking, speed/sleep/repeat/shuffle controls, and full-screen tap-to-seek synced lyrics.",
+      "WhatsApp & WhatsApp Business Status Downloader with animated brand toggle, 3-column Recent/Saved grid, and full-screen preview.",
+    ],
+    changed: [
+      "Upgraded Library and Downloads with audio-aware cards, Open inside file manager shortcuts, a live storage summary card, and real filenames in download notifications.",
+      "Renamed ReAnime to SumanAnime (with full main-player UI parity, 4-mode resize HUD, curved seek arcs, and Seasons/Related tabs) and KissJAV to KoreaJAV.",
+      "Pinned Streaming Providers filters, excluded 18+ providers from the All tab, and improved YoTurkish search with Turkish-character ASCII normalization.",
+    ],
+    fixed: [
+      "Fixed SumanAnime fullscreen auto-advance to the next episode and KoreaJAV tubegifs/get_file stream playback.",
+      "Fixed 30-second music preview mini-player cleanup on completion and UTF-8 filename truncation for long social media captions.",
+    ],
+  },
   {
     version: "1.2.9",
     date: "2026-12-20",
