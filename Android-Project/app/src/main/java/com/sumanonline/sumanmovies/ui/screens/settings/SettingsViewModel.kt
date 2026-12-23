@@ -88,6 +88,11 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            preferencesManager.autoDeleteWatchedDownloads.collectLatest { enabled ->
+                _uiState.value = _uiState.value.copy(autoDeleteWatchedDownloads = enabled)
+            }
+        }
         refreshStorageMetrics()
     }
 

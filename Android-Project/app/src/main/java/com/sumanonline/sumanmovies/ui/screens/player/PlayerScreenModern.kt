@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
@@ -172,7 +174,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val goldenAccent = Color(0xFFFFAD32)
-private val darkDrawerBg = Color(0xFF121217)
+private val darkDrawerBg: Color @Composable get() = amoledSurface(Color(0xFF121217))
 
 private val COMMON_LANGUAGE_MAP = mapOf(
     "hin" to "Hindi", "hi" to "Hindi", "hindi" to "Hindi",
@@ -441,7 +443,7 @@ private fun DoubleTapSeekOverlay(
 }
 
 @Composable
-private fun SeekEdgeArcOverlay(
+internal fun SeekEdgeArcOverlay(
     isForward: Boolean,
     seconds: Int
 ) {
@@ -1934,7 +1936,7 @@ fun SeriesPlayerScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xD9121217))
+                                        .background(amoledSurface(Color(0xD9121217)))
                                         .border(
                                             BorderStroke(1.dp, Color(0xFF1F1F27)),
                                             RoundedCornerShape(8.dp)
@@ -1974,7 +1976,7 @@ fun SeriesPlayerScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xD9121217))
+                                        .background(amoledSurface(Color(0xD9121217)))
                                         .border(
                                             BorderStroke(1.dp, Color(0xFF1F1F27)),
                                             RoundedCornerShape(8.dp)
@@ -2546,7 +2548,7 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isCurrentEp) goldenAccent.copy(alpha = 0.14f) else Color(0xFF16161D))
+                                            .background(if (isCurrentEp) goldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                             .border(
                                                 BorderStroke(
                                                     1.dp,
@@ -2565,7 +2567,7 @@ fun SeriesPlayerScreen(
                                                 .width(108.dp)
                                                 .height(62.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFF181820))
+                                                .background(amoledSurface(Color(0xFF181820)))
                                         ) {
                                             if (!ep.stillUrl.isNullOrBlank()) {
                                                 AsyncImage(
@@ -2658,7 +2660,7 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSelected) goldenAccent.copy(alpha = 0.12f) else Color(0xFF16161D))
+                                            .background(if (isSelected) goldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
                                             .border(
                                                 BorderStroke(
                                                     if (isSelected) 1.5.dp else 1.dp,
@@ -2907,7 +2909,7 @@ private fun DrawersAndDialogs(
                                 label = "boostScale"
                             )
                             val boostContainerBg by animateColorAsState(
-                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.10f) else Color(0xFF16161D),
+                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.10f) else amoledSurface(Color(0xFF16161D)),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "boostContainerBg"
                             )
@@ -3014,7 +3016,7 @@ private fun DrawersAndDialogs(
                                             label = "trackScale"
                                         )
                                         val trackBg by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.12f) else Color(0xFF16161D),
+                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "trackBg"
                                         )
@@ -3171,7 +3173,7 @@ private fun DrawersAndDialogs(
                                                     scaleY = altScale
                                                 }
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0xFF16161D))
+                                                .background(amoledSurface(Color(0xFF16161D)))
                                                 .border(
                                                     BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                                                     RoundedCornerShape(8.dp)
@@ -3270,7 +3272,7 @@ private fun DrawersAndDialogs(
                             ) + fadeOut(tween(160, easing = uiEaseOut))
                         }
                     )
-                    .background(Color(0xFF121217))
+                    .background(amoledSurface(Color(0xFF121217)))
                     .border(
                         BorderStroke(1.dp, Color(0xFF1F1F27)),
                         RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp)
@@ -3318,7 +3320,7 @@ private fun DrawersAndDialogs(
                                     scaleY = closeBtnScale
                                 }
                                 .clip(CircleShape)
-                                .background(Color(0xFF181820))
+                                .background(amoledSurface(Color(0xFF181820)))
                                 .border(BorderStroke(1.dp, Color(0xFF22222B)), CircleShape)
                                 .clickable(
                                     interactionSource = closeBtnInteraction,
@@ -3399,7 +3401,7 @@ private fun DrawersAndDialogs(
                                 label = "srvScale"
                             )
                             val srvBg by animateColorAsState(
-                                targetValue = if (isViewed) goldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D),
+                                targetValue = if (isViewed) goldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "srvBg"
                             )
@@ -3510,7 +3512,7 @@ private fun DrawersAndDialogs(
                                                 .height(44.dp)
                                                 .graphicsLayer { alpha = shimmerAlpha }
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF1A1A23))
+                                                .background(amoledSurface(Color(0xFF1A1A23)))
                                         )
                                     }
                                 }
@@ -3542,7 +3544,7 @@ private fun DrawersAndDialogs(
                                             label = "qScale"
                                         )
                                         val qBg by animateColorAsState(
-                                            targetValue = if (isQualitySelected) goldenAccent.copy(alpha = 0.16f) else Color(0xFF16161D),
+                                            targetValue = if (isQualitySelected) goldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "qBg"
                                         )
@@ -3812,7 +3814,7 @@ private fun DrawersAndDialogs(
                                                 targetValue = when {
                                                     !isStreamOnline -> Color(0xFF141419)
                                                     isPlayingThis -> activeGreen.copy(alpha = 0.12f)
-                                                    else -> Color(0xFF16161D)
+                                                    else -> amoledSurface(Color(0xFF16161D))
                                                 },
                                                 animationSpec = tween(200, easing = uiEaseOut),
                                                 label = "srcCardBg"
@@ -4100,7 +4102,7 @@ private fun DrawersAndDialogs(
                                                                 .background(
                                                                     if (!isMirrorOnline) Color(0xFF1B1417)
                                                                     else if (isMirrorActive) goldenAccent.copy(alpha = 0.22f)
-                                                                    else Color(0xFF16161D)
+                                                                    else amoledSurface(Color(0xFF16161D))
                                                                 )
                                                                 .border(
                                                                     BorderStroke(
@@ -4268,7 +4270,7 @@ private fun DrawersAndDialogs(
                             label = "subOffScale"
                         )
                         val offBg by animateColorAsState(
-                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D),
+                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
                             animationSpec = tween(180, easing = uiEaseOut),
                             label = "subOffBg"
                         )
@@ -4450,7 +4452,7 @@ private fun DrawersAndDialogs(
                                             label = "subTrackScale"
                                         )
                                         val subBg by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.15f) else Color(0xFF16161D),
+                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "subTrackBg"
                                         )
@@ -4589,7 +4591,7 @@ private fun DrawersAndDialogs(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF16161D))
+                                                .background(amoledSurface(Color(0xFF16161D)))
                                                 .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
                                                 .padding(16.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -4679,7 +4681,7 @@ private fun DrawersAndDialogs(
                                             label = "osItemScale"
                                         )
                                         val itemBg by animateColorAsState(
-                                            targetValue = if (isApplied) goldenAccent.copy(alpha = 0.14f) else Color(0xFF16161D),
+                                            targetValue = if (isApplied) goldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "osItemBg"
                                         )
@@ -4803,7 +4805,7 @@ private fun DrawersAndDialogs(
         val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
         AlertDialog(
             onDismissRequest = onDismissSpeedDialog,
-            containerColor = Color(0xFF121217),
+            containerColor = amoledSurface(Color(0xFF121217)),
             title = {
                 Text(text = "Playback Speed", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             },
@@ -4853,7 +4855,7 @@ private fun DrawersAndDialogs(
     if (uiState.playbackErrorMessage != null) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissPlaybackError() },
-            containerColor = Color(0xFF121217),
+            containerColor = amoledSurface(Color(0xFF121217)),
             title = {
                 Text(text = "Playback Error", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             },
@@ -5106,7 +5108,7 @@ private fun ModernPlayerLoader(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xE610131A))
+                .background(amoledSurface(Color(0xE610131A)))
                 .drawWithCache {
                     val cornerPx = 18.dp.toPx()
                     val inset = 1.dp.toPx()
@@ -5251,7 +5253,7 @@ private fun PlayerSkipButton(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, Color(0xFFE5A00D).copy(alpha = 0.75f)),
                 RoundedCornerShape(8.dp)
@@ -5307,7 +5309,7 @@ private fun PlayerAutoSkipNoticePill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, Color(0xFFE5A00D).copy(alpha = 0.65f)),
                 RoundedCornerShape(20.dp)
@@ -5357,7 +5359,7 @@ private fun ModernEmptyStreamsOverlay(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xE610131A))
+                .background(amoledSurface(Color(0xE610131A)))
                 .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), RoundedCornerShape(18.dp))
                 .padding(horizontal = 28.dp, vertical = 24.dp)
         ) {
@@ -5400,7 +5402,7 @@ private fun ModernEmptyStreamsOverlay(
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun applyPlayerSubtitleStyle(
+internal fun applyPlayerSubtitleStyle(
     playerView: PlayerView?,
     fontSizeSp: Float,
     textColorKey: String,
@@ -5456,7 +5458,33 @@ private fun ModernPlayerSettingsModal(
     viewModel: PlayerViewModel,
     onDismiss: () -> Unit
 ) {
-    val prefs = viewModel.preferencesManager
+    ModernPlayerSettingsModal(
+        prefs = viewModel.preferencesManager,
+        onDismiss = onDismiss,
+        onAutoPlayNextChanged = { viewModel.updateAutoPlayNextEpisode(it) },
+        onAutoSkipIntroChanged = { viewModel.updateAutoSkipIntro(it) },
+        onAutoSkipCreditsChanged = { viewModel.updateAutoSkipCredits(it) },
+        onSubtitlesByDefaultChanged = { viewModel.updateSubtitlesByDefault(it) },
+        onShowPlayerBackdropChanged = { viewModel.updateShowPlayerBackdrop(it) },
+        onDefaultSpeedChanged = { viewModel.updateDefaultPlaybackSpeed(it) },
+        onPreferredAudioChanged = { viewModel.updatePreferredAudioLanguage(it) },
+        onPreferredSubtitleChanged = { viewModel.updatePreferredSubtitleLanguage(it) }
+    )
+}
+
+@Composable
+internal fun ModernPlayerSettingsModal(
+    prefs: com.sumanonline.sumanmovies.data.local.AppPreferencesManager,
+    onDismiss: () -> Unit,
+    onAutoPlayNextChanged: (Boolean) -> Unit = { prefs.setAutoPlayNextEpisode(it) },
+    onAutoSkipIntroChanged: (Boolean) -> Unit = { prefs.setAutoSkipIntro(it) },
+    onAutoSkipCreditsChanged: (Boolean) -> Unit = { prefs.setAutoSkipCredits(it) },
+    onSubtitlesByDefaultChanged: (Boolean) -> Unit = { prefs.setSubtitlesByDefault(it) },
+    onShowPlayerBackdropChanged: (Boolean) -> Unit = { prefs.setShowPlayerBackdrop(it) },
+    onDefaultSpeedChanged: (Float) -> Unit = { prefs.setDefaultPlaybackSpeed(it) },
+    onPreferredAudioChanged: (String) -> Unit = { prefs.setPreferredAudioLanguage(it) },
+    onPreferredSubtitleChanged: (String) -> Unit = { prefs.setPreferredSubtitleLanguage(it) }
+) {
     val preferredAudio by prefs.preferredAudioLanguage.collectAsState()
     val preferredSub by prefs.preferredSubtitleLanguage.collectAsState()
     val subtitlesByDefault by prefs.subtitlesByDefault.collectAsState()
@@ -5576,42 +5604,42 @@ private fun ModernPlayerSettingsModal(
                         title = "Auto-Play Next Episode",
                         subtitle = "Automatically start the next episode when current ends",
                         checked = autoPlayNext,
-                        onCheckedChange = { viewModel.updateAutoPlayNextEpisode(it) }
+                        onCheckedChange = onAutoPlayNextChanged
                     )
 
                     PlayerSettingsToggleRow(
                         title = "Auto-Skip Intro",
                         subtitle = "Automatically jump past opening credits when detected",
                         checked = autoSkipIntro,
-                        onCheckedChange = { viewModel.updateAutoSkipIntro(it) }
+                        onCheckedChange = onAutoSkipIntroChanged
                     )
 
                     PlayerSettingsToggleRow(
                         title = "Auto-Skip Outro / Credits",
                         subtitle = "Skip ending sequence or trigger next episode early",
                         checked = autoSkipCredits,
-                        onCheckedChange = { viewModel.updateAutoSkipCredits(it) }
+                        onCheckedChange = onAutoSkipCreditsChanged
                     )
 
                     PlayerSettingsToggleRow(
                         title = "Subtitles On by Default",
                         subtitle = "Show subtitles automatically when playback starts",
                         checked = subtitlesByDefault,
-                        onCheckedChange = { viewModel.updateSubtitlesByDefault(it) }
+                        onCheckedChange = onSubtitlesByDefaultChanged
                     )
 
                     PlayerSettingsToggleRow(
                         title = "Backdrop Image",
                         subtitle = "Show backdrop poster on player while loading instead of black screen",
                         checked = showPlayerBackdrop,
-                        onCheckedChange = { viewModel.updateShowPlayerBackdrop(it) }
+                        onCheckedChange = onShowPlayerBackdropChanged
                     )
 
                     PlayerSettingsChoiceRow(
                         label = "Default Playback Speed",
                         options = speedOptions.map { sp -> "${if (sp == 1.0f) "1" else sp}x" to sp },
                         selected = defaultSpeed,
-                        onSelect = { viewModel.updateDefaultPlaybackSpeed(it) }
+                        onSelect = onDefaultSpeedChanged
                     )
 
                     PlayerSettingsSectionHeader("DEFAULT TRACK PREFERENCES")
@@ -5620,14 +5648,14 @@ private fun ModernPlayerSettingsModal(
                         label = "Default Audio Language",
                         options = audioOptions.map { it to it },
                         selected = preferredAudio,
-                        onSelect = { viewModel.updatePreferredAudioLanguage(it) }
+                        onSelect = onPreferredAudioChanged
                     )
 
                     PlayerSettingsChoiceRow(
                         label = "Default Subtitle Language",
                         options = subtitleOptions.map { it to it },
                         selected = preferredSub,
-                        onSelect = { viewModel.updatePreferredSubtitleLanguage(it) }
+                        onSelect = onPreferredSubtitleChanged
                     )
 
                     Row(
@@ -5754,7 +5782,7 @@ private fun PlayerSettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF181922))
+            .background(amoledSurface(Color(0xFF181922)))
             .border(BorderStroke(1.dp, Color(0xFF232532)), RoundedCornerShape(10.dp))
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -5816,7 +5844,7 @@ private fun <T> PlayerSettingsChoiceRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else Color(0xFF181922))
+                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
                         .border(
                             BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
                             RoundedCornerShape(8.dp)
@@ -5861,7 +5889,7 @@ private fun PlayerSettingsColorRow(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else Color(0xFF181922))
+                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
                         .border(
                             BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
                             RoundedCornerShape(8.dp)
@@ -5908,7 +5936,7 @@ private fun normalizeCompactQualityBadge(rawQuality: String, fallbackBucket: Str
 }
 
 @OptIn(UnstableApi::class)
-private enum class PlayerResizeOption(
+internal enum class PlayerResizeOption(
     val label: String,
     val exoResizeMode: Int,
     val scaleFactor: Float
@@ -5920,7 +5948,7 @@ private enum class PlayerResizeOption(
 }
 
 @Composable
-private fun PlayerResizeModeIcon(
+internal fun PlayerResizeModeIcon(
     option: PlayerResizeOption,
     modifier: Modifier = Modifier,
     tint: Color = Color.White
@@ -6021,7 +6049,7 @@ private fun PlayerResizeModeIcon(
 }
 
 @Composable
-private fun BoxScope.ResizeModeFeedbackOverlay(
+internal fun BoxScope.ResizeModeFeedbackOverlay(
     visible: Boolean,
     option: PlayerResizeOption
 ) {

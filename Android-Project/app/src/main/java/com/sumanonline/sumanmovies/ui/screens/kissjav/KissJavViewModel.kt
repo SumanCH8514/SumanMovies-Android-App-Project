@@ -73,14 +73,14 @@ class KissJavViewModel(
                 _uiState.value = _uiState.value.copy(
                     homeSections = sections,
                     isLoadingHome = false,
-                    homeErrorMessage = if (sections.isEmpty()) "Unable to load KissJAV catalog." else null
+                    homeErrorMessage = if (sections.isEmpty()) "Unable to load KoreaJAV catalog." else null
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoadingHome = false,
-                    homeErrorMessage = e.message ?: "Failed to load KissJAV"
+                    homeErrorMessage = e.message ?: "Failed to load KoreaJAV"
                 )
             }
         }

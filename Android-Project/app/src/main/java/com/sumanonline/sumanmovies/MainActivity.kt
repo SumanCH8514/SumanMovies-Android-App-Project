@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.sumanonline.sumanmovies.ui.navigation.AppNavigation
 import com.sumanonline.sumanmovies.ui.navigation.Screen
+import com.sumanonline.sumanmovies.ui.screens.downloader.MusicPlaybackService
 import com.sumanonline.sumanmovies.ui.screens.activity.ActivityViewModel
 import com.sumanonline.sumanmovies.ui.screens.catalog.CatalogViewModel
 import com.sumanonline.sumanmovies.ui.screens.customization.AppearanceMode
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingTvLoginUri by mutableStateOf<String?>(null)
     private var pendingShareTarget by mutableStateOf<Pair<String, String>?>(null)
+    private var pendingSharedMediaUrl by mutableStateOf<String?>(null)
+    private var pendingMusicPlayer by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -78,9 +81,11 @@ class MainActivity : ComponentActivity() {
             val auroraBackground by prefs.auroraBackground.collectAsState()
             val showLabels by prefs.showLabels.collectAsState()
             val animationSpeed by prefs.animationSpeed.collectAsState()
-            var showCinematicSplash by remember { mutableStateOf(pendingTvLoginUri == null && pendingShareTarget == null) }
+            var showCinematicSplash by remember {
+                mutableStateOf(pendingTvLoginUri == null && pendingShareTarget == null && !pendingMusicPlayer)
+            }
 
-            val isDark = when (appearanceMode) {
+            val isDark = amoledBlack || when (appearanceMode) {
                 AppearanceMode.DARK -> true
                 AppearanceMode.LIGHT -> false
                 AppearanceMode.DEVICE -> isSystemInDarkTheme()
@@ -234,6 +239,42 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    LaunchedEffect(pendingSharedMediaUrl) {
+                        val sharedUrl = pendingSharedMediaUrl
+                        if (!sharedUrl.isNullOrBlank()) {
+                            pendingSharedMediaUrl = null
+                            if (sharedUrl.contains("open.spotify.com", ignoreCase = true) ||
+                                sharedUrl.contains("spotify.link", ignoreCase = true) ||
+                                sharedUrl.contains("music.youtube.com", ignoreCase = true)
+                            ) {
+                                navController.navigate(Screen.MusicDownloader.createRoute(sharedUrl)) {
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                val detectedPlatform = com.sumanonline.sumanmovies.data.remote.downloader.YtdlLolClient.detectPlatformId(sharedUrl)
+                                val isShorts = detectedPlatform == "youtube_shorts"
+                                navController.navigate(
+                                    Screen.YouTubeDownloader.createRoute(
+                                        isShorts = isShorts,
+                                        prefillUrl = sharedUrl,
+                                        platformId = detectedPlatform
+                                    )
+                                ) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    }
+                    LaunchedEffect(pendingMusicPlayer) {
+                        if (pendingMusicPlayer) {
+                            pendingMusicPlayer = false
+                            if (navController.currentDestination?.route != Screen.MusicPlayer.route) {
+                                navController.navigate(Screen.MusicPlayer.route) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    }
                     AppNavigation(
                         navController = navController,
                         repository = repo,
@@ -268,6 +309,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent?.action == MusicPlaybackService.ACTION_OPEN_PLAYER) {
+            pendingMusicPlayer = true
+            intent.action = null
+            return
+        }
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            val urlMatch = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE).find(sharedText)?.value
+            if (!urlMatch.isNullOrBlank()) {
+                pendingSharedMediaUrl = urlMatch.trimEnd('.', ',', ';', ')')
+                return
+            }
+        }
         val data = intent?.data ?: return
         val scheme = data.scheme?.lowercase() ?: return
         val host = data.host?.lowercase() ?: return

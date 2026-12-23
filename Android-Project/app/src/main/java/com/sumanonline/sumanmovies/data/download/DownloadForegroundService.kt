@@ -36,13 +36,11 @@ class DownloadForegroundService : Service() {
         super.onCreate()
         createNotificationChannel()
         acquireWakeLock()
-        // Guarantee startForeground is called immediately on service creation
         startForegroundSafely(buildInitialNotification())
         observeProgress()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Guarantee foreground state is maintained on each command
         startForegroundSafely(buildInitialNotification())
 
         val action = intent?.action
@@ -122,6 +120,7 @@ class DownloadForegroundService : Service() {
         progressCollectorJob = serviceScope.launch {
             val app = SumanMoviesApp.get()
             var hasObservedActive = false
+            val titleCache = HashMap<String, String>()
 
             app.downloadManager.progressFlow.collectLatest { progressMap ->
                 val activeList = progressMap.values.filter {
@@ -130,7 +129,6 @@ class DownloadForegroundService : Service() {
 
                 if (activeList.isEmpty()) {
                     if (hasObservedActive) {
-                        // Debounce stop to allow sequential downloads or temporary state transitions
                         delay(2000)
                         val stillActive = app.downloadManager.progressFlow.value.values.any {
                             it.status == "DOWNLOADING" || it.status == "FETCHING_PLAYLIST" || it.status == "MERGING"
@@ -145,13 +143,26 @@ class DownloadForegroundService : Service() {
                 } else {
                     hasObservedActive = true
                     val primary = activeList.first()
-                    updateNotification(primary, activeList.size)
+                    val displayName = titleCache[primary.id] ?: kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        try {
+                            val entity = app.database.downloadDao().getById(primary.id)
+                            val raw = entity?.title?.takeIf { it.isNotBlank() }
+                                ?: entity?.localFilePath?.let { java.io.File(it).name }?.takeIf { it.isNotBlank() }
+                                ?: "Media"
+                            raw.trim().let { if (it.length > 48) it.take(45).trimEnd() + "..." else it }
+                        } catch (_: Exception) {
+                            "Media"
+                        }
+                    }.also { resolved ->
+                        titleCache[primary.id] = resolved
+                    }
+                    updateNotification(primary, activeList.size, displayName)
                 }
             }
         }
     }
 
-    private fun updateNotification(progress: DownloadProgress, totalActive: Int) {
+    private fun updateNotification(progress: DownloadProgress, totalActive: Int, fileName: String) {
         val percent = if (progress.totalBytes > 0) {
             ((progress.downloadedBytes.toDouble() / progress.totalBytes.toDouble()) * 100).toInt().coerceIn(0, 100)
         } else {
@@ -204,11 +215,11 @@ class DownloadForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val titleSuffix = if (totalActive > 1) " (+$totalActive downloading)" else ""
+        val titleSuffix = if (totalActive > 1) " (+${totalActive - 1} more)" else ""
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Downloading Media$titleSuffix")
+            .setContentTitle("Downloading $fileName$titleSuffix")
             .setContentText(contentText)
             .setProgress(100, percent, progress.status == "FETCHING_PLAYLIST" || progress.status == "MERGING" || progress.totalBytes <= 0)
             .setOngoing(true)

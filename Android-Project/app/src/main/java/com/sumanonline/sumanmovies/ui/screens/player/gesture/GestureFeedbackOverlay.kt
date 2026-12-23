@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.player.gesture
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -129,7 +131,7 @@ private fun VerticalGesturePill(
         modifier = Modifier
             .width(56.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xCC111319))
+            .background(amoledSurface(Color(0xCC111319)))
             .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(16.dp))
             .padding(vertical = 12.dp, horizontal = 8.dp)
             .semantics {

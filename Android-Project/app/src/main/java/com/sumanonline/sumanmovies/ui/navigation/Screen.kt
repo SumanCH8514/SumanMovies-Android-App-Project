@@ -7,6 +7,29 @@ sealed class Screen(val route: String) {
     object Library : Screen("library")
     object Profile : Screen("profile")
     object LinkedDevices : Screen("linked_devices")
+    object MediaDownloader : Screen("media_downloader")
+    object WhatsAppStatusDownloader : Screen("whatsapp_status_downloader")
+    object MusicPlayer : Screen("music_player")
+    object YouTubeDownloader : Screen("youtube_downloader/{shorts}?url={url}&platform={platform}") {
+        fun createRoute(
+            isShorts: Boolean = false,
+            prefillUrl: String = "",
+            platformId: String = if (isShorts) "youtube_shorts" else "youtube"
+        ): String {
+            val encodedUrl = if (prefillUrl.isNotBlank()) {
+                java.net.URLEncoder.encode(prefillUrl, "UTF-8")
+            } else {
+                ""
+            }
+            return "youtube_downloader/$isShorts?url=$encodedUrl&platform=$platformId"
+        }
+    }
+    object MusicDownloader : Screen("music_downloader?query={query}") {
+        fun createRoute(query: String = ""): String {
+            val encoded = if (query.isNotBlank()) java.net.URLEncoder.encode(query, "UTF-8") else ""
+            return "music_downloader?query=$encoded"
+        }
+    }
     object Settings : Screen("settings")
     object About : Screen("about")
     object Customization : Screen("customization")

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.player.thumbnail
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -87,7 +89,7 @@ fun SeekPreviewView(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0xFF1B202A)),
+                                .background(amoledSurface(Color(0xFF1B202A))),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(

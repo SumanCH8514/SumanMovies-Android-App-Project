@@ -1,654 +1,475 @@
 package com.sumanonline.sumanmovies.ui.screens.activity
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.data.local.entities.WatchHistoryEntity
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
-import com.sumanonline.sumanmovies.ui.theme.BgDark
-import com.sumanonline.sumanmovies.ui.theme.CardDark
-import com.sumanonline.sumanmovies.ui.theme.CardElevated
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
-import com.sumanonline.sumanmovies.ui.theme.TextMuted
-import com.sumanonline.sumanmovies.ui.theme.TextPrimary
-import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import java.time.LocalDate
+import java.time.format.*
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Immutable
+private data class HistoryColors(
+    val background: Color,
+    val surface: Color,
+    val field: Color,
+    val fieldBorder: Color,
+    val primary: Color,
+    val secondary: Color,
+    val control: Color,
+    val line: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val track: Color,
+    val destructive: Color
+)
+
+@Composable
+private fun historyColors(): HistoryColors {
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalThemeIsDark.current
+    val amoled = LocalAmoledBlack.current
+    return remember(scheme, dark, amoled) {
+        if (dark) HistoryColors(
+            background = if (amoled) Color.Black else Color(0xFF08080B),
+            surface = if (amoled) Color.Black else Color(0xFF1C1C24),
+            field = if (amoled) Color.Black else Color(0xFF131319),
+            fieldBorder = Color(0xFF3E3E48),
+            primary = Color.White,
+            secondary = Color(0xFFBDBDC7),
+            control = Color(0xFFE2E2EB),
+            line = Color(0xFF35353F),
+            accent = Color(0xFF00E5B6),
+            onAccent = Color.Black,
+            track = Color(0xFF414149),
+            destructive = Color(0xFFFF5757)
+        ) else HistoryColors(
+            background = scheme.background,
+            surface = scheme.surface,
+            field = scheme.surface,
+            fieldBorder = Color(0xFF95A5B7),
+            primary = scheme.onBackground,
+            secondary = scheme.onSurfaceVariant,
+            control = scheme.onSurface,
+            line = scheme.outline,
+            accent = Color(0xFF006B58),
+            onAccent = Color.White,
+            track = Color(0xFFCBD8D7),
+            destructive = scheme.error
+        )
+    }
+}
+
+private val episodeSuffix = Regex("""(?i)\s*(?:-\s*)?(?:S\d+E\d+|Season\s*\d+).*$""")
 
 @Composable
 fun ActivityScreen(
     viewModel: ActivityViewModel,
     onResumeMedia: (item: MediaItem, season: Int, episode: Int) -> Unit,
+    onPlayFromStart: (MediaItem, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
     onNavigateDetails: ((MediaItem) -> Unit)? = null
 ) {
+    val colors = historyColors()
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
-    var isSearchVisible by remember { mutableStateOf(false) }
-    var showClearDialog by remember { mutableStateOf(false) }
-
-    val baseList = when (state.activeTab) {
-        ActivityFilterTab.ALL -> state.allList
-        ActivityFilterTab.WATCHING -> state.watchingList
-        ActivityFilterTab.COMPLETED -> state.completedList
+    val filters by viewModel.filters.collectAsState()
+    var clear by rememberSaveable { mutableStateOf(false) }
+    var removeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
     }
-
-    val filteredList = if (state.filterQuery.isBlank()) {
-        baseList
-    } else {
-        baseList.filter { it.title.contains(state.filterQuery.trim(), ignoreCase = true) }
+    LaunchedEffect(viewModel) {
+        while (true) {
+            viewModel.refreshZone()
+            today = LocalDate.now()
+            delay(60_000)
+        }
     }
-
-    val displayList = filteredList.distinctBy {
-        val clean = it.title.lowercase()
-            .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
-            .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
-            .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
-            .replace(Regex("""[^a-z0-9]"""), "")
-        "$clean:s${it.seasonNumber}e${it.episodeNumber}"
+    val groups = state.groups
+    val lastDay = remember(groups) { groups.keys.lastOrNull() }
+    val focus = LocalFocusManager.current
+    val scroll = rememberLazyListState()
+    val dateFormat = remember(LocalConfiguration.current.locales) {
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
     }
-
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            containerColor = CardElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary,
-            title = {
-                Text(
-                    text = "Clear Watch History?",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "Are you sure you want to clear your entire watch history? This action cannot be undone.",
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.clearAllHistory()
-                        showClearDialog = false
+    val selectionColors = remember(colors.accent) {
+        TextSelectionColors(colors.accent, colors.accent.copy(alpha = 0.25f))
+    }
+    CompositionLocalProvider(
+        LocalContentColor provides colors.primary,
+        LocalTextSelectionColors provides selectionColors
+    ) {
+        LazyColumn(
+            modifier.fillMaxSize().background(colors.background).statusBarsPadding().imePadding(),
+            state = scroll,
+            contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp)
+        ) {
+            item(key = "controls") {
+                HistoryControls(colors, state, filters, viewModel::setFilterQuery, viewModel::setTab,
+                    onSort = viewModel::reverseOrder, onClear = { clear = true })
+            }
+            when {
+                state.loading -> item { Box(Modifier.fillParentMaxWidth().padding(36.dp), Alignment.Center) {
+                    CircularProgressIndicator(color = colors.accent)
+                } }
+                state.failed -> item { TextButton(onClick = viewModel::reload) {
+                    Text("Couldn’t load watch history. Retry", color = colors.accent)
+                } }
+                groups.isEmpty() -> item {
+                    Box(Modifier.fillParentMaxWidth().padding(vertical = 56.dp), Alignment.Center) {
+                        Text(when {
+                            state.total == 0 -> "No watch history yet"
+                            filters.query.isNotBlank() -> "No matching history"
+                            filters.tab == ActivityFilterTab.COMPLETED -> "No completed titles"
+                            else -> "No titles in progress"
+                        }, color = colors.secondary)
                     }
-                ) {
-                    Text(
-                        text = "Clear All",
-                        color = Color(0xFFEF4444),
-                        fontWeight = FontWeight.Bold
-                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text(text = "Cancel", color = TextMuted)
+                else -> groups.forEach { (date, entries) ->
+                    item(key = "day:$date", contentType = "day") {
+                        Text(when (date) {
+                            today -> "Today"
+                            today.minusDays(1) -> "Yesterday"
+                            else -> date.format(dateFormat)
+                        }, Modifier.padding(top = if (date == groups.keys.first()) 15.dp else 8.dp, bottom = 4.dp)
+                            .semantics { heading() }, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+                    }
+                    items(entries, key = { "record:${it.id}" }, contentType = { "history" }) { entry ->
+                        HistoryItem(colors, entry, viewModel, onResumeMedia, onPlayFromStart, onNavigateDetails) {
+                            focus.clearFocus()
+                            removeId = entry.id
+                        }
+                        if (entry !== entries.last() || date != lastDay) HorizontalDivider(color = colors.line, thickness = 0.8.dp)
+                    }
+                }
+            }
+        }
+    }
+    if (clear || removeId != null) {
+        val dismiss = { clear = false; removeId = null }
+        AlertDialog(
+            onDismissRequest = dismiss, containerColor = colors.surface,
+            title = { Text(if (clear) "Clear watch history?" else "Remove from history?", color = colors.primary) },
+            text = { Text(if (clear) "This deletes all watch history and saved progress, including titles hidden by filters."
+                else "This deletes the saved progress for this entry.", color = colors.secondary) },
+            confirmButton = { TextButton(onClick = {
+                if (clear) viewModel.clearAllHistory() else removeId?.let(viewModel::removeHistoryItem)
+                dismiss()
+            }) { Text(if (clear) "Clear all" else "Remove", color = colors.destructive) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel", color = colors.accent) } }
+        )
+    }
+}
+
+@Composable
+private fun HistoryControls(
+    colors: HistoryColors,
+    state: ActivityUiState, filters: HistoryFilters, onQuery: (String) -> Unit,
+    onTab: (ActivityFilterTab) -> Unit, onSort: () -> Unit, onClear: () -> Unit
+) {
+    val focus = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Watch History", Modifier.widthIn(max = 214.dp), fontWeight = FontWeight.Bold,
+            fontSize = 23.sp, lineHeight = 27.sp, letterSpacing = (-0.4).sp)
+        Text("  ${state.total}", color = colors.secondary, fontSize = 15.sp)
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onClear, enabled = state.total > 0) {
+            Icon(Icons.Outlined.DeleteOutline, "Clear watch history", Modifier.offset(x = 10.dp).size(24.dp),
+                tint = if (state.total == 0) colors.primary.copy(alpha = 0.38f) else colors.control)
+        }
+    }
+    val searchInteraction = remember { MutableInteractionSource() }
+    val searchFocused by searchInteraction.collectIsFocusedAsState()
+    Spacer(Modifier.height(5.dp))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.field)
+        .border(1.dp, if (searchFocused) colors.accent else colors.fieldBorder, RoundedCornerShape(10.dp)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Default.Search, null, Modifier.size(21.dp), tint = colors.accent)
+        BasicTextField(
+            value = filters.query, onValueChange = onQuery, interactionSource = searchInteraction,
+            modifier = Modifier.weight(1f).padding(start = 6.dp).semantics { contentDescription = "Search watch history" },
+            singleLine = true, cursorBrush = SolidColor(colors.accent),
+            textStyle = TextStyle(color = colors.primary, fontSize = 14.sp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            decorationBox = { input ->
+                Box(Modifier.heightIn(min = 39.dp), contentAlignment = Alignment.CenterStart) {
+                    if (filters.query.isEmpty()) Text("Search watch history", color = colors.secondary,
+                        fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    input()
                 }
             }
         )
+        if (filters.query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(38.dp)) {
+            Icon(Icons.Default.Close, "Clear search", Modifier.size(18.dp))
+        }
+        VerticalDivider(Modifier.height(23.dp), color = colors.line)
+        IconButton(onClick = onSort, modifier = Modifier.size(width = 44.dp, height = 39.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Sort, null, Modifier.size(18.dp))
+                Icon(if (filters.newest) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                    if (filters.newest) "Newest first. Sort oldest first" else "Oldest first. Sort newest first",
+                    Modifier.offset(x = (-5).dp).size(16.dp))
+            }
+        }
     }
-
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 12.dp).coerceAtLeast(4.dp) else 8.dp
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BgDark),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Watch History",
-                        color = TextPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (state.allList.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = state.allList.size.toString(),
-                                color = accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+    Spacer(Modifier.height(13.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val counts = listOf(state.total, state.watching, state.total - state.watching)
+        val wide = maxWidth < 324.dp || LocalDensity.current.fontScale > 1.08f || counts.first() > 999
+        Row(if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActivityFilterTab.entries.forEachIndexed { i, tab ->
+                val label = tab.label
+                val active = tab == filters.tab
+                val width = if (wide) Modifier else Modifier.weight(if (i == 0) 0.65f else 1f)
+                Row(width.heightIn(min = 34.dp).clip(CircleShape).background(if (active) colors.accent else colors.surface)
+                    .border(0.8.dp, if (active) colors.accent else colors.line, CircleShape)
+                    .semantics { selected = active }.clickable(role = Role.Tab) { focus.clearFocus(); onTab(tab) }
+                    .padding(horizontal = if (wide) 16.dp else 2.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = if (active) colors.onAccent else colors.control,
+                        fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("  ${counts[i]}", color = if (active) colors.onAccent else colors.secondary,
+                        fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            isSearchVisible = !isSearchVisible
-                            if (!isSearchVisible) viewModel.setFilterQuery("")
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(if (isSearchVisible || state.filterQuery.isNotEmpty()) accent.copy(alpha = 0.18f) else CardElevated)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search History",
-                            tint = if (isSearchVisible || state.filterQuery.isNotEmpty()) accent else TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    if (state.allList.isNotEmpty()) {
-                        IconButton(
-                            onClick = { showClearDialog = true },
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(CardElevated)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Clear History",
-                                tint = TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            AnimatedVisibility(
-                visible = isSearchVisible || state.filterQuery.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CardElevated)
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (state.filterQuery.isEmpty()) {
-                                Text(
-                                    text = "Search in history...",
-                                    color = TextMuted,
-                                    fontSize = 13.sp
-                                )
-                            }
-                            BasicTextField(
-                                value = state.filterQuery,
-                                onValueChange = { viewModel.setFilterQuery(it) },
-                                textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                                cursorBrush = SolidColor(accent),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        if (state.filterQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { viewModel.setFilterQuery("") },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear",
-                                    tint = TextMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val tabs = listOf(
-                    Triple(ActivityFilterTab.ALL, "All", state.allList.size),
-                    Triple(ActivityFilterTab.WATCHING, "In Progress", state.watchingList.size),
-                    Triple(ActivityFilterTab.COMPLETED, "Completed", state.completedList.size)
-                )
-                tabs.forEach { (tab, label, count) ->
-                    val isSelected = state.activeTab == tab
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (isSelected) accent.copy(alpha = 0.18f) else CardElevated)
-                            .border(
-                                BorderStroke(
-                                    1.dp,
-                                    if (isSelected) accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.06f)
-                                ),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .clickable { viewModel.setTab(tab) }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = label,
-                                color = if (isSelected) accent else TextSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = count.toString(),
-                                color = if (isSelected) accent.copy(alpha = 0.85f) else TextMuted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (displayList.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 56.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(CardElevated),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = accent.copy(alpha = 0.7f),
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Text(
-                            text = if (state.filterQuery.isNotEmpty()) "No matching history found" else "No Watch History Yet",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = if (state.filterQuery.isNotEmpty()) {
-                                "Try searching with different keywords."
-                            } else {
-                                "Movies and episodes you watch will appear here so you can easily pick up where you left off."
-                            },
-                            color = TextMuted,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-        } else {
-            itemsIndexed(displayList, key = { index, item -> "${item.id}_$index" }) { _, item ->
-                val isSeries = item.mediaType.equals("SERIES", ignoreCase = true) ||
-                        item.mediaType.equals("ANIME", ignoreCase = true) ||
-                        item.mediaType.equals("DRAMA", ignoreCase = true)
-
-                val cleanBaseTitle = item.title
-                    .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
-                    .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
-                    .replace(Regex("""(?i)\s*-\s*season\s*\d+.*$"""), "")
-                    .trim()
-                    .ifBlank { item.title }
-
-                val formattedMediaTitle = if (isSeries) {
-                    "$cleanBaseTitle - S${item.seasonNumber}E${item.episodeNumber}"
-                } else {
-                    cleanBaseTitle
-                }
-
-                val media = MediaItem(
-                    id = item.mediaId,
-                    title = formattedMediaTitle,
-                    posterUrl = item.posterUrl,
-                    mediaType = try {
-                        MediaType.valueOf(item.mediaType)
-                    } catch (_: Exception) {
-                        MediaType.MOVIE
-                    }
-                )
-
-                ActivityHistoryCard(
-                    item = item,
-                    cleanTitle = cleanBaseTitle,
-                    accentColor = accent,
-                    onResume = {
-                        onResumeMedia(media, item.seasonNumber, item.episodeNumber)
-                    },
-                    onDelete = { viewModel.removeHistoryItem(item.id) },
-                    onOpenDetails = { onNavigateDetails?.invoke(media) }
-                )
             }
         }
     }
 }
 
 @Composable
-private fun ActivityHistoryCard(
-    item: WatchHistoryEntity,
-    cleanTitle: String,
-    accentColor: Color,
-    onResume: () -> Unit,
-    onDelete: () -> Unit,
-    onOpenDetails: (() -> Unit)? = null
+private fun HistoryAction(
+    label: String, icon: ImageVector, tint: Color, enabled: Boolean = true, onClick: () -> Unit
 ) {
-    val isMovie = item.mediaType.equals("MOVIE", ignoreCase = true)
-    val progress = if (item.durationMs > 0) (item.positionMs.toFloat() / item.durationMs).coerceIn(0f, 1f) else 0f
-
-    val badgeLabel = if (isMovie) "Movie" else "S${item.seasonNumber} • E${item.episodeNumber}"
-
-    val timeStatusText = if (item.durationMs > 0) {
-        val remainingSec = (item.durationMs - item.positionMs).coerceAtLeast(0) / 1000
-        val remainingMin = remainingSec / 60
-        val remainingHours = remainingMin / 60
-        val remMinutes = remainingMin % 60
-        if (item.isCompleted || progress >= 0.95f) {
-            val totalMin = (item.durationMs / 1000) / 60
-            val h = totalMin / 60
-            val m = totalMin % 60
-            if (h > 0) "Completed • ${h}h ${m}m" else "Completed • ${m}m"
-        } else if (remainingHours > 0) {
-            "${remainingHours}h ${remMinutes}m left • ${(progress * 100).toInt()}%"
-        } else {
-            "${remainingMin}m left • ${(progress * 100).toInt()}%"
-        }
-    } else {
-        if (item.isCompleted) "Completed" else "In Progress"
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardDark)
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.05f)), RoundedCornerShape(14.dp))
-            .clickable { onResume() }
-            .padding(10.dp)
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(82.dp)
-                    .height(116.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CardElevated)
-            ) {
-                val displayImage = if (isMovie) {
-                    item.backdropUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
-                } else {
-                    item.stillUrl?.takeIf { it.isNotBlank() }
-                        ?: item.backdropUrl?.takeIf { it.isNotBlank() }
-                        ?: item.posterUrl
-                }
+        Icon(icon, null, Modifier.size(20.dp), tint = tint)
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = tint, fontSize = 14.sp, lineHeight = 18.sp)
+    }
+}
 
-                if (!displayImage.isNullOrBlank()) {
-                    AsyncImage(
-                        model = displayImage,
-                        contentDescription = cleanTitle,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+@Composable
+private fun HistoryMenu(colors: HistoryColors, dismiss: () -> Unit, actions: @Composable ColumnScope.() -> Unit) {
+    val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
+    var above by remember { mutableStateOf(false) }
+    var pointerX by remember { mutableIntStateOf(0) }
+    val position = remember(margin) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(0)
+                val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(0)
+                val x = if (layoutDirection == LayoutDirection.Ltr) {
+                    anchorBounds.right - popupContentSize.width
+                } else anchorBounds.left
+                val left = x.coerceIn(minOf(margin, maxX), maxX)
+                val below = anchorBounds.bottom - margin
+                above = below > maxY && anchorBounds.center.y > windowSize.height / 2
+                val y = if (above) anchorBounds.top + margin - popupContentSize.height else below
+                pointerX = anchorBounds.center.x - left
+                return IntOffset(left, y.coerceIn(minOf(margin, maxY), maxY))
+            }
+        }
+    }
+    Popup(popupPositionProvider = position, onDismissRequest = dismiss,
+        properties = PopupProperties(focusable = true)) {
+        Column(Modifier.width(218.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp - 48).coerceAtLeast(96).dp)
+            .drawBehind {
+                val tip = 12.dp.toPx()
+                val radius = 14.dp.toPx()
+                val top = if (above) 0f else tip
+                val bottom = if (above) size.height - tip else size.height
+                val x = pointerX.toFloat().coerceIn(radius + tip / 2, (size.width - radius - tip / 2).coerceAtLeast(radius + tip / 2))
+                val path = Path().apply {
+                    moveTo(radius, top)
+                    if (!above) {
+                        lineTo(x - tip / 2, top)
+                        lineTo(x, 0f)
+                        lineTo(x + tip / 2, top)
                     }
+                    lineTo(size.width - radius, top)
+                    quadraticBezierTo(size.width, top, size.width, top + radius)
+                    lineTo(size.width, bottom - radius)
+                    quadraticBezierTo(size.width, bottom, size.width - radius, bottom)
+                    if (above) {
+                        lineTo(x + tip / 2, bottom)
+                        lineTo(x, size.height)
+                        lineTo(x - tip / 2, bottom)
+                    }
+                    lineTo(radius, bottom)
+                    quadraticBezierTo(0f, bottom, 0f, bottom - radius)
+                    lineTo(0f, top + radius)
+                    quadraticBezierTo(0f, top, radius, top)
+                    close()
                 }
+                drawPath(path, colors.surface)
+                drawPath(path, colors.fieldBorder, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            }
+            .padding(top = if (above) 6.dp else 18.dp, bottom = if (above) 18.dp else 6.dp)
+            .verticalScroll(rememberScrollState()), content = actions)
+    }
+}
 
-                if (item.durationMs > 0) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .align(Alignment.BottomCenter),
-                        color = accentColor,
-                        trackColor = Color.Black.copy(alpha = 0.6f)
-                    )
+@Composable
+private fun HistoryItem(
+    colors: HistoryColors,
+    entry: WatchHistoryEntity, viewModel: ActivityViewModel,
+    resume: (MediaItem, Int, Int) -> Unit,
+    restart: (MediaItem, Int, Int) -> Unit,
+    details: ((MediaItem) -> Unit)?, remove: () -> Unit
+) {
+    var menu by remember(entry.id) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val type = MediaType.entries.firstOrNull { it.name.equals(entry.mediaType, true) } ?: MediaType.MOVIE
+    val label = when (type) {
+        MediaType.MOVIE -> "Movie"
+        MediaType.TV_CHANNEL -> "Live TV"
+        else -> "S${entry.seasonNumber} E${entry.episodeNumber}"
+    }
+    val title = remember(entry) {
+        if (type == MediaType.MOVIE || type == MediaType.TV_CHANNEL) entry.title
+        else entry.title.replace(episodeSuffix, "").trim().ifBlank { entry.title }
+    }
+    val media = MediaItem(id = entry.mediaId, title = entry.title, posterUrl = entry.posterUrl,
+        backdropUrl = entry.backdropUrl, mediaType = type)
+    val play = { resume(media, entry.seasonNumber, entry.episodeNumber) }
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Play", onClick = play).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.widthIn(max = 540.dp).fillMaxWidth(0.407f).aspectRatio(1.95f)
+            .clip(RoundedCornerShape(9.dp)).background(colors.surface), contentAlignment = Alignment.Center) {
+            val images = remember(entry) {
+                listOf(entry.stillUrl, entry.backdropUrl, entry.posterUrl).filterNotNull().filter(String::isNotBlank).distinct()
+            }
+            var index by remember(images) { mutableIntStateOf(0) }
+            if (index < images.size) AsyncImage(
+                model = images[index], contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(), onError = { index++ }
+            )
+            Icon(Icons.Default.PlayArrow, null, Modifier.size(27.dp).background(Color.Black.copy(alpha = 0.72f),
+                CircleShape).padding(5.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = 69.dp)) {
+                Text(title, Modifier.padding(end = 19.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                    lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label + entry.timeLabel(), Modifier.padding(top = 3.dp), color = colors.secondary,
+                    fontSize = 12.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        entry.isCompleted -> {
+                            Icon(Icons.Default.CheckCircle, null, Modifier.size(17.dp), tint = colors.accent)
+                            Text("  Completed", color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp)
+                        }
+                        entry.durationMs > 0 -> {
+                            val progress = (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f)
+                            Box(Modifier.fillMaxWidth(0.72f).height(5.dp).clip(CircleShape).background(colors.track)) {
+                                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(colors.accent, CircleShape))
+                            }
+                            Text("${(progress * 100).roundToInt()}%", Modifier.padding(start = 8.dp),
+                                fontSize = 12.sp, lineHeight = 17.sp, color = colors.control)
+                        }
+                        else -> Text("In progress", color = colors.accent, fontSize = 12.sp)
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = badgeLabel,
-                            color = accentColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDelete,
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Remove from history",
-                            tint = TextMuted,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-11).dp)) {
+                IconButton(onClick = {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    menu = true
+                }) {
+                    Icon(Icons.Default.MoreVert, "Options for $title", Modifier.size(28.dp)
+                        .background(if (menu) colors.surface else Color.Transparent, CircleShape).padding(5.dp),
+                        tint = colors.primary)
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = cleanTitle,
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = timeStatusText,
-                    color = TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Normal
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (item.isCompleted) Color(0xFF10B981) else accentColor)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (item.isCompleted) "Completed" else "Watching",
-                            color = TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    Button(
-                        onClick = onResume,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = if (item.isCompleted) "Replay" else "Resume",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                if (menu) {
+                    val favorite by remember(viewModel, media.id) {
+                        viewModel.isFavorite(media.id)
+                    }.collectAsState(initial = null)
+                    val item = media.copy(title = title)
+                    HistoryMenu(colors, dismiss = { menu = false }) {
+                        HistoryAction("Play from start", Icons.Outlined.Replay, colors.primary) {
+                            menu = false
+                            restart(media, entry.seasonNumber, entry.episodeNumber)
+                        }
+                        if (details != null) HistoryAction("View details", Icons.Outlined.Info, colors.primary) {
+                            menu = false
+                            details(item)
+                        }
+                        HistoryAction(
+                            if (favorite == true) "Remove from favorites" else "Add to favorites",
+                            if (favorite == true) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            colors.primary, enabled = favorite != null
+                        ) {
+                            menu = false
+                            viewModel.toggleFavorite(item)
+                        }
+                        HistoryAction(
+                            if (entry.isCompleted) "Mark as unwatched" else "Mark as watched",
+                            if (entry.isCompleted) Icons.Outlined.RadioButtonUnchecked else Icons.Outlined.CheckCircle,
+                            colors.primary
+                        ) {
+                            menu = false
+                            viewModel.setWatched(entry.id, !entry.isCompleted)
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.fieldBorder)
+                        HistoryAction("Remove from history", Icons.Outlined.DeleteOutline, colors.destructive) {
+                            menu = false
+                            remove()
+                        }
                     }
                 }
             }

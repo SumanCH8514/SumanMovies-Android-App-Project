@@ -1169,7 +1169,7 @@ class ReAnimeMobileClient {
                     rating = rating,
                     posterUrl = img,
                     backdropUrl = null,
-                    overview = "ReAnime • ${if (isMovie) "Movie" else "Series"}",
+                    overview = "SumanAnime • ${if (isMovie) "Movie" else "Series"}",
                     genres = genres,
                     provider = "reanime"
                 )
@@ -2091,7 +2091,7 @@ class ReAnimeMobileClient {
                             "User-Agent" to mobileUserAgent
                         ),
                         directFile = true,
-                        label = filename?.takeIf { it.isNotBlank() } ?: "ReAnime $resolution Direct$sizeLabel",
+                        label = filename?.takeIf { it.isNotBlank() } ?: "SumanAnime $resolution Direct$sizeLabel",
                         provider = "reanime",
                         audioLangs = langTitle,
                         title = filename,

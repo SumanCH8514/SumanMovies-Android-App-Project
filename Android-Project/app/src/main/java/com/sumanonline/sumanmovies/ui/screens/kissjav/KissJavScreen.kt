@@ -155,7 +155,7 @@ fun KissJavScreen(
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "KissJAV",
+                                text = "KoreaJAV",
                                 color = accent,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold
@@ -224,7 +224,7 @@ fun KissJavScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (state.query.isEmpty()) {
                             Text(
-                                text = "Search KissJAV videos, Korean, KVIP...",
+                                text = "Search KoreaJAV videos, Korean, KVIP...",
                                 color = TextMuted,
                                 fontSize = 13.sp
                             )
@@ -372,7 +372,7 @@ fun KissJavScreen(
                                     modifier = Modifier.padding(24.dp)
                                 ) {
                                     Text(
-                                        text = state.homeErrorMessage ?: "Unable to load KissJAV",
+                                        text = state.homeErrorMessage ?: "Unable to load KoreaJAV",
                                         color = TextSecondary,
                                         fontSize = 14.sp
                                     )

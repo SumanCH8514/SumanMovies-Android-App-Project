@@ -1122,7 +1122,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         seasonNumber: Int = 1,
         episodeNumber: Int = 1,
         initialEpisodeTitle: String? = null,
-        initialTmdbId: Int? = null
+        initialTmdbId: Int? = null,
+        playFromStart: Boolean = false
     ) {
         hasUserSelectedAudio = false
         hasAttemptedInitialAudio = false
@@ -1339,7 +1340,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
 
             val episodeHistoryId = "$mediaId:s${seasonNumber}e${episodeNumber}"
-            val savedProgress = if (isSeries) {
+            val savedProgress = if (playFromStart) {
+                null
+            } else if (isSeries) {
                 repository.getWatchProgress(episodeHistoryId)
             } else {
                 repository.getWatchProgress(episodeHistoryId)
@@ -1359,7 +1362,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 0L
             }
 
-            val alreadyCastingMedia = castManager.hasActiveRemoteMedia(mediaId)
+            val alreadyCastingMedia = !playFromStart && castManager.hasActiveRemoteMedia(mediaId)
             if (alreadyCastingMedia) {
                 playerManager.pause()
                 castManager.syncRemotePlaybackState()

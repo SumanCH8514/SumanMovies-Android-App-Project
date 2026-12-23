@@ -3,52 +3,19 @@ package com.sumanonline.sumanmovies.ui.screens.library
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.core.content.FileProvider
-import org.json.JSONObject
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SystemUpdate
-import com.sumanonline.sumanmovies.data.download.ApkInstaller
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,662 +24,452 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.sumanonline.sumanmovies.SumanMoviesApp
+import com.sumanonline.sumanmovies.data.download.ApkInstaller
+import com.sumanonline.sumanmovies.data.local.entities.DownloadEntity
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.StreamSource
-import com.sumanonline.sumanmovies.ui.components.SectionHeader
-import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
-import com.sumanonline.sumanmovies.ui.theme.BgDark
-import com.sumanonline.sumanmovies.ui.theme.BorderDark
-import com.sumanonline.sumanmovies.ui.theme.CardDark
-import com.sumanonline.sumanmovies.ui.theme.CardElevated
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
-import com.sumanonline.sumanmovies.ui.theme.TextMuted
-import com.sumanonline.sumanmovies.ui.theme.TextPrimary
-import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import com.sumanonline.sumanmovies.ui.theme.*
+import org.json.JSONObject
+
+private val inactiveTabColor = Color(0xFF878B9B)
+internal val libraryRed = Color(0xFFFF514B)
 
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onMediaClick: (MediaItem) -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onPlayDownload: (MediaItem, StreamSource) -> Unit = { _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsState()
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val accent = LocalAppAccent.current.color
-    val context = LocalContext.current
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BgDark)
-    ) {
-        if (state.selectedTab == LibraryTab.DOWNLOADS) {
-            if (state.downloads.isEmpty()) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    LibraryHeader(
-                        selectedTab = state.selectedTab,
-                        onSelectTab = { viewModel.selectTab(it) }
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(bottom = 80.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(24.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(CardElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FileDownload,
-                                    contentDescription = null,
-                                    tint = TextMuted,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Text(
-                                text = "No downloads yet",
-                                color = TextPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = "Downloaded movies and episodes will be available offline here.",
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
+    val favoritesScroll = rememberLazyListState()
+    val downloadsScroll = rememberLazyListState()
+    fun closeSearch() {
+        searching = false
+        query = ""
+    }
+    BackHandler(searching) { closeSearch() }
+    Column(modifier.fillMaxSize().background(BgDark)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        .padding(horizontal = 13.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (searching) {
+                OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
+                    placeholder = { Text("Search library") },
+                    trailingIcon = { IconButton(onClick = ::closeSearch) { Icon(Icons.Default.Close, "Close search") } })
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 80.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        LibraryHeader(
-                            selectedTab = state.selectedTab,
-                            onSelectTab = { viewModel.selectTab(it) }
-                        )
-                    }
-                    items(state.downloads, key = { it.id }) { dl ->
-                        val liveProgress = state.progressMap[dl.id]
-                        val downloadedBytes = liveProgress?.downloadedBytes?.takeIf { it > 0L } ?: dl.downloadedBytes
-                        val totalBytes = liveProgress?.totalBytes?.takeIf { it > 0L } ?: dl.fileSizeBytes
-                        val speedBytes = liveProgress?.speedBytesPerSec ?: 0L
-                        val liveStatus = liveProgress?.status ?: dl.status
-
-                        val percent = if (totalBytes > 0L) {
-                            ((downloadedBytes.toDouble() / totalBytes.toDouble()) * 100).toInt().coerceIn(0, 100)
-                        } else {
-                            0
-                        }
-                        val progressFloat = if (totalBytes > 0L) {
-                            (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CardDark)
-                                .border(0.5.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (dl.mediaType == "APP_UPDATE") {
-                                        if (liveStatus == "COMPLETED") {
-                                            ApkInstaller.installApk(context, dl.localFilePath)
-                                        }
-                                    } else {
-                                        val playUrl = dl.localFilePath ?: dl.streamUrl
-                                        val item = MediaItem(
-                                            id = dl.mediaId,
-                                            title = dl.title,
-                                            posterUrl = dl.posterUrl,
-                                            mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                        )
-                                        val stream = StreamSource(
-                                            quality = dl.quality,
-                                            format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                            url = playUrl,
-                                            label = dl.quality,
-                                            provider = "offline"
-                                        )
-                                        onPlayDownload(item, stream)
-                                    }
-                                }
-                                .padding(12.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(64.dp)
-                                        .height(92.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CardElevated),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (!dl.posterUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = dl.posterUrl,
-                                            contentDescription = dl.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(if (dl.mediaType == "APP_UPDATE") accent.copy(alpha = 0.2f) else Color.Black.copy(alpha = 0.65f))
-                                            .clickable {
-                                                if (dl.mediaType == "APP_UPDATE") {
-                                                    if (liveStatus == "COMPLETED") {
-                                                        ApkInstaller.installApk(context, dl.localFilePath)
-                                                    }
-                                                } else {
-                                                    val playUrl = dl.localFilePath ?: dl.streamUrl
-                                                    val item = MediaItem(
-                                                        id = dl.mediaId,
-                                                        title = dl.title,
-                                                        posterUrl = dl.posterUrl,
-                                                        mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                                    )
-                                                    val stream = StreamSource(
-                                                        quality = dl.quality,
-                                                        format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                                        url = playUrl,
-                                                        label = dl.quality,
-                                                        provider = "offline"
-                                                    )
-                                                    onPlayDownload(item, stream)
-                                                }
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (dl.mediaType == "APP_UPDATE") Icons.Default.SystemUpdate else Icons.Default.PlayArrow,
-                                            contentDescription = if (dl.mediaType == "APP_UPDATE") "App Update" else "Play",
-                                            tint = if (dl.mediaType == "APP_UPDATE") accent else Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(14.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = dl.title,
-                                        color = TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                initialDelayMillis = 1000
-                                            )
-                                    )
-
-                                    Spacer(modifier = Modifier.height(5.dp))
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        QualityBadge(quality = dl.quality)
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        when (liveStatus) {
-                                            "COMPLETED" -> {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.CheckCircle,
-                                                        contentDescription = "Ready",
-                                                        tint = Color(0xFF10B981),
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(
-                                                        text = "Ready to watch",
-                                                        color = Color(0xFF10B981),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                }
-                                            }
-                                            "PAUSED" -> {
-                                                Text(
-                                                    text = "PAUSED",
-                                                    color = Color(0xFFF59E0B),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                            "FAILED" -> {
-                                                Text(
-                                                    text = "FAILED",
-                                                    color = Color(0xFFEF4444),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                            "FETCHING_PLAYLIST" -> {
-                                                Text(
-                                                    text = "PARSING PLAYLIST",
-                                                    color = accent,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                            "MERGING" -> {
-                                                Text(
-                                                    text = "FINALIZING MP4",
-                                                    color = Color(0xFF10B981),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                            }
-                                            else -> {
-                                                Text(
-                                                    text = "DOWNLOADING",
-                                                    color = accent,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    softWrap = false
-                                                )
-                                                if (speedBytes > 0L) {
-                                                    Text(
-                                                        text = " • ${formatSpeed(speedBytes)}",
-                                                        color = TextMuted,
-                                                        fontSize = 12.sp,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    val failureReason = liveProgress?.failureReason ?: dl.failureReason
-
-                                    Text(
-                                        text = when (liveStatus) {
-                                            "COMPLETED" -> {
-                                                val sizeStr = if (totalBytes > 0L) formatBytes(totalBytes) else if (downloadedBytes > 0L) formatBytes(downloadedBytes) else ""
-                                                if (sizeStr.isNotBlank()) "$sizeStr • Offline video" else "Offline video"
-                                            }
-                                            "FAILED" -> {
-                                                if (!failureReason.isNullOrBlank()) {
-                                                    "Failed: $failureReason"
-                                                } else {
-                                                    "Download failed • Tap Resume to retry"
-                                                }
-                                            }
-                                            "FETCHING_PLAYLIST" -> "Resolving stream variants and manifest..."
-                                            "MERGING" -> "Remuxing segments into single playable MP4 file..."
-                                            else -> {
-                                                val segSuffix = if (liveProgress != null && liveProgress.totalSegments > 0) {
-                                                    " • ${liveProgress.downloadedSegments}/${liveProgress.totalSegments} segs"
-                                                } else ""
-                                                if (totalBytes > 0L) {
-                                                    "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)} ($percent%)$segSuffix"
-                                                } else if (downloadedBytes > 0L) {
-                                                    "${formatBytes(downloadedBytes)} downloaded$segSuffix"
-                                                } else {
-                                                    if (segSuffix.isNotEmpty()) "Downloading$segSuffix" else "Starting download..."
-                                                }
-                                            }
-                                        },
-                                        color = if (liveStatus == "FAILED") Color(0xFFF87171) else TextMuted,
-                                        fontSize = 12.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    if (liveStatus != "COMPLETED") {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        if (liveStatus == "FETCHING_PLAYLIST" || liveStatus == "MERGING") {
-                                            LinearProgressIndicator(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp)),
-                                                color = if (liveStatus == "MERGING") Color(0xFF10B981) else accent,
-                                                trackColor = Color.White.copy(alpha = 0.1f)
-                                            )
-                                        } else {
-                                            LinearProgressIndicator(
-                                                progress = { progressFloat },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(2.dp)),
-                                                color = if (liveStatus == "PAUSED") Color(0xFFF59E0B) else accent,
-                                                trackColor = Color.White.copy(alpha = 0.1f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            val providerName = extractDownloadProvider(dl.headersJson, dl.mediaId, dl.streamUrl)
-                            val formatType = extractDownloadFormat(dl.headersJson, dl.streamUrl, dl.localFilePath)
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .padding(end = 8.dp)
-                                ) {
-                                    ProviderBadge(provider = providerName)
-                                    FormatBadge(format = formatType)
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (liveStatus == "DOWNLOADING" || liveStatus == "FETCHING_PLAYLIST" || liveStatus == "MERGING") {
-                                        CardActionButton(
-                                            icon = Icons.Default.Pause,
-                                            label = "Pause",
-                                            tint = accent,
-                                            onClick = { viewModel.pauseDownload(dl) }
-                                        )
-                                        CardActionButton(
-                                            icon = Icons.Default.Delete,
-                                            label = "Delete",
-                                            tint = Color(0xFFEF4444),
-                                            onClick = { viewModel.deleteDownload(dl) }
-                                        )
-                                    } else if (liveStatus == "PAUSED" || liveStatus == "FAILED") {
-                                        CardActionButton(
-                                            icon = Icons.Default.PlayArrow,
-                                            label = "Resume",
-                                            tint = accent,
-                                            onClick = { viewModel.resumeDownload(dl) }
-                                        )
-                                        CardActionButton(
-                                            icon = Icons.Default.Delete,
-                                            label = "Delete",
-                                            tint = Color(0xFFEF4444),
-                                            onClick = { viewModel.deleteDownload(dl) }
-                                        )
-                                    } else {
-                                        if (dl.mediaType == "APP_UPDATE") {
-                                            CardActionButton(
-                                                icon = Icons.Default.SystemUpdate,
-                                                label = "Install",
-                                                tint = Color(0xFF10B981),
-                                                onClick = {
-                                                    ApkInstaller.installApk(context, dl.localFilePath)
-                                                }
-                                            )
-                                        } else {
-                                            CardActionButton(
-                                                icon = Icons.Default.PlayArrow,
-                                                label = "Play",
-                                                tint = accent,
-                                                onClick = {
-                                                    val playUrl = dl.localFilePath ?: dl.streamUrl
-                                                    val item = MediaItem(
-                                                        id = dl.mediaId,
-                                                        title = dl.title,
-                                                        posterUrl = dl.posterUrl,
-                                                        mediaType = try { MediaType.valueOf(dl.mediaType) } catch (_: Exception) { MediaType.MOVIE }
-                                                    )
-                                                    val stream = StreamSource(
-                                                        quality = dl.quality,
-                                                        format = if (playUrl.contains(".mkv", ignoreCase = true)) "MKV" else "MP4",
-                                                        url = playUrl,
-                                                        label = dl.quality,
-                                                        provider = "offline"
-                                                    )
-                                                    onPlayDownload(item, stream)
-                                                }
-                                            )
-                                            CardActionButton(
-                                                icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                                label = "External",
-                                                tint = TextSecondary,
-                                                onClick = {
-                                                    openWithExternalPlayer(context, dl.localFilePath)
-                                                }
-                                            )
-                                        }
-                                        CardActionButton(
-                                            icon = Icons.Default.Delete,
-                                            label = "Delete",
-                                            tint = Color(0xFFEF4444),
-                                            onClick = { viewModel.deleteDownload(dl) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                Text("Library", Modifier.weight(1f).padding(start = 6.dp), color = TextPrimary,
+                    fontWeight = FontWeight.Bold, fontSize = 29.sp)
+                IconButton(onClick = { searching = true }) { Icon(Icons.Default.Search, "Search library", tint = TextPrimary) }
+            }
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = TextPrimary) }
+        }
+        Row {
+            LibraryTab.entries.forEach { tab ->
+                val selected = state.selectedTab == tab
+                Tab(selected, onClick = { viewModel.selectTab(tab) }, modifier = Modifier.weight(1f)) {
+                    Text(if (tab == LibraryTab.FAVORITES) "Favorites" else "Downloads",
+                        Modifier.padding(vertical = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                        color = if (selected) TextPrimary else inactiveTabColor)
+                    Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) accent else Color.Transparent))
                 }
             }
+        }
+        if (state.selectedTab == LibraryTab.DOWNLOADS) {
+            DownloadList(state, query.trim(), downloadsScroll, viewModel, onPlayDownload)
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 80.dp)
-            ) {
-                item {
-                    LibraryHeader(
-                        selectedTab = state.selectedTab,
-                        onSelectTab = { viewModel.selectTab(it) }
-                    )
-                }
-                item {
-                    SectionHeader(title = "Favorites", onSeeAllClick = {})
-
-                    if (state.favorites.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp, horizontal = 24.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "Your library is empty",
-                                    color = TextPrimary,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Watch, favourite or add titles and they will show up here.",
-                                    color = TextMuted,
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    } else {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(state.favorites) { fav ->
-                                val item = MediaItem(
-                                    id = fav.id,
-                                    title = fav.title,
-                                    mediaType = try { MediaType.valueOf(fav.mediaType) } catch (_: Exception) { MediaType.MOVIE },
-                                    year = fav.year,
-                                    rating = fav.rating,
-                                    posterUrl = fav.posterUrl
-                                )
-                                VerticalPosterCard(
-                                    item = item,
-                                    onClick = { onMediaClick(item) }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
-
-                item {
-                    SectionHeader(title = "My playlists", onSeeAllClick = null)
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                    ) {
-                        Button(
-                            onClick = { viewModel.addPlaylist("Playlist ${state.playlists.size + 1}") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = CardElevated)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Add",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Add New",
-                                color = TextSecondary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(state.playlists) { pl ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CardDark)
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = pl,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            FavoriteList(state, query.trim(), favoritesScroll, viewModel, onMediaClick)
         }
     }
 }
 
 @Composable
-private fun LibraryHeader(
-    selectedTab: LibraryTab,
-    onSelectTab: (LibraryTab) -> Unit,
-    modifier: Modifier = Modifier
+internal fun LibraryHeading(title: String, count: Int? = null, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (count != null) Text("  $count", color = TextMuted, fontSize = 16.sp)
+        Spacer(Modifier.weight(1f))
+        action?.invoke()
+    }
+}
+
+@Composable
+internal fun LibraryMenu(content: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Default.MoreVert, "More options", Modifier.clip(CircleShape)
+                .background(if (open) CardElevated else Color.Transparent), tint = TextPrimary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.background(CardElevated)) { content { open = false } }
+    }
+}
+
+@Composable
+internal fun LibraryAction(label: String, icon: ImageVector, destructive: Boolean = false, click: () -> Unit) {
+    val color = if (destructive) libraryRed else TextPrimary
+    if (destructive) HorizontalDivider(color = BorderDark)
+    DropdownMenuItem(text = { Text(label, color = color) },
+        leadingIcon = { Icon(icon, null, tint = color) }, onClick = click)
+}
+
+private enum class SortOrder(val label: String) { NEWEST("Newest first"), TITLE("Title"), SIZE("Largest first") }
+
+private data class DownloadRow(val file: DownloadEntity, val status: String, val bytes: Long,
+    val total: Long, val speed: Long, val fraction: Float?, val audio: Boolean, val format: String,
+    val downloadedSegments: Int, val totalSegments: Int, val failureReason: String?)
+
+@Composable
+private fun DownloadList(
+    state: LibraryUiState, query: String, scroll: LazyListState, viewModel: LibraryViewModel,
+    play: (MediaItem, StreamSource) -> Unit
 ) {
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 14.dp).coerceAtLeast(2.dp) else 4.dp
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = topPadding)
-    ) {
-        Text(
-            text = "Library",
-            color = TextPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(CardElevated)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            listOf(
-                Pair(LibraryTab.FAVORITES, "Favorites"),
-                Pair(LibraryTab.DOWNLOADS, "Downloads")
-            ).forEach { (tab, label) ->
-                val isSelected = selectedTab == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) CardDark else Color.Transparent)
-                        .clickable { onSelectTab(tab) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) TextPrimary else TextMuted,
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    )
+    val accent = LocalAppAccent.current.color
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
+    var menu by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<DownloadEntity?>(null) }
+    // Format and audio detection parse stored headers. Only repeat that work when the files change.
+    val fileInfo = remember(state.downloads) {
+        state.downloads.associate { file ->
+            file.id to (isAudioDownload(file.headersJson, file.localFilePath, file.streamUrl) to
+                extractDownloadFormat(file.headersJson, file.streamUrl, file.localFilePath))
+        }
+    }
+    val rows = remember(state.downloads, state.progressMap) {
+        state.downloads.map { file ->
+            val (audio, format) = fileInfo.getValue(file.id)
+            val live = state.progressMap[file.id]
+            val status = live?.status ?: file.status
+            val total = live?.totalBytes?.takeIf { it > 0 } ?: file.fileSizeBytes
+            val bytes = if (status == "COMPLETED" && total > 0) total else live?.downloadedBytes ?: file.downloadedBytes
+            val fraction = when {
+                status == "FETCHING_PLAYLIST" || status == "MERGING" -> null
+                live != null && live.totalSegments > 0 -> live.downloadedSegments.toFloat() / live.totalSegments
+                total > 0 -> bytes.toFloat() / total
+                else -> null
+            }
+            DownloadRow(file, status, bytes.coerceAtLeast(0), total, live?.speedBytesPerSec ?: 0,
+                fraction?.coerceIn(0f, 1f), audio, format,
+                live?.downloadedSegments ?: 0, live?.totalSegments ?: 0, live?.failureReason ?: file.failureReason)
+        }
+    }
+    val visible = rows.filter { row ->
+        row.file.title.contains(query, true) && when (filter) {
+            "Video" -> !row.audio && row.file.mediaType != "APP_UPDATE"
+            "Audio" -> row.audio
+            else -> true
+        }
+    }.sortedWith(when (sort) {
+        SortOrder.NEWEST -> compareByDescending<DownloadRow> { it.file.createdAt }
+        SortOrder.TITLE -> compareBy<DownloadRow> { it.file.title.lowercase() }
+        SortOrder.SIZE -> compareByDescending<DownloadRow> { maxOf(it.total, it.bytes) }
+    })
+    val (saved, active) = visible.partition { it.status == "COMPLETED" }
+    LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 14.dp)) {
+        item(key = "storage") { StorageCard(rows.sumOf { it.bytes }) }
+        item(key = "filters") {
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Video", "Audio").forEach { name ->
+                        val selected = name == filter
+                        Box(Modifier.heightIn(min = 48.dp).clickable { filter = name }, contentAlignment = Alignment.Center) {
+                            Text(name, Modifier.clip(CircleShape).background(if (selected) accent else CardElevated)
+                                .padding(horizontal = 18.dp, vertical = 7.dp),
+                                color = if (selected) Color.Black else TextSecondary, fontSize = 14.sp)
+                        }
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.Sort, "Sort downloads", tint = TextPrimary) }
+                    DropdownMenu(menu, { menu = false }) {
+                        SortOrder.entries.forEach { order ->
+                            DropdownMenuItem(text = { Text(order.label, color = if (sort == order) accent else TextPrimary) },
+                                onClick = { sort = order; menu = false })
+                        }
+                    }
                 }
             }
         }
+        if (visible.isEmpty()) item {
+            Text(if (rows.isEmpty()) "No downloads yet" else "No matching downloads",
+                Modifier.padding(vertical = 24.dp), color = TextSecondary)
+        }
+        if (active.isNotEmpty()) item { LibraryHeading("Downloading", active.size) }
+        items(active, key = { "active-" + it.file.id }) { row ->
+            ActiveDownloadItem(row, viewModel) { deleting = row.file }
+        }
+        if (saved.isNotEmpty()) item { LibraryHeading("Saved", saved.size) }
+        itemsIndexed(saved, key = { _, row -> "saved-" + row.file.id }) { index, row ->
+            SavedDownloadItem(row, play) { deleting = row.file }
+            if (index < saved.lastIndex) HorizontalDivider(color = BorderDark)
+        }
+    }
+    deleting?.let { file ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete download?") },
+            text = { Text("Remove “" + file.title + "” from this device?") },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { viewModel.deleteDownload(file); deleting = null }) {
+                Text("Delete", color = libraryRed)
+            } })
+    }
+}
 
-        Spacer(modifier = Modifier.height(18.dp))
+@Composable
+private fun StorageCard(used: Long) {
+    val context = LocalContext.current
+    val prefs = SumanMoviesApp.get().preferencesManager
+    val autoDelete by prefs.autoDeleteWatchedDownloads.collectAsState()
+    val accent = LocalAppAccent.current.color
+    val free by produceState<Long?>(null, context) {
+        while (true) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { android.os.StatFs((context.getExternalFilesDir(null) ?: context.filesDir).path).availableBytes }.getOrNull()
+            }
+            kotlinx.coroutines.delay(3000)
+        }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(CardDark)
+        .border(1.dp, BorderDark, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp)) {
+        Row(Modifier.padding(top = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Storage, null, tint = TextPrimary)
+            Text(formatBytes(used) + " used", Modifier.weight(1f).padding(start = 10.dp),
+                color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(free?.let { formatBytes(it) + " free" } ?: "—", color = TextSecondary, fontSize = 14.sp)
+        }
+        val fraction = free?.let { used.toFloat() / (used + it).coerceAtLeast(1) } ?: 0f
+        Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(TextMuted.copy(alpha = .4f))) {
+            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(accent))
+        }
+        HorizontalDivider(color = BorderDark)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Auto-delete watched episodes", Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp)
+            Switch(checked = autoDelete, onCheckedChange = prefs::setAutoDeleteWatchedDownloads,
+                colors = SwitchDefaults.colors(checkedTrackColor = accent))
+        }
+    }
+}
+
+@Composable
+private fun ActiveDownloadItem(row: DownloadRow, vm: LibraryViewModel, delete: () -> Unit) {
+    val file = row.file
+    val accent = LocalAppAccent.current.color
+    val processing = row.status == "FETCHING_PLAYLIST" || row.status == "MERGING"
+    val pause = processing || row.status == "DOWNLOADING"
+    val description = remember(file, row.audio, row.format, processing, row.totalSegments > 0) {
+        val hls = processing || row.totalSegments > 0 || row.format.equals("HLS", true)
+        when {
+            file.mediaType == "APP_UPDATE" -> "APK"
+            row.audio -> row.format
+            else -> {
+                val quality = extractDisplayQuality(file.quality)
+                val format = if (hls) "HLS" else row.format
+                val provider = extractDownloadProvider(file.headersJson, file.mediaId, file.streamUrl)
+                listOf(quality, format.takeUnless { quality.contains(it, ignoreCase = true) }, provider)
+                    .filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+            }
+        }
+    }
+    val shape = RoundedCornerShape(12.dp)
+    val border = TextMuted.copy(alpha = .55f)
+    val tint = when (row.status) {
+        "PAUSED" -> TextSecondary
+        "FAILED" -> libraryRed
+        else -> accent
+    }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .background(SurfaceDark, shape).border(1.dp, border, shape)
+            .padding(vertical = 12.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.width(if (row.audio) 58.dp else 72.dp).height(58.dp)
+                    .clip(RoundedCornerShape(9.dp)).background(CardDark),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(if (row.audio) Icons.Default.MusicNote else Icons.Default.FileDownload, null, tint = TextMuted)
+                AsyncImage(file.posterUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(file.title, color = TextPrimary, fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(description, Modifier.padding(top = 3.dp), color = TextSecondary,
+                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (pause || row.status == "PAUSED" || row.status == "FAILED") {
+                IconButton(onClick = { if (pause) vm.pauseDownload(file) else vm.resumeDownload(file) }) {
+                    Icon(if (pause) Icons.Outlined.PauseCircle else Icons.Outlined.PlayCircle,
+                        if (pause) "Pause" else "Resume", Modifier.size(32.dp), tint = accent)
+                }
+            }
+            LibraryMenu { close ->
+                LibraryAction("Delete", Icons.Outlined.Delete, true) { close(); delete() }
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            val fraction = row.fraction
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val size = formatBytes(row.bytes) + if (row.total > 0) " of " + formatBytes(row.total) else ""
+                Text(size, Modifier.weight(1f), fontSize = 14.sp, lineHeight = 18.sp, color = TextPrimary)
+                if (fraction != null) {
+                    Text((fraction * 100).toInt().toString() + "%", color = tint,
+                        fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp)
+                }
+            }
+            val bar = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+            val track = TextMuted.copy(alpha = .42f)
+            when {
+                fraction != null -> Box(bar.background(track).progressSemantics(fraction)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(tint, CircleShape))
+                }
+                pause -> LinearProgressIndicator(modifier = bar, color = tint, trackColor = track)
+                else -> Box(bar.background(track))
+            }
+            TransferDetails(row, tint)
+        }
+    }
+}
+
+@Composable
+private fun TransferMetric(icon: ImageVector, text: String, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(17.dp), tint = tint)
+        Text(text, Modifier.padding(start = 6.dp), color = TextPrimary, fontSize = 12.sp, lineHeight = 17.sp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TransferDetails(row: DownloadRow, tint: Color) {
+    val downloading = row.status == "DOWNLOADING"
+    val showSpeed = downloading && row.speed > 0L
+    if (showSpeed) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            TransferMetric(Icons.Default.ArrowDownward, formatSpeed(row.speed), tint)
+            val seconds = (row.total - row.bytes) / row.speed
+            if (seconds > 0) {
+                val eta = when {
+                    seconds >= 3600 -> (seconds / 3600).toString() + "h " + (seconds / 60 % 60) + "m"
+                    seconds >= 60 -> (seconds / 60).toString() + "m " + (seconds % 60) + "s"
+                    else -> seconds.toString() + "s"
+                }
+                TransferMetric(Icons.Outlined.Schedule, "$eta left", TextSecondary)
+            }
+        }
+    }
+
+    // Only segmented sources have a segment count. A direct file can use the speed row alone.
+    if (row.totalSegments == 0 && showSpeed) return
+    HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 9.dp), color = TextMuted.copy(alpha = .5f))
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (row.totalSegments > 0) {
+            val segmentLabel = remember(row.downloadedSegments, row.totalSegments) {
+                val numbers = java.text.NumberFormat.getIntegerInstance()
+                numbers.format(row.downloadedSegments) + " of " + numbers.format(row.totalSegments) + " segments"
+            }
+            TransferMetric(Icons.Outlined.Layers, segmentLabel, TextSecondary)
+        }
+        val status = when (row.status) {
+            "FETCHING_PLAYLIST" -> "Loading HLS playlist…"
+            "MERGING" -> "Remuxing segments into MP4…"
+            "FAILED" -> row.failureReason?.takeIf { it.isNotBlank() }?.let { "Failed: $it" } ?: "Failed"
+            else -> row.status.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+        val icon = when (row.status) {
+            "PAUSED" -> Icons.Default.Pause
+            "FAILED" -> Icons.Outlined.ErrorOutline
+            "MERGING" -> Icons.Default.Sync
+            "FETCHING_PLAYLIST" -> Icons.Default.FileDownload
+            else -> Icons.Default.SignalCellularAlt
+        }
+        TransferMetric(icon, status, tint)
+    }
+}
+
+@Composable
+private fun SavedDownloadItem(row: DownloadRow,
+    play: (MediaItem, StreamSource) -> Unit, delete: () -> Unit) {
+    val file = row.file
+    val context = LocalContext.current
+    val apk = file.mediaType == "APP_UPDATE"
+    val provider = remember(file.headersJson, file.mediaId, file.streamUrl) {
+        extractDownloadProvider(file.headersJson, file.mediaId, file.streamUrl)
+    }
+    val format = if (!row.audio && !apk) savedVideoFormat(file.localFilePath, row.format) else row.format
+    val quality = when {
+        apk -> "APK"
+        row.audio -> row.format
+        else -> extractDisplayQuality(file.quality)
+    }
+    fun open() {
+        if (apk) {
+            ApkInstaller.installApk(context, file.localFilePath)
+            return
+        }
+        val path = file.localFilePath
+        if (path.isNullOrBlank()) {
+            Toast.makeText(context, "Local file unavailable", Toast.LENGTH_SHORT).show()
+            return
+        }
+        play(MediaItem(id = file.mediaId, title = file.title, posterUrl = file.posterUrl,
+            mediaType = runCatching { MediaType.valueOf(file.mediaType) }.getOrDefault(MediaType.MOVIE)),
+            StreamSource(quality = file.quality, format = format, url = path, label = file.quality, provider = "offline"))
+    }
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (apk) "Install" else "Play", onClick = ::open)
+        .padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth(.27f).aspectRatio(1.28f)
+            .clip(RoundedCornerShape(9.dp)).background(CardElevated), contentAlignment = Alignment.Center) {
+            Icon(if (row.audio) Icons.Default.MusicNote else Icons.Default.FileDownload, null, tint = TextMuted)
+            AsyncImage(model = file.posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Icon(if (apk) Icons.Default.SystemUpdate else Icons.Default.PlayArrow, null,
+                Modifier.size(26.dp).background(Color.Black.copy(alpha = .6f), CircleShape).padding(4.dp), tint = Color.White)
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(file.title, fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 15.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, "Saved", Modifier.padding(end = 6.dp).size(15.dp), tint = Color(0xFF00DCA5))
+                Text("$quality · ${formatBytes(row.bytes)}", color = TextSecondary, fontSize = 12.sp)
+            }
+            if (!apk && !row.audio) {
+                val info = listOf(provider, format).filter { it.isNotBlank() && it != quality }
+                if (info.isNotEmpty()) Text(info.joinToString(" · "), color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+        LibraryMenu { close ->
+            if (!apk) LibraryAction("Open in external player", Icons.AutoMirrored.Filled.OpenInNew) {
+                close()
+                openWithExternalPlayer(context, file.localFilePath)
+            }
+            if (apk) LibraryAction("Install", Icons.Default.SystemUpdate) { close(); open() }
+            LibraryAction("Delete", Icons.Outlined.Delete, true) { close(); delete() }
+        }
     }
 }
 
@@ -757,7 +514,16 @@ private fun openWithExternalPlayer(context: Context, filePath: String?) {
             file
         )
         val intent = Intent(Intent.ACTION_VIEW).apply {
-            val mime = if (filePath.endsWith(".mkv", ignoreCase = true)) "video/x-matroska" else "video/*"
+            val mime = when {
+                filePath.endsWith(".mp3", ignoreCase = true) -> "audio/mpeg"
+                filePath.endsWith(".m4a", ignoreCase = true) -> "audio/mp4"
+                filePath.endsWith(".wav", ignoreCase = true) -> "audio/wav"
+                filePath.endsWith(".flac", ignoreCase = true) -> "audio/flac"
+                filePath.endsWith(".ogg", ignoreCase = true) || filePath.endsWith(".opus", ignoreCase = true) -> "audio/ogg"
+                filePath.endsWith(".aac", ignoreCase = true) -> "audio/aac"
+                filePath.endsWith(".mkv", ignoreCase = true) -> "video/x-matroska"
+                else -> "video/*"
+            }
             setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -792,125 +558,12 @@ private fun extractDisplayQuality(rawQuality: String): String {
     }
 }
 
-@Composable
-private fun QualityBadge(
-    quality: String,
-    modifier: Modifier = Modifier
-) {
-    val display = extractDisplayQuality(quality)
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
-        color = CardElevated,
-        border = BorderStroke(0.5.dp, BorderDark)
-    ) {
-        Text(
-            text = display,
-            color = TextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun CardActionButton(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDestructive = tint == Color(0xFFEF4444)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (isDestructive) Color(0xFFEF4444).copy(alpha = 0.12f) else CardElevated,
-        border = BorderStroke(0.5.dp, if (isDestructive) Color(0xFFEF4444).copy(alpha = 0.35f) else BorderDark),
-        modifier = modifier.height(30.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 9.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = label,
-                color = tint,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProviderBadge(
-    provider: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.height(30.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = CardElevated,
-        border = BorderStroke(0.5.dp, BorderDark)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 9.dp)
-        ) {
-            Text(
-                text = provider,
-                color = TextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun FormatBadge(
-    format: String,
-    modifier: Modifier = Modifier
-) {
-    val upper = format.uppercase()
-    val (bgColor, textColor, borderColor) = when (upper) {
-        "HLS" -> Triple(Color(0xFF064E3B).copy(alpha = 0.4f), Color(0xFF34D399), Color(0xFF059669).copy(alpha = 0.5f))
-        "MKV" -> Triple(Color(0xFF4C1D95).copy(alpha = 0.4f), Color(0xFFA78BFA), Color(0xFF7C3AED).copy(alpha = 0.5f))
-        "MP4" -> Triple(Color(0xFF1E3A8A).copy(alpha = 0.4f), Color(0xFF60A5FA), Color(0xFF2563EB).copy(alpha = 0.5f))
-        "DASH" -> Triple(Color(0xFF78350F).copy(alpha = 0.4f), Color(0xFFFBBF24), Color(0xFFD97706).copy(alpha = 0.5f))
-        else -> Triple(CardElevated, TextSecondary, BorderDark)
-    }
-    Surface(
-        modifier = modifier.height(30.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = bgColor,
-        border = BorderStroke(0.5.dp, borderColor)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        ) {
-            Text(
-                text = upper,
-                color = textColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
-                maxLines = 1
-            )
-        }
+// Source metadata describes the network stream. A remuxed download is a local video file.
+internal fun savedVideoFormat(path: String?, sourceFormat: String): String {
+    val extension = path.orEmpty().substringBefore('?').substringBefore('#').substringAfterLast('.', "").uppercase()
+    return when (extension) {
+        "MP4", "MKV", "WEBM", "TS", "M4V", "MOV" -> extension
+        else -> sourceFormat
     }
 }
 
@@ -941,7 +594,7 @@ private fun extractDownloadProvider(headersJson: String?, mediaId: String, strea
         lowerUrl.contains("histream") -> "HiStream"
         lowerUrl.contains("vegamoviez") -> "VegaMoviez"
         lowerUrl.contains("moviebox") || lowerUrl.contains("mbcdn") || lowerUrl.contains("fshvd") -> "MovieBox"
-        else -> "MovieBox"
+        else -> ""
     }
 }
 
@@ -973,6 +626,14 @@ private fun extractDownloadFormat(headersJson: String?, streamUrl: String, local
                 val upper = f.uppercase()
                 return when {
                     upper.contains("APK") -> "APK"
+                    upper.contains("MP3") -> "MP3"
+                    upper.contains("M4A") -> "M4A"
+                    upper.contains("FLAC") -> "FLAC"
+                    upper.contains("WAV") -> "WAV"
+                    upper.contains("OGG") -> "OGG"
+                    upper.contains("OPUS") -> "OPUS"
+                    upper.contains("AAC") -> "AAC"
+                    upper.contains("WEBM") -> "WEBM"
                     upper.contains("MKV") -> "MKV"
                     upper.contains("HLS") || upper.contains("M3U8") -> "HLS"
                     upper.contains("DASH") || upper.contains("MPD") -> "DASH"
@@ -988,9 +649,34 @@ private fun extractDownloadFormat(headersJson: String?, streamUrl: String, local
         lowerUrl.contains(".m3u8") || lowerUrl.contains("/hls/") -> "HLS"
         lowerUrl.contains(".mpd") || lowerUrl.contains("/dash/") -> "DASH"
         lowerPath.endsWith(".apk") || lowerUrl.endsWith(".apk") -> "APK"
+        lowerPath.endsWith(".mp3") || lowerUrl.contains(".mp3") -> "MP3"
+        lowerPath.endsWith(".m4a") || lowerUrl.contains(".m4a") -> "M4A"
+        lowerPath.endsWith(".flac") || lowerUrl.contains(".flac") -> "FLAC"
+        lowerPath.endsWith(".wav") || lowerUrl.contains(".wav") -> "WAV"
+        lowerPath.endsWith(".ogg") || lowerUrl.contains(".ogg") -> "OGG"
+        lowerPath.endsWith(".opus") || lowerUrl.contains(".opus") -> "OPUS"
+        lowerPath.endsWith(".aac") || lowerUrl.contains(".aac") -> "AAC"
+        lowerPath.endsWith(".webm") || lowerUrl.contains(".webm") -> "WEBM"
         lowerPath.endsWith(".mkv") || lowerUrl.contains(".mkv") -> "MKV"
         lowerPath.endsWith(".mp4") || lowerUrl.contains(".mp4") -> "MP4"
         else -> "MP4"
     }
+}
+
+private fun isAudioDownload(headersJson: String?, localFilePath: String?, streamUrl: String): Boolean {
+    val lp = localFilePath.orEmpty().lowercase()
+    val lu = streamUrl.lowercase()
+    val audioExts = listOf(".mp3", ".m4a", ".wav", ".flac", ".ogg", ".opus", ".aac")
+    if (audioExts.any { lp.endsWith(it) || lu.contains(it) }) return true
+    if (!headersJson.isNullOrBlank()) {
+        try {
+            val json = JSONObject(headersJson)
+            if (json.optString("__music_tag", "") == "1") return true
+            if (json.optString("__ytdl_media_kind", "").equals("Audio", ignoreCase = true)) return true
+            val fmt = json.optString("__stream_format", "").uppercase()
+            if (fmt in setOf("MP3", "M4A", "WAV", "FLAC", "OGG", "OPUS", "AAC")) return true
+        } catch (_: Exception) {}
+    }
+    return false
 }
 

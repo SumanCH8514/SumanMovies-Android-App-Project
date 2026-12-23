@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.profile
 
+import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
@@ -104,13 +105,19 @@ fun ProfileScreen(
     onNavigateDownloads: () -> Unit = {},
     onNavigateAbout: () -> Unit = {},
     onNavigateLinkedDevices: () -> Unit = {},
+    onNavigateMediaDownloader: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
     val accent = LocalAppAccent.current.color
+    val themeName = if (com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current) {
+        "AMOLED Black"
+    } else {
+        state.appearanceMode.name.lowercase().replaceFirstChar { it.uppercase() }
+    }
     val context = LocalContext.current
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 14.dp).coerceAtLeast(2.dp) else 4.dp
+    val topPadding = statusBarHeight + 8.dp
 
     LaunchedEffect(state.userToastMessage) {
         state.userToastMessage?.let { msg ->
@@ -502,6 +509,38 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(22.dp))
 
             Text(
+                text = "MEDIA DOWNLOADER TOOLS",
+                color = TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardElevated)
+                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+            ) {
+                ProfileListItem(
+                    icon = Icons.Default.FileDownload,
+                    title = "Social and All Media Downloader",
+                    subtitle = "Facebook, YouTube, Twitter, etc. Video Download",
+                    onClick = {
+                        if (onNavigateMediaDownloader != null) {
+                            onNavigateMediaDownloader()
+                        } else {
+                            Toast.makeText(context, "Social and All Media Downloader coming soon", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Text(
                 text = "APP PREFERENCES",
                 color = TextMuted,
                 fontSize = 11.sp,
@@ -520,7 +559,7 @@ fun ProfileScreen(
                 ProfileListItem(
                     icon = Icons.Default.Palette,
                     title = "App Customization",
-                    subtitle = "Theme (${state.appearanceMode.name.lowercase().replaceFirstChar { it.uppercase() }}), Accent (${state.selectedAccent.displayName})",
+                    subtitle = "Theme ($themeName), Accent (${state.selectedAccent.displayName})",
                     onClick = onNavigateCustomization
                 )
 
@@ -606,7 +645,9 @@ fun ProfileScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(30.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            BrandFooterWatermark()
 
             Column(
                 modifier = Modifier

@@ -332,7 +332,8 @@ fun TopMinimalBar(
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 6.dp).coerceAtLeast(4.dp) else 4.dp
 
-    val ambientPalette = rememberHeroAmbientPalette(ambientImageUrl)
+    val amoled = com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current
+    val ambientPalette = rememberHeroAmbientPalette(if (amoled) null else ambientImageUrl)
     val leftAmbient by animateColorAsState(
         targetValue = ambientPalette.leftColor,
         animationSpec = tween(durationMillis = 600),
@@ -386,7 +387,8 @@ fun TopMinimalBar(
                     .height(48.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(leftAmbient, centerAmbient, rightAmbient)
+                            colors = if (amoled) listOf(Color.Black, Color.Black)
+                                else listOf(leftAmbient, centerAmbient, rightAmbient)
                         )
                     )
                     .padding(start = 16.dp, end = 8.dp),

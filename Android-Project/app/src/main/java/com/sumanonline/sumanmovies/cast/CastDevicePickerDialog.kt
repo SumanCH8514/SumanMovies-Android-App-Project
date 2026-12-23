@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.cast
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
@@ -122,7 +124,7 @@ fun CastDevicePickerDialog(
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF101218))
+                    .background(amoledSurface(Color(0xFF101218)))
                     .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(22.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -250,7 +252,7 @@ fun CastDevicePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF171A23))
+                            .background(amoledSurface(Color(0xFF171A23)))
                             .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -355,7 +357,7 @@ fun CastDevicePickerDialog(
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(Color(0xFF1A1D27))
+                                .background(amoledSurface(Color(0xFF1A1D27)))
                                 .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(11.dp))
                                 .clickable { onDismiss() },
                             contentAlignment = Alignment.Center
@@ -407,7 +409,7 @@ fun CastDevicePickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF171A23))
+                                .background(amoledSurface(Color(0xFF171A23)))
                                 .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 16.dp, vertical = 22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -446,7 +448,7 @@ fun CastDevicePickerDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(13.dp))
-                                        .background(Color(0xFF171A23))
+                                        .background(amoledSurface(Color(0xFF171A23)))
                                         .border(
                                             1.dp,
                                             if (device.isSelected) accent else Color.White.copy(alpha = 0.08f),

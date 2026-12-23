@@ -179,7 +179,7 @@ fun ReAnimeScreen(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "ReAnime",
+                                text = "SumanAnime",
                                 color = accent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
@@ -244,7 +244,7 @@ fun ReAnimeScreen(
                         decorationBox = { innerTextField ->
                             if (state.query.isEmpty()) {
                                 Text(
-                                    text = "Search ReAnime (e.g. Naruto, Attack on Titan)...",
+                                    text = "Search SumanAnime (e.g. Naruto, Attack on Titan)...",
                                     color = TextMuted,
                                     fontSize = 13.sp,
                                     maxLines = 1,
@@ -497,7 +497,7 @@ fun ReAnimeScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = if (state.query.isNotBlank()) "No anime found on ReAnime for '${state.query}'" else "No titles found in this category",
+                            text = if (state.query.isNotBlank()) "No anime found on SumanAnime for '${state.query}'" else "No titles found in this category",
                             color = TextSecondary,
                             fontSize = 14.sp
                         )

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sumanonline.sumanmovies.data.models.StreamSource
@@ -123,7 +126,7 @@ fun NxshaVerificationDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF101015))
+                        .background(amoledSurface(Color(0xFF101015)))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -222,6 +225,7 @@ fun NxshaVerificationDialog(
                     )
                 }
 
+                val webBackground = amoledSurface(Color(0xFF08080A)).toArgb()
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -229,7 +233,6 @@ fun NxshaVerificationDialog(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            setBackgroundColor(android.graphics.Color.parseColor("#08080A"))
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.useWideViewPort = true
@@ -297,6 +300,7 @@ fun NxshaVerificationDialog(
                             loadUrl(targetUrl)
                         }
                     },
+                    update = { it.setBackgroundColor(webBackground) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)

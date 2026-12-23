@@ -21,6 +21,7 @@ import com.sumanonline.sumanmovies.data.download.hls.HlsPlaylistParser
 import com.sumanonline.sumanmovies.data.download.hls.HlsSegmentDownloader
 import com.sumanonline.sumanmovies.data.download.hls.HlsVariant
 import com.sumanonline.sumanmovies.data.download.remux.MediaRemuxer
+import com.sumanonline.sumanmovies.data.remote.downloader.MusicMetadataResolver
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -240,6 +241,39 @@ class AppDownloadManager(
         }
     }
 
+    fun getSocialMediaDownloadDir(
+        platformFolder: String,
+        kindFolder: String
+    ): File {
+        val safePlatform = platformFolder.trim().ifBlank { "YouTube" }
+        val safeKind = if (kindFolder.equals("Audio", ignoreCase = true)) "Audio" else "Video"
+        val relativePath = "SumanOnline Web Services/SumanMovies/MediaDownloader/$safePlatform/$safeKind"
+        val publicDownloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val primaryDir = File(publicDownloadDir, relativePath)
+
+        val canUsePrimary = try {
+            if (!primaryDir.exists()) {
+                primaryDir.mkdirs()
+            }
+            primaryDir.exists() && primaryDir.canWrite()
+        } catch (_: Exception) {
+            false
+        }
+
+        if (canUsePrimary) {
+            return primaryDir
+        }
+
+        val fallbackBase = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
+            ?: context.filesDir
+        val fallbackDir = File(fallbackBase, relativePath)
+        if (!fallbackDir.exists()) {
+            fallbackDir.mkdirs()
+        }
+        return fallbackDir
+    }
+
     fun getMediaDownloadDir(
         mediaType: String,
         rawTitle: String,
@@ -313,6 +347,18 @@ class AppDownloadManager(
         } else {
             "$cleanTitle$yearPart $cleanQuality - SumanMovies$cleanExt"
         }
+    }
+
+    private fun truncateUtf8(value: String, maxBytes: Int): String {
+        val sb = StringBuilder()
+        var usedBytes = 0
+        for (ch in value) {
+            val chBytes = ch.toString().toByteArray(Charsets.UTF_8).size
+            if (usedBytes + chBytes > maxBytes) break
+            sb.append(ch)
+            usedBytes += chBytes
+        }
+        return sb.toString()
     }
 
     private fun getAppUpdateDownloadDir(): File {
@@ -461,21 +507,71 @@ class AppDownloadManager(
         stream: StreamSource,
         episode: Episode? = null
     ): Long = withContext(Dispatchers.IO) {
-        val ext = if (stream.format.equals("MKV", ignoreCase = true) || stream.url.contains(".mkv", ignoreCase = true)) ".mkv" else ".mp4"
+        val fmtLower = stream.format.trim().lowercase()
+        val ext = when {
+            fmtLower == "mp3" || stream.url.contains(".mp3", ignoreCase = true) -> ".mp3"
+            fmtLower == "m4a" || stream.url.contains(".m4a", ignoreCase = true) -> ".m4a"
+            fmtLower == "webm" || stream.url.contains(".webm", ignoreCase = true) -> ".webm"
+            fmtLower == "mkv" || stream.url.contains(".mkv", ignoreCase = true) -> ".mkv"
+            else -> ".mp4"
+        }
         val seasonNum = episode?.seasonNumber
         val episodeNum = episode?.episodeNumber
         val mediaTypeStr = if (episode != null) "SERIES" else item.mediaType.name
 
-        val targetDir = getMediaDownloadDir(mediaTypeStr, item.title, item.year)
-        val fileName = buildFormattedFileName(
-            rawTitle = item.title,
-            mediaType = mediaTypeStr,
-            season = seasonNum,
-            episode = episodeNum,
-            rawQuality = stream.quality,
-            rawYear = item.year,
-            ext = ext
-        )
+        val isYtdlDownload = item.provider.equals("ytdl", ignoreCase = true) || stream.provider.equals("ytdl", ignoreCase = true)
+        val targetDir = if (isYtdlDownload) {
+            val platformFolder = stream.headers["__ytdl_platform"]?.takeIf { it.isNotBlank() } ?: "YouTube"
+            val kindFolder = stream.headers["__ytdl_media_kind"]?.takeIf { it.isNotBlank() }
+                ?: if (ext == ".mp3" || ext == ".m4a") "Audio" else "Video"
+            getSocialMediaDownloadDir(platformFolder, kindFolder)
+        } else {
+            getMediaDownloadDir(mediaTypeStr, item.title, item.year)
+        }
+        val fileName = if (isYtdlDownload) {
+            val isMusicDownload = stream.headers["__music_tag"] == "1"
+            if (isMusicDownload) {
+                val rawSong = stream.headers["__music_title"]?.takeIf { it.isNotBlank() } ?: item.title
+                val safeSongRaw = sanitizeTitle(rawSong).ifBlank { "song" }
+                val safeSong = truncateUtf8(safeSongRaw, 72).trim().trim('.', '-', '_').ifBlank { "song" }
+                val rawArtist = stream.headers["__music_artist"].orEmpty()
+                val mainArtistRaw = rawArtist
+                    .split(Regex("""\s*(?:,|&|;|/|\bfeat\.?|\bft\.?)\s*""", RegexOption.IGNORE_CASE))
+                    .firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                    .takeUnless {
+                        it.isBlank() ||
+                            it.equals("Unknown Artist", ignoreCase = true) ||
+                            it.equals("Spotify", ignoreCase = true) ||
+                            it.equals("YouTube Music", ignoreCase = true) ||
+                            it.equals("Music Downloader", ignoreCase = true)
+                    }
+                    .orEmpty()
+                val safeArtist = if (mainArtistRaw.isNotBlank()) {
+                    truncateUtf8(sanitizeTitle(mainArtistRaw), 40).trim().trim('.', '-', '_')
+                } else ""
+                if (safeArtist.isNotBlank()) {
+                    "$safeSong - $safeArtist - songs.sumanonline.com$ext"
+                } else {
+                    "$safeSong - songs.sumanonline.com$ext"
+                }
+            } else {
+                val rawSafe = sanitizeTitle(item.title).ifBlank { "media" }
+                val safeName = truncateUtf8(rawSafe, 80).trim().trim('.', '-', '_').ifBlank { "media" }
+                "$safeName - SumanMovies_App$ext"
+            }
+        } else {
+            buildFormattedFileName(
+                rawTitle = item.title,
+                mediaType = mediaTypeStr,
+                season = seasonNum,
+                episode = episodeNum,
+                rawQuality = stream.quality,
+                rawYear = item.year,
+                ext = ext
+            )
+        }
         val entityId = if (episode != null) "${item.id}-S${episode.seasonNumber}E${episode.episodeNumber}" else item.id
 
         val targetFile = File(targetDir, fileName)
@@ -906,6 +1002,25 @@ class AppDownloadManager(
                 targetFile.delete()
                 val renamed = tempFile.renameTo(targetFile)
                 val finalFile = if (renamed) targetFile else tempFile
+
+                val isMusicMp3 = finalFile.extension.equals("mp3", ignoreCase = true) &&
+                    (currentHeaders["__music_tag"] == "1" ||
+                        currentHeaders["__ytdl_media_kind"].equals("Audio", ignoreCase = true))
+                if (isMusicMp3) {
+                    try {
+                        val resolvedMeta = MusicMetadataResolver.resolve(
+                            titleHint = currentHeaders["__music_title"].orEmpty().ifBlank { entity.title },
+                            artistHint = currentHeaders["__music_artist"].orEmpty(),
+                            albumHint = currentHeaders["__music_album"].orEmpty(),
+                            coverHint = currentHeaders["__music_cover"] ?: entity.posterUrl,
+                            durationTextHint = currentHeaders["__music_duration"].orEmpty(),
+                            trackIdHint = currentHeaders["__music_track_id"].orEmpty(),
+                            actualAudioFile = finalFile
+                        )
+                        Mp3MetadataTagger.writeTags(finalFile, resolvedMeta)
+                    } catch (_: Exception) {}
+                }
+
                 val finalLength = finalFile.length()
 
                 downloadDao.updateProgressById(
@@ -924,7 +1039,15 @@ class AppDownloadManager(
                     showUpdateReadyNotification(entity.title, entity.downloadId)
                     showToast("${entity.title} downloaded. Tap Install to update.")
                 } else {
-                    MediaScannerConnection.scanFile(context, arrayOf(finalFile.absolutePath), null, null)
+                    val scanPaths = if (isMusicMp3) {
+                        val baseName = finalFile.name.removeSuffix(".mp3").removeSuffix(".MP3")
+                        val lrcFile = File(finalFile.parentFile, "$baseName.lrc")
+                        if (lrcFile.exists()) arrayOf(finalFile.absolutePath, lrcFile.absolutePath)
+                        else arrayOf(finalFile.absolutePath)
+                    } else {
+                        arrayOf(finalFile.absolutePath)
+                    }
+                    MediaScannerConnection.scanFile(context, scanPaths, null, null)
                 }
             }
         } catch (e: Exception) {

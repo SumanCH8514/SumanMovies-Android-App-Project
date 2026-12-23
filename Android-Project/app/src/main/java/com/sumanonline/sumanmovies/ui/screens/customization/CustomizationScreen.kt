@@ -276,7 +276,7 @@ fun CustomizationScreen(
                     ) {
                         PreferenceSwitchRow(
                             title = "AMOLED Black",
-                            subtitle = "Pure black background for OLED",
+                            subtitle = "Override the app theme with pure black",
                             checked = state.amoledBlack,
                             accent = accent,
                             onCheckedChange = { viewModel.setAmoledBlack(it) }
@@ -419,7 +419,7 @@ fun CustomizationScreen(
 
                 item {
                     SectionHeader(
-                        title = "APPEARANCE MODE",
+                        title = if (state.amoledBlack) "THEME WHEN AMOLED IS OFF" else "APPEARANCE MODE",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
 

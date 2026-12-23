@@ -102,10 +102,11 @@ fun BottomNavBar(
     val accent = LocalAppAccent.current.color
     val barStyle = LocalBottomBarStyle.current
     val blurGlass = LocalBlurGlassEnabled.current
+    val showGlow = barStyle.hasGlow && !com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current
     val showLabels = LocalShowLabels.current
     val speedScale = LocalAnimationSpeedScale.current
     val animMs = (180 * speedScale).roundToInt().coerceAtLeast(0)
-    val topBorderColor = if (barStyle.hasGlow) accent.copy(alpha = 0.45f) else BorderDark
+    val topBorderColor = if (showGlow) accent.copy(alpha = 0.45f) else BorderDark
     val surfaceColor = if (blurGlass) {
         MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
     } else {
@@ -118,10 +119,10 @@ fun BottomNavBar(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .shadow(
-                elevation = if (barStyle.hasGlow) 14.dp else 8.dp,
+                elevation = if (showGlow) 14.dp else 8.dp,
                 shape = RoundedCornerShape(28.dp),
-                ambientColor = if (barStyle.hasGlow) accent else Color.Black,
-                spotColor = if (barStyle.hasGlow) accent else Color.Black
+                ambientColor = if (showGlow) accent else Color.Black,
+                spotColor = if (showGlow) accent else Color.Black
             )
             .clip(RoundedCornerShape(28.dp))
             .background(surfaceColor)
@@ -129,7 +130,7 @@ fun BottomNavBar(
                 BorderStroke(
                     width = 1.dp,
                     brush = Brush.horizontalGradient(
-                        if (barStyle.hasGlow) {
+                        if (showGlow) {
                             listOf(accent.copy(alpha = 0.35f), accent.copy(alpha = 0.65f), accent.copy(alpha = 0.35f))
                         } else {
                             listOf(BorderDark, BorderDark.copy(alpha = 0.6f), BorderDark)
@@ -143,7 +144,7 @@ fun BottomNavBar(
         modifier
             .fillMaxWidth()
             .drawBehind {
-                if (barStyle.hasGlow) {
+                if (showGlow) {
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent)
@@ -154,7 +155,7 @@ fun BottomNavBar(
                     color = topBorderColor,
                     start = Offset(0f, 0f),
                     end = Offset(size.width, 0f),
-                    strokeWidth = if (barStyle.hasGlow) 2f else 1f
+                    strokeWidth = if (showGlow) 2f else 1f
                 )
             }
             .background(surfaceColor)
@@ -169,7 +170,7 @@ fun BottomNavBar(
         label = "bottomTabIndicator"
     )
     val rowWidth = remember { mutableIntStateOf(0) }
-    val indicatorColor = accent.copy(alpha = if (barStyle.hasGlow) 0.22f else 0.16f)
+    val indicatorColor = accent.copy(alpha = if (showGlow) 0.22f else 0.16f)
 
     Box(modifier = containerModifier) {
         Row(

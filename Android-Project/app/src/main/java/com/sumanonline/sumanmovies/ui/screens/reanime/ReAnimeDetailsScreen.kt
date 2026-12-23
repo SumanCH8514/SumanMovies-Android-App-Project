@@ -3,6 +3,8 @@
 
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.app.Activity
 import android.app.PictureInPictureParams
 import com.sumanonline.sumanmovies.ui.screens.player.gesture.GestureFeedbackOverlay
@@ -91,6 +93,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -162,6 +165,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
@@ -177,6 +187,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -209,10 +220,20 @@ import com.sumanonline.sumanmovies.data.models.ReAnimeEpisode
 import com.sumanonline.sumanmovies.data.models.ReAnimeSeasonRelation
 import com.sumanonline.sumanmovies.data.models.ReAnimeServerOption
 import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.ui.screens.player.ModernPlayerSettingsModal
 import com.sumanonline.sumanmovies.ui.screens.player.PlaybackNetworkConfig
+import com.sumanonline.sumanmovies.ui.screens.player.PlayerResizeOption
+import com.sumanonline.sumanmovies.ui.screens.player.ResizeModeFeedbackOverlay
+import com.sumanonline.sumanmovies.ui.screens.player.SeekEdgeArcOverlay
+import com.sumanonline.sumanmovies.ui.screens.player.applyPlayerSubtitleStyle
+import com.sumanonline.sumanmovies.SumanMoviesApp
+import androidx.compose.ui.graphics.graphicsLayer
 import com.sumanonline.sumanmovies.ui.theme.BgDark
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
@@ -241,9 +262,9 @@ class ChamferedCornerShape(private val cornerSize: Float = 14f) : Shape {
 private val TileChamferShape = ChamferedCornerShape(12f)
 private val LimeActive = Color(0xFFA3E635)
 internal val GoldenAccent = Color(0xFFFFAD32)
-internal val PlayerDrawerBg = Color(0xFF121217)
+internal val PlayerDrawerBg: Color @Composable get() = amoledSurface(Color(0xFF121217))
 internal val AmberFiller = Color(0xFFF59E0B)
-private val DarkTileBg = Color(0xFF161618)
+private val DarkTileBg: Color @Composable get() = amoledSurface(Color(0xFF161618))
 private val DarkTileBorder = Color(0xFF27272A)
 
 internal fun formatTime(ms: Long, showHours: Boolean = false): String {
@@ -489,13 +510,13 @@ fun ReAnimeDetailsScreen(
     val configuration = LocalConfiguration.current
     var videoDisplayAspectRatio by remember { mutableStateOf<Float?>(null) }
 
-    DisposableEffect(state.isFullscreen, videoDisplayAspectRatio, state.isWebEmbedMode) {
+    LaunchedEffect(state.isFullscreen, videoDisplayAspectRatio, state.isWebEmbedMode) {
         val window = activity?.window
         if (state.isFullscreen) {
             val hint = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.classifyVideoOrientation(videoDisplayAspectRatio)
             val targetOrientation = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.targetActivityOrientation(hint)
-                ?: if (state.isWebEmbedMode) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else null
-            if (targetOrientation != null && activity?.requestedOrientation != targetOrientation) {
+                ?: ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (activity?.requestedOrientation != targetOrientation) {
                 activity?.requestedOrientation = targetOrientation
             }
             if (window != null) {
@@ -505,14 +526,20 @@ fun ReAnimeDetailsScreen(
                 insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         } else {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (activity?.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
             if (window != null) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
             }
         }
+    }
+
+    DisposableEffect(Unit) {
         onDispose {
+            val window = activity?.window
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             if (window != null) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -522,13 +549,15 @@ fun ReAnimeDetailsScreen(
         }
     }
 
-    LaunchedEffect(configuration.orientation, videoDisplayAspectRatio) {
+    LaunchedEffect(configuration.orientation, state.isLoadingPlayback) {
         val hint = com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHelper.classifyVideoOrientation(videoDisplayAspectRatio)
         if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && !state.isFullscreen) {
             viewModel.setFullscreen(true)
         } else if (
             configuration.orientation == Configuration.ORIENTATION_PORTRAIT &&
             state.isFullscreen &&
+            !state.isLoadingPlayback &&
+            videoDisplayAspectRatio != null &&
             hint != com.sumanonline.sumanmovies.ui.screens.player.VideoOrientationHint.PORTRAIT
         ) {
             viewModel.setFullscreen(false)
@@ -610,6 +639,7 @@ fun ReAnimeDetailsScreen(
             .build()
 
         ExoPlayer.Builder(context, renderersFactory)
+            .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ true)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setSeekForwardIncrementMs(10000)
@@ -633,7 +663,9 @@ fun ReAnimeDetailsScreen(
     val castState by castManager.castState.collectAsState()
     val playbackKey = Triple(state.selectedSeasonId ?: state.details?.id, state.currentlyPlayingEpisode, streamUrl)
     LaunchedEffect(playbackKey) {
-        videoDisplayAspectRatio = null
+        if (!state.isFullscreen) {
+            videoDisplayAspectRatio = null
+        }
     }
 
     LaunchedEffect(playbackKey, state.isWebEmbedMode, state.isLoadingPlayback, state.playbackError != null, castState.isCasting) {
@@ -754,16 +786,10 @@ fun ReAnimeDetailsScreen(
             .background(BgDark)
     ) {
         if (state.isLoading && state.details == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(
-                    color = LimeActive,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
+            ReAnimeDetailsSkeleton(
+                onBack = onBack,
+                modifier = Modifier.fillMaxSize()
+            )
         } else if (state.errorMessage != null && state.details == null) {
             Box(
                 modifier = Modifier
@@ -1098,13 +1124,26 @@ private fun EmbeddedAnimePlayer(
     var selectedAudioTrackId by remember { mutableStateOf<String?>(null) }
     var playbackSpeed by remember(exoPlayer) { mutableFloatStateOf(exoPlayer.playbackParameters.speed) }
 
+    val appPrefs = remember(context) { SumanMoviesApp.get().preferencesManager }
+    val showPlayerBackdrop by appPrefs.showPlayerBackdrop.collectAsState()
+    val subFontSizeSp by appPrefs.subtitleFontSizeSp.collectAsState()
+    val subTextColor by appPrefs.subtitleTextColor.collectAsState()
+    val subEdgeType by appPrefs.subtitleEdgeType.collectAsState()
+    val subEdgeColor by appPrefs.subtitleEdgeColor.collectAsState()
+    val subBgOpacity by appPrefs.subtitleBackgroundOpacity.collectAsState()
+    val subBoldText by appPrefs.subtitleBoldText.collectAsState()
+
     var resizeModeIndex by remember { mutableIntStateOf(0) }
-    val resizeModes = listOf(
-        AspectRatioFrameLayout.RESIZE_MODE_FIT,
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-        AspectRatioFrameLayout.RESIZE_MODE_FILL
-    )
-    val resizeModeLabels = listOf("Fit", "Zoom", "Fill")
+    val resizeOptions = remember { PlayerResizeOption.entries }
+    var resizeHudTrigger by remember { mutableIntStateOf(0) }
+    var showResizeHud by remember { mutableStateOf(false) }
+    LaunchedEffect(resizeHudTrigger) {
+        if (resizeHudTrigger > 0) {
+            showResizeHud = true
+            delay(1200L)
+            showResizeHud = false
+        }
+    }
 
     var showEpisodesDrawer by remember { mutableStateOf(false) }
     var episodesDrawerTab by remember { mutableStateOf("EPISODES") }
@@ -1117,6 +1156,7 @@ private fun EmbeddedAnimePlayer(
     var showSubtitleDrawer by remember { mutableStateOf(false) }
     var showDownloadDrawer by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
+    var showPlayerSettings by remember { mutableStateOf(false) }
 
     var showForwardIndicator by remember { mutableStateOf(false) }
     var forwardSeekSeconds by remember { mutableIntStateOf(0) }
@@ -1125,6 +1165,12 @@ private fun EmbeddedAnimePlayer(
     var lastForwardTime by remember { mutableLongStateOf(0L) }
     var lastRewindTime by remember { mutableLongStateOf(0L) }
     var hasHandledPlaybackEnd by remember(state.currentlyPlayingEpisode, state.selectedStream?.url) { mutableStateOf(false) }
+    var hasStartedPlaying by remember(state.currentlyPlayingEpisode, state.selectedStream?.url) { mutableStateOf(false) }
+    LaunchedEffect(state.selectedStream?.url, isBuffering, isPlaying, durationMs, currentPositionMs) {
+        if (state.selectedStream != null && !isBuffering && (isPlaying || durationMs > 0L || currentPositionMs > 0L)) {
+            hasStartedPlaying = true
+        }
+    }
 
     val latestState by rememberUpdatedState(state)
     val latestOnNextEpisode by rememberUpdatedState(onNextEpisode)
@@ -1188,7 +1234,7 @@ private fun EmbeddedAnimePlayer(
         }
     }
 
-    val anyOverlayOpen = showEpisodesDrawer || showQualityDrawer || showAudioDrawer || showSubtitleDrawer || showDownloadDrawer || showSpeedDialog
+    val anyOverlayOpen = showEpisodesDrawer || showQualityDrawer || showAudioDrawer || showSubtitleDrawer || showDownloadDrawer || showSpeedDialog || showPlayerSettings
 
     fun closeAllOverlays() {
         showEpisodesDrawer = false
@@ -1197,6 +1243,7 @@ private fun EmbeddedAnimePlayer(
         showSubtitleDrawer = false
         showDownloadDrawer = false
         showSpeedDialog = false
+        showPlayerSettings = false
     }
 
     BackHandler(enabled = anyOverlayOpen) {
@@ -1381,14 +1428,39 @@ private fun EmbeddedAnimePlayer(
         }
     }
 
-    val audioTrackOptions = remember(currentTracks) {
+    val audioTrackOptions = remember(currentTracks, state.selectedServer, state.selectedStream) {
         val raw = mutableListOf<ReAnimeRawAudio>()
         for ((gIdx, g) in currentTracks.groups.withIndex()) {
             if (g.type == C.TRACK_TYPE_AUDIO) {
                 for (i in 0 until g.length) {
                     val fmt = g.getTrackFormat(i)
-                    val lang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
-                    val qualifier = extractTrackQualifier(fmt.label, lang)
+                    val resolvedLang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
+                    val isGeneric = resolvedLang.isBlank() ||
+                        resolvedLang.startsWith("Track ", ignoreCase = true) ||
+                        resolvedLang.equals("und", ignoreCase = true) ||
+                        resolvedLang.equals("unknown", ignoreCase = true)
+                    val isDubServer = state.selectedServer?.dataType.equals("dub", ignoreCase = true)
+                    val isSubServer = state.selectedServer?.dataType.equals("sub", ignoreCase = true)
+                    val streamAudioHint = state.selectedStream?.audioLangs?.trim()?.takeIf { it.isNotBlank() }
+                    val lang = if (isGeneric) {
+                        when {
+                            streamAudioHint != null -> streamAudioHint
+                            isDubServer -> "English"
+                            isSubServer -> "Japanese"
+                            else -> "Japanese"
+                        }
+                    } else {
+                        resolvedLang
+                    }
+                    val qualifier = extractTrackQualifier(fmt.label, lang) ?: if (isGeneric) {
+                        when {
+                            isDubServer -> "Dub"
+                            isSubServer -> "Sub"
+                            else -> null
+                        }
+                    } else {
+                        null
+                    }
                     val channels = when (fmt.channelCount) {
                         1 -> "Mono"
                         2 -> "Stereo"
@@ -1557,6 +1629,25 @@ private fun EmbeddedAnimePlayer(
     val currentEpTitle = state.currentPlayingEpisodeObj?.title
         ?.takeIf { it.isNotBlank() && !it.equals("Episode ${state.currentlyPlayingEpisode}", ignoreCase = true) }
     val gestureHolder = rememberPlayerGestureStateHolder(restoreBrightnessOnDispose = isFullscreen)
+
+    LaunchedEffect(castState.isCasting, castState.remoteVolume) {
+        if (castState.isCasting) {
+            gestureHolder.applyRemoteVolumeSync(castState.remoteVolume)
+        }
+    }
+
+    LaunchedEffect(castState.isCasting) {
+        gestureHolder.onVolumeGestureFractionChanged = if (castState.isCasting) {
+            { fraction -> castManager.setVolume(fraction) }
+        } else {
+            null
+        }
+        gestureHolder.onHardwareVolumeFractionChanged = if (castState.isCasting) {
+            { fraction -> castManager.setVolume(fraction) }
+        } else {
+            null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -1760,7 +1851,9 @@ private fun EmbeddedAnimePlayer(
                 }
             }
         } else {
-            val targetResizeMode = resizeModes[resizeModeIndex % resizeModes.size]
+            val activeResizeOption = resizeOptions[resizeModeIndex % resizeOptions.size]
+            val targetResizeMode = activeResizeOption.exoResizeMode
+            val targetScaleFactor = activeResizeOption.scaleFactor
             val targetSubtitlePad = if (showControls && !anyOverlayOpen) 0.16f else 0.08f
             AndroidView(
                 factory = { ctx ->
@@ -1769,22 +1862,16 @@ private fun EmbeddedAnimePlayer(
                         useController = false
                         resizeMode = targetResizeMode
                         tag = targetSubtitlePad
-                        subtitleView?.apply {
-                            setApplyEmbeddedStyles(false)
-                            setApplyEmbeddedFontSizes(false)
-                            setStyle(
-                                CaptionStyleCompat(
-                                    AndroidColor.WHITE,
-                                    AndroidColor.TRANSPARENT,
-                                    AndroidColor.TRANSPARENT,
-                                    CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                                    AndroidColor.BLACK,
-                                    Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                                )
-                            )
-                            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * 1.08f)
-                            setBottomPaddingFraction(targetSubtitlePad)
-                        }
+                        applyPlayerSubtitleStyle(
+                            playerView = this,
+                            fontSizeSp = subFontSizeSp,
+                            textColorKey = subTextColor,
+                            edgeTypeKey = subEdgeType,
+                            edgeColorKey = subEdgeColor,
+                            bgOpacity = subBgOpacity,
+                            isBold = subBoldText
+                        )
+                        subtitleView?.setBottomPaddingFraction(targetSubtitlePad)
                         layoutParams = FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1795,17 +1882,31 @@ private fun EmbeddedAnimePlayer(
                     if (pv.resizeMode != targetResizeMode) {
                         pv.resizeMode = targetResizeMode
                     }
+                    applyPlayerSubtitleStyle(
+                        playerView = pv,
+                        fontSizeSp = subFontSizeSp,
+                        textColorKey = subTextColor,
+                        edgeTypeKey = subEdgeType,
+                        edgeColorKey = subEdgeColor,
+                        bgOpacity = subBgOpacity,
+                        isBold = subBoldText
+                    )
                     val lastPad = pv.tag as? Float
                     if (lastPad != targetSubtitlePad) {
                         pv.tag = targetSubtitlePad
                         pv.subtitleView?.setBottomPaddingFraction(targetSubtitlePad)
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = targetScaleFactor
+                        scaleY = targetScaleFactor
+                    }
             )
         }
 
-        if (!isPlaying && !isBuffering && currentPositionMs == 0L && !state.isLoadingPlayback && state.playbackError == null && !state.isWebEmbedMode) {
+        if (showPlayerBackdrop && !isPlaying && !isBuffering && currentPositionMs == 0L && !state.isLoadingPlayback && state.playbackError == null && !state.isWebEmbedMode) {
             val previewPoster = state.currentPlayingEpisodeObj?.thumbnailUrl ?: details.bannerUrl ?: details.posterUrl
             if (!previewPoster.isNullOrBlank()) {
                 AsyncImage(
@@ -1826,7 +1927,28 @@ private fun EmbeddedAnimePlayer(
         }
 
         if ((state.isLoadingPlayback || (isBuffering && !state.isWebEmbedMode)) && state.playbackError == null) {
-            val serverLabel = state.selectedServer?.serverName ?: "ReAnime"
+            val isRebufferingOverVideo = hasStartedPlaying && !state.isLoadingPlayback && state.selectedStream != null
+            if (isRebufferingOverVideo) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = GoldenAccent,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                }
+            } else {
+            val serverLabel = state.selectedServer?.serverName ?: "SumanAnime"
             val primaryStatus = if (state.isLoadingPlayback) {
                 if (isSeriesContent) "Loading new Episode..." else "Connecting to Server..."
             } else {
@@ -1840,23 +1962,14 @@ private fun EmbeddedAnimePlayer(
             }
 
             val infiniteTransition = rememberInfiniteTransition(label = "reAnimeLoaderPulse")
-            val pulseScale by infiniteTransition.animateFloat(
-                initialValue = 0.94f,
-                targetValue = 1.06f,
+            val borderProgress by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(1200, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
+                    animation = tween(2200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
                 ),
-                label = "reAnimePulseScale"
-            )
-            val pulseAlpha by infiniteTransition.animateFloat(
-                initialValue = 0.15f,
-                targetValue = 0.32f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1200, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "reAnimePulseAlpha"
+                label = "reAnimeBorderProgress"
             )
 
             Box(
@@ -1870,35 +1983,109 @@ private fun EmbeddedAnimePlayer(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xE610131A))
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)), RoundedCornerShape(18.dp))
+                        .background(amoledSurface(Color(0xE610131A)))
+                        .drawWithCache {
+                            val cornerPx = 18.dp.toPx()
+                            val inset = 1.dp.toPx()
+                            val roundRectPath = Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        left = inset,
+                                        top = inset,
+                                        right = size.width - inset,
+                                        bottom = size.height - inset,
+                                        cornerRadius = CornerRadius(cornerPx, cornerPx)
+                                    ),
+                                    Path.Direction.Clockwise
+                                )
+                            }
+                            val pathMeasure = PathMeasure().apply {
+                                setPath(roundRectPath, false)
+                            }
+                            val totalLength = pathMeasure.length
+                            val segmentLength = totalLength * 0.34f
+                            val segmentPath = Path()
+                            val neonColors = listOf(
+                                GoldenAccent,
+                                Color(0xFF22D3EE),
+                                Color(0xFFFBBF24),
+                                GoldenAccent
+                            )
+                            val neonBrush = Brush.sweepGradient(
+                                colors = neonColors,
+                                center = Offset(size.width / 2f, size.height / 2f)
+                            )
+                            val haloStroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                            val bloomStroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+                            val coreStroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            val baseStroke = Stroke(width = 1.dp.toPx())
+
+                            onDrawWithContent {
+                                drawContent()
+                                drawPath(
+                                    path = roundRectPath,
+                                    color = Color.White.copy(alpha = 0.09f),
+                                    style = baseStroke
+                                )
+                                if (totalLength > 0f) {
+                                    val startDist = borderProgress * totalLength
+                                    val endDist = startDist + segmentLength
+                                    segmentPath.reset()
+                                    if (endDist <= totalLength) {
+                                        pathMeasure.getSegment(startDist, endDist, segmentPath, true)
+                                    } else {
+                                        pathMeasure.getSegment(startDist, totalLength, segmentPath, true)
+                                        pathMeasure.getSegment(0f, endDist - totalLength, segmentPath, true)
+                                    }
+                                    drawPath(
+                                        path = segmentPath,
+                                        brush = neonBrush,
+                                        alpha = 0.24f,
+                                        style = haloStroke
+                                    )
+                                    drawPath(
+                                        path = segmentPath,
+                                        brush = neonBrush,
+                                        alpha = 0.52f,
+                                        style = bloomStroke
+                                    )
+                                    drawPath(
+                                        path = segmentPath,
+                                        brush = neonBrush,
+                                        alpha = 1f,
+                                        style = coreStroke
+                                    )
+                                    val headDist = endDist % totalLength
+                                    val headPos = pathMeasure.getPosition(headDist)
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        radius = 2.5.dp.toPx(),
+                                        center = headPos
+                                    )
+                                }
+                            }
+                        }
                         .padding(
                             horizontal = if (isFullscreen) 26.dp else 18.dp,
                             vertical = if (isFullscreen) 20.dp else 14.dp
                         )
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(if (isFullscreen) 60.dp else 46.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isFullscreen) 56.dp else 42.dp)
-                                .scale(pulseScale)
-                                .clip(CircleShape)
-                                .background(GoldenAccent.copy(alpha = pulseAlpha))
-                        )
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(if (isFullscreen) 46.dp else 36.dp),
-                            color = GoldenAccent.copy(alpha = 0.22f),
-                            strokeWidth = 3.dp
-                        )
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(if (isFullscreen) 46.dp else 36.dp),
-                            color = GoldenAccent,
-                            strokeWidth = 3.dp
-                        )
-                    }
+                    Text(
+                        text = details.displayTitle,
+                        color = Color.White,
+                        fontSize = if (isFullscreen) 18.sp else 14.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = if (isFullscreen) 210.dp else 160.dp)
+                    )
+                    Spacer(modifier = Modifier.height(if (isFullscreen) 10.dp else 8.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(if (isFullscreen) 30.dp else 24.dp),
+                        color = GoldenAccent,
+                        strokeWidth = 2.5.dp
+                    )
 
                     Spacer(modifier = Modifier.height(if (isFullscreen) 14.dp else 10.dp))
 
@@ -1921,6 +2108,7 @@ private fun EmbeddedAnimePlayer(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
             }
         }
 
@@ -2048,10 +2236,15 @@ private fun EmbeddedAnimePlayer(
                     showSubtitleDrawer = true
                 },
                 onCycleAspectRatio = {
-                    resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
-                    onShowAutoSkipNotice("Aspect: ${resizeModeLabels[resizeModeIndex]}")
+                    resizeModeIndex = (resizeModeIndex + 1) % resizeOptions.size
+                    resizeHudTrigger++
                 },
+                resizeOption = resizeOptions[resizeModeIndex % resizeOptions.size],
                 onOpenExternalPlayer = { openReAnimeExternalPlayer(context, exoPlayer, state, details) },
+                onOpenSettings = {
+                    closeAllOverlays()
+                    showPlayerSettings = true
+                },
                 onEnterPip = {
                     if (activity != null) {
                         try {
@@ -2094,7 +2287,7 @@ private fun EmbeddedAnimePlayer(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xD9121217))
+                    .background(amoledSurface(Color(0xD9121217)))
                     .border(BorderStroke(1.dp, Color(0xFF27272A)), RoundedCornerShape(10.dp))
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2194,6 +2387,11 @@ private fun EmbeddedAnimePlayer(
 
         GestureFeedbackOverlay(state = gestureHolder.uiState)
 
+        ResizeModeFeedbackOverlay(
+            visible = showResizeHud,
+            option = resizeOptions[resizeModeIndex % resizeOptions.size]
+        )
+
         val livePosForNext = if (isDraggingSlider) sliderDragPosition else currentPositionMs
         val isNearEpisodeEnd = durationMs > 0L && (
             (durationMs - livePosForNext) <= 45_000L ||
@@ -2221,7 +2419,7 @@ private fun EmbeddedAnimePlayer(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xE6141824))
+                    .background(amoledSurface(Color(0xE6141824)))
                     .border(
                         BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.75f)),
                         RoundedCornerShape(8.dp)
@@ -2297,7 +2495,7 @@ private fun EmbeddedAnimePlayer(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xE6141824))
+                    .background(amoledSurface(Color(0xE6141824)))
                     .border(BorderStroke(1.dp, Color(0xFF27272A)), RoundedCornerShape(8.dp))
                     .padding(horizontal = 14.dp, vertical = 7.dp)
             ) {
@@ -2367,6 +2565,29 @@ private fun EmbeddedAnimePlayer(
                     onDismiss = onDismissAutoSkipNotice
                 )
             }
+        }
+
+        if (showPlayerSettings) {
+            ModernPlayerSettingsModal(
+                prefs = appPrefs,
+                onDismiss = { showPlayerSettings = false },
+                onSubtitlesByDefaultChanged = { enabled ->
+                    appPrefs.setSubtitlesByDefault(enabled)
+                    isSubtitlesEnabled = enabled
+                },
+                onDefaultSpeedChanged = { speed ->
+                    appPrefs.setDefaultPlaybackSpeed(speed)
+                    exoPlayer.setPlaybackSpeed(speed)
+                    playbackSpeed = speed
+                },
+                onPreferredSubtitleChanged = { lang ->
+                    appPrefs.setPreferredSubtitleLanguage(lang)
+                    if (lang.equals("None", ignoreCase = true)) {
+                        isSubtitlesEnabled = false
+                        selectedSubtitleTrackId = null
+                    }
+                }
+            )
         }
 
         if (isCastPickerOpen) {
@@ -2541,7 +2762,7 @@ private fun PlayerSkipButton(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, Color(0xFFE5A00D).copy(alpha = 0.75f)),
                 RoundedCornerShape(8.dp)
@@ -2597,7 +2818,7 @@ private fun ReAnimeAutoSkipNoticePill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, Color(0xFFE5A00D).copy(alpha = 0.65f)),
                 RoundedCornerShape(20.dp)
@@ -2637,75 +2858,347 @@ private fun DoubleTapSeekOverlay(
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = showRewind,
-            enter = fadeIn() + scaleIn(initialScale = 0.82f),
-            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            enter = fadeIn(tween(150)) + slideInHorizontally(tween(180)) { -it / 4 },
+            exit = fadeOut(tween(240)) + slideOutHorizontally(tween(220)) { -it / 5 },
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .fillMaxWidth(0.42f)
+                .fillMaxWidth(0.34f)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topEndPercent = 100, bottomEndPercent = 100))
-                    .background(Color.White.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.FastRewind,
-                        contentDescription = "Rewind",
-                        tint = Color.White,
-                        modifier = Modifier.size(42.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "-${rewindSeconds}s",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            SeekEdgeArcOverlay(
+                isForward = false,
+                seconds = rewindSeconds
+            )
         }
 
         AnimatedVisibility(
             visible = showForward,
-            enter = fadeIn() + scaleIn(initialScale = 0.82f),
-            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            enter = fadeIn(tween(150)) + slideInHorizontally(tween(180)) { it / 4 },
+            exit = fadeOut(tween(240)) + slideOutHorizontally(tween(220)) { it / 5 },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.42f)
+                .fillMaxWidth(0.34f)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(topStartPercent = 100, bottomStartPercent = 100))
-                    .background(Color.White.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
+            SeekEdgeArcOverlay(
+                isForward = true,
+                seconds = forwardSeconds
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReAnimeDetailsSkeleton(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "reanime_details_shimmer")
+    val progress = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "reanime_details_shimmer_offset"
+    )
+    val startOffset = (progress.value * 1200f) - 400f
+    val brush = Brush.linearGradient(
+        colors = listOf(
+            CardDark,
+            CardElevated,
+            BorderDark.copy(alpha = 0.7f),
+            CardElevated,
+            CardDark
+        ),
+        start = Offset(startOffset, startOffset * 0.4f),
+        end = Offset(startOffset + 420f, (startOffset + 420f) * 0.4f)
+    )
+
+    Column(
+        modifier = modifier
+            .background(BgDark)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState(), enabled = false)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.FastForward,
-                        contentDescription = "Forward",
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
                         tint = Color.White,
-                        modifier = Modifier.size(42.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "+${forwardSeconds}s",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .width(136.dp)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(brush)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(74.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(brush)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(brush)
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(78.dp)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(BorderStroke(1.dp, CardElevated), RoundedCornerShape(8.dp))
+                        .background(brush)
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.62f)
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(brush)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.40f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(brush)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(46.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(brush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(34.dp)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(brush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(24.dp)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(brush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(brush)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(44.dp, 62.dp, 52.dp, 46.dp).forEach { chipWidth ->
+                            Box(
+                                modifier = Modifier
+                                    .width(chipWidth)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(brush)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(brush)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .height(12.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(brush)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(142.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(brush)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(228.dp)
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(brush)
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(brush)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(78.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(brush)
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(78.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(brush)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(brush)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(brush)
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            repeat(3) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    repeat(9) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(brush)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
@@ -2971,7 +3464,7 @@ private fun EpisodesHeaderAndControls(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF1D1D22))
+                        .background(amoledSurface(Color(0xFF1D1D22)))
                         .border(BorderStroke(1.dp, Color(0xFF2D2D36)), RoundedCornerShape(6.dp))
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
@@ -2994,7 +3487,7 @@ private fun EpisodesHeaderAndControls(
                             modifier = Modifier
                                 .height(32.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF16161A))
+                                .background(amoledSurface(Color(0xFF16161A)))
                                 .border(BorderStroke(1.dp, Color(0xFF2A2A32)), RoundedCornerShape(8.dp))
                                 .clickable { dropdownExpanded = true }
                                 .padding(start = 10.dp, end = 6.dp),
@@ -3084,7 +3577,7 @@ private fun EpisodesHeaderAndControls(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF16161A))
+                        .background(amoledSurface(Color(0xFF16161A)))
                         .border(BorderStroke(1.dp, Color(0xFF2A2A32)), RoundedCornerShape(8.dp))
                         .clickable { onToggleView() },
                     contentAlignment = Alignment.Center
@@ -3106,7 +3599,7 @@ private fun EpisodesHeaderAndControls(
                 .fillMaxWidth()
                 .height(36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF121215))
+                .background(amoledSurface(Color(0xFF121215)))
                 .border(BorderStroke(1.dp, Color(0xFF25252D)), RoundedCornerShape(10.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -3183,7 +3676,7 @@ private fun EpisodeSearchBar(
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF121215))
+            .background(amoledSurface(Color(0xFF121215)))
             .border(BorderStroke(1.dp, Color(0xFF25252D)), RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart

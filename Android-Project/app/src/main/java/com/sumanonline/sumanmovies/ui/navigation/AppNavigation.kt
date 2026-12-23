@@ -18,6 +18,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import com.sumanonline.sumanmovies.ui.screens.downloader.MusicMiniPlayer
+import com.sumanonline.sumanmovies.ui.screens.downloader.MusicRequest
+import com.sumanonline.sumanmovies.ui.screens.downloader.rememberMusicSession
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -110,7 +114,6 @@ import androidx.compose.material3.MaterialTheme
 
 private val rootTabRoutes = bottomTabs.map { it.route }
 
-// The visual order determines movement, even when Navigation restores a saved tab stack.
 private fun AnimatedContentTransitionScope<NavBackStackEntry>.tabDirection(rtl: Boolean): Int? {
     val from = rootTabRoutes.indexOf(initialState.destination.route)
     val to = rootTabRoutes.indexOf(targetState.destination.route)
@@ -154,6 +157,20 @@ fun AppNavigation(
     val downloadsBadgeCount = libraryState.downloads.count { it.status == "DOWNLOADING" || it.status == "COMPLETED" || it.status == "PAUSED" }
 
     val showBottomBar = currentRoute in rootTabRoutes
+    val music = rememberMusicSession(currentRoute == Screen.MusicPlayer.route)
+
+    fun navigateTab(route: String) {
+        // Remove the player before saving the tab stack so restoring Library stays in Library.
+        if (navController.currentDestination?.route == Screen.MusicPlayer.route) {
+            navController.popBackStack()
+        }
+        if (navController.currentDestination?.route == route) return
+        navController.navigate(route) {
+            popUpTo(Screen.Home.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     fun launchPlayer(
         context: Context,
@@ -163,7 +180,8 @@ fun AppNavigation(
         allStreams: List<StreamSource> = emptyList(),
         subtitles: List<com.sumanonline.sumanmovies.data.models.SubtitleTrack> = emptyList(),
         season: Int? = null,
-        episode: Int? = null
+        episode: Int? = null,
+        playFromStart: Boolean = false
     ) {
         val sMatch = Regex("""S(\d+)E(\d+)""", RegexOption.IGNORE_CASE).find(item.title)
         val sWordMatch = Regex("""(?:Season|S)\s*(\d+)""", RegexOption.IGNORE_CASE).find(item.title)
@@ -210,6 +228,7 @@ fun AppNavigation(
                 putExtra("EXTRA_TMDB_ID", item.tmdbId)
             }
             putExtra("EXTRA_SEASON", resolvedSeason)
+            putExtra("EXTRA_PLAY_FROM_START", playFromStart)
             putExtra("EXTRA_EPISODE", resolvedEpisode)
             if (isLiveTv) {
                 putExtra("EXTRA_SERVER_NAME", "LIVE_TV")
@@ -245,19 +264,16 @@ fun AppNavigation(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                BottomNavBar(
-                    currentRoute = currentRoute,
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(Screen.Home.route) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    downloadsCount = downloadsBadgeCount
-                )
+                Column {
+                    MusicMiniPlayer(music) {
+                        navController.navigate(Screen.MusicPlayer.route) { launchSingleTop = true }
+                    }
+                    BottomNavBar(
+                        currentRoute = currentRoute,
+                        onNavigate = ::navigateTab,
+                        downloadsCount = downloadsBadgeCount
+                    )
+                }
             }
         },
         containerColor = MaterialTheme.colorScheme.background
@@ -419,6 +435,9 @@ fun AppNavigation(
                         onResumeMedia = { item, season, episode ->
                             launchPlayer(context, item, season = season, episode = episode)
                         },
+                        onPlayFromStart = { item, season, episode ->
+                            launchPlayer(context, item, season = season, episode = episode, playFromStart = true)
+                        },
                         onNavigateDetails = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
                         }
@@ -428,11 +447,21 @@ fun AppNavigation(
                 composable(Screen.Library.route) {
                     LibraryScreen(
                         viewModel = libraryViewModel,
+                        onSettings = { navController.navigate(Screen.Settings.route) },
                         onMediaClick = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
                         },
                         onPlayDownload = { item, stream ->
-                            launchPlayer(context, item, stream)
+                            val fmtUpper = stream.format.trim().uppercase()
+                            val urlLower = stream.url.lowercase()
+                            val isAudio = fmtUpper in setOf("MP3", "M4A", "FLAC", "WAV", "OGG", "OPUS", "AAC") ||
+                                listOf(".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac").any { urlLower.endsWith(it) }
+                            if (isAudio) {
+                                music.select(MusicRequest(stream.url, item.title, item.posterUrl))
+                                navController.navigate(Screen.MusicPlayer.route) { launchSingleTop = true }
+                            } else {
+                                launchPlayer(context, item, stream)
+                            }
                         }
                     )
                 }
@@ -470,7 +499,98 @@ fun AppNavigation(
                         },
                         onNavigateLinkedDevices = {
                             navController.navigate(Screen.LinkedDevices.route)
+                        },
+                        onNavigateMediaDownloader = {
+                            navController.navigate(Screen.MediaDownloader.route)
                         }
+                    )
+                }
+
+                composable(Screen.MediaDownloader.route) {
+                    com.sumanonline.sumanmovies.ui.screens.downloader.MediaDownloaderScreen(
+                        onBack = { navController.popBackStack() },
+                        onSelectPlatform = { platformId ->
+                            when (platformId) {
+                                "spotify" -> navController.navigate(Screen.MusicDownloader.createRoute())
+                                "whatsapp_status" -> navController.navigate(Screen.WhatsAppStatusDownloader.route)
+                                else -> navController.navigate(
+                                    Screen.YouTubeDownloader.createRoute(
+                                        isShorts = platformId == "youtube_shorts",
+                                        platformId = platformId
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+
+                composable(Screen.WhatsAppStatusDownloader.route) {
+                    com.sumanonline.sumanmovies.ui.screens.downloader.WhatsAppStatusScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = Screen.MusicPlayer.route,
+                ) {
+                    com.sumanonline.sumanmovies.ui.screens.downloader.MusicPlayerScreen(
+                        music = music,
+                        onBack = { navController.popBackStack() },
+                        onNavigateTab = ::navigateTab
+                    )
+                }
+
+                composable(
+                    route = Screen.MusicDownloader.route,
+                    arguments = listOf(
+                        androidx.navigation.navArgument("query") {
+                            type = androidx.navigation.NavType.StringType
+                            defaultValue = ""
+                            nullable = true
+                        }
+                    )
+                ) { backStackEntry ->
+                    val rawQ = backStackEntry.arguments?.getString("query").orEmpty()
+                    val decodedQ = try {
+                        if (rawQ.isNotBlank()) java.net.URLDecoder.decode(rawQ, "UTF-8") else ""
+                    } catch (_: Exception) {
+                        rawQ
+                    }
+                    com.sumanonline.sumanmovies.ui.screens.downloader.MusicDownloaderScreen(
+                        initialQueryOrUrl = decodedQ,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = Screen.YouTubeDownloader.route,
+                    arguments = listOf(
+                        androidx.navigation.navArgument("url") {
+                            type = androidx.navigation.NavType.StringType
+                            defaultValue = ""
+                            nullable = true
+                        },
+                        androidx.navigation.navArgument("platform") {
+                            type = androidx.navigation.NavType.StringType
+                            defaultValue = "youtube"
+                            nullable = true
+                        }
+                    )
+                ) { backStackEntry ->
+                    val isShorts = backStackEntry.arguments?.getString("shorts")?.toBooleanStrictOrNull() ?: false
+                    val platform = backStackEntry.arguments?.getString("platform")?.takeIf { it.isNotBlank() }
+                        ?: if (isShorts) "youtube_shorts" else "youtube"
+                    val rawUrl = backStackEntry.arguments?.getString("url").orEmpty()
+                    val decodedUrl = try {
+                        if (rawUrl.isNotBlank()) java.net.URLDecoder.decode(rawUrl, "UTF-8") else ""
+                    } catch (_: Exception) {
+                        rawUrl
+                    }
+                    com.sumanonline.sumanmovies.ui.screens.downloader.YouTubeDownloaderScreen(
+                        isShortsMode = isShorts,
+                        platformId = platform,
+                        initialUrl = decodedUrl,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

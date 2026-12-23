@@ -6,6 +6,7 @@ import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.Handler
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -224,6 +225,7 @@ class ExoPlayerManager(private val context: Context) {
                 .build()
 
             exoPlayer = ExoPlayer.Builder(context, renderersFactory)
+                .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ true)
                 .setTrackSelector(trackSelector)
                 .setLoadControl(loadControl)
                 .setSeekForwardIncrementMs(10000)

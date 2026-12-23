@@ -2,6 +2,11 @@ package com.sumanonline.sumanmovies.ui.screens.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.gson.Gson
+import com.sumanonline.sumanmovies.SumanMoviesApp
+import com.sumanonline.sumanmovies.data.models.MediaItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.sumanonline.sumanmovies.data.download.DownloadProgress
 import com.sumanonline.sumanmovies.data.local.entities.DownloadEntity
 import com.sumanonline.sumanmovies.data.local.entities.FavoriteEntity
@@ -19,19 +24,39 @@ enum class LibraryTab {
     DOWNLOADS
 }
 
+@androidx.annotation.Keep
+data class LibraryPlaylist(val id: String, val name: String, val titles: List<MediaItem>)
+
 data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.FAVORITES,
     val favorites: List<FavoriteEntity> = emptyList(),
     val downloads: List<DownloadEntity> = emptyList(),
     val progressMap: Map<String, DownloadProgress> = emptyMap(),
-    val playlists: List<String> = listOf("My Weekend Watchlist")
+    val playlists: List<LibraryPlaylist> = emptyList(),
+    val playlistOwner: String? = null
 )
 
 class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    private val app = SumanMoviesApp.get()
+    private val storage = app.getSharedPreferences("library_playlists", android.content.Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val writes = Dispatchers.IO.limitedParallelism(1)
 
     init {
+        viewModelScope.launch {
+            app.googleAuthManager.currentUser.collectLatest { user ->
+                val key = user?.uid?.let { "user:$it" } ?: "guest"
+                _uiState.value = _uiState.value.copy(playlistOwner = null, playlists = emptyList())
+                val saved = withContext(writes) {
+                    runCatching {
+                        gson.fromJson(storage.getString(key, "[]"), Array<LibraryPlaylist>::class.java).toList()
+                    }.getOrDefault(emptyList())
+                }
+                _uiState.value = _uiState.value.copy(playlistOwner = key, playlists = saved)
+            }
+        }
         observeFavorites()
         observeDownloads()
         observeProgress()
@@ -93,9 +118,15 @@ class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
-    fun addPlaylist(name: String) {
-        if (name.isNotBlank()) {
-            _uiState.value = _uiState.value.copy(playlists = _uiState.value.playlists + name)
+    fun toggleFavorite(item: MediaItem) {
+        viewModelScope.launch { repository.toggleFavorite(item) }
+    }
+
+    fun savePlaylists(owner: String, lists: List<LibraryPlaylist>) {
+        if (owner != _uiState.value.playlistOwner) return
+        _uiState.value = _uiState.value.copy(playlists = lists)
+        viewModelScope.launch(writes) {
+            storage.edit().putString(owner, gson.toJson(lists)).apply()
         }
     }
 }

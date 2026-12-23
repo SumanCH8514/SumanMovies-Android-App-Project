@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.category
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -197,7 +199,7 @@ fun CategoryMediaScreen(
                         onDismissRequest = { showSortMenu = false },
                         modifier = Modifier
                             .width(172.dp)
-                            .background(Color(0xFF141418))
+                            .background(amoledSurface(Color(0xFF141418)))
                             .border(BorderStroke(1.dp, Color(0xFF23232B)), RoundedCornerShape(8.dp))
                     ) {
                         CategorySortOption.entries.forEach { option ->
@@ -235,7 +237,7 @@ fun CategoryMediaScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Color(0xFF1A1A22))
+                    .background(amoledSurface(Color(0xFF1A1A22)))
             )
         }
 

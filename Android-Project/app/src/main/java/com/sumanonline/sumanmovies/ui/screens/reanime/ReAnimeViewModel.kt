@@ -265,13 +265,13 @@ class ReAnimeViewModel(
                 hasMore = moreAvailable,
                 isSearching = false,
                 isLoading = false,
-                errorMessage = if (combined.isEmpty()) "No anime found on ReAnime for '$query'" else null
+                errorMessage = if (combined.isEmpty()) "No anime found on SumanAnime for '$query'" else null
             )
         } catch (e: Exception) {
             _uiState.value = _uiState.value.copy(
                 isSearching = false,
                 isLoading = false,
-                errorMessage = e.message ?: "Failed to search ReAnime"
+                errorMessage = e.message ?: "Failed to search SumanAnime"
             )
         }
     }
@@ -376,7 +376,7 @@ class ReAnimeViewModel(
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    errorMessage = e.message ?: "Failed to load ReAnime catalog"
+                    errorMessage = e.message ?: "Failed to load SumanAnime catalog"
                 )
             }
         }

@@ -131,7 +131,8 @@ class PlayerActivity : ComponentActivity() {
             seasonNumber = season,
             episodeNumber = episode,
             initialEpisodeTitle = episodeTitle,
-            initialTmdbId = tmdbId
+            initialTmdbId = tmdbId,
+            playFromStart = savedInstanceState == null && intent.getBooleanExtra("EXTRA_PLAY_FROM_START", false)
         )
 
         setContent {
@@ -177,7 +178,8 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
 
-            SumanMoviesTheme(accent = accent) {
+            val amoledBlack = prefs?.amoledBlack?.collectAsState()?.value ?: false
+            SumanMoviesTheme(accent = accent, amoledBlack = amoledBlack) {
                 PlayerScreen(
                     viewModel = viewModel,
                     onBack = {

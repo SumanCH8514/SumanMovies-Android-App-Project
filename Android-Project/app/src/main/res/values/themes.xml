@@ -6,7 +6,7 @@
     </style>
 
     <style name="Theme.SumanMovies.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/sumanmovies_navy</item>
+        <item name="windowSplashScreenBackground">@color/black</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/sumanmovies_splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.SumanMovies</item>
     </style>

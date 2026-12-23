@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.livetv
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -368,7 +370,7 @@ private fun LiveChannelCard(
                     .fillMaxWidth()
                     .height(84.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF16161D)),
+                    .background(amoledSurface(Color(0xFF16161D))),
                 contentAlignment = Alignment.Center
             ) {
                 if (!channel.logoUrl.isNullOrBlank()) {

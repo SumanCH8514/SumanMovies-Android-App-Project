@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -386,13 +388,13 @@ fun DownloadFullScreenModal(
                             StreamingServer.HDHUB4U -> "HDHub4U"
                             StreamingServer.FOURKHDHUB -> "4KHub4U"
                             StreamingServer.DRAMACHI -> "Dramachi"
-                            StreamingServer.REANIME -> "ReAnime"
+                            StreamingServer.REANIME -> "SumanAnime"
                             StreamingServer.KMDL -> "KMDL"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
                             StreamingServer.JAPANJAV -> "Japan JAV"
-                            StreamingServer.KISSJAV -> "KissJAV"
+                            StreamingServer.KISSJAV -> "KoreaJAV"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
                             StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
@@ -413,7 +415,7 @@ fun DownloadFullScreenModal(
                                     fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
                                 )
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) Color(0xFFE50914) else Color(0xFF16161D))
+                                .background(if (isSelected) Color(0xFFE50914) else amoledSurface(Color(0xFF16161D)))
                                 .clickable { onSelectServer(srv) }
                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
@@ -681,7 +683,7 @@ fun DownloadFullScreenModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF121217))
+                                    .background(amoledSurface(Color(0xFF121217)))
                                     .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(16.dp))
                             ) {
                                 Column {
@@ -838,7 +840,7 @@ fun DownloadOptionCardV2(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF16161E))
+            .background(amoledSurface(Color(0xFF16161E)))
             .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
             .padding(12.dp)
     ) {
@@ -1136,7 +1138,7 @@ fun Hdhub4uTitleAccordionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF121217))
+            .background(amoledSurface(Color(0xFF121217)))
             .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(16.dp))
     ) {
         Column {
@@ -1225,7 +1227,7 @@ fun Hdhub4uTitleAccordionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF0C0C10))
+                                .background(amoledSurface(Color(0xFF0C0C10)))
                                 .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1252,7 +1254,7 @@ fun Hdhub4uTitleAccordionCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFF0C0C10))
+                                    .background(amoledSurface(Color(0xFF0C0C10)))
                                     .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1330,7 +1332,7 @@ fun Hdhub4uTitleAccordionCard(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFF181820))
+                                            .background(amoledSurface(Color(0xFF181820)))
                                             .border(1.dp, Color(0xFF282834), RoundedCornerShape(10.dp))
                                             .clickable { onCopyLink(mirror) },
                                         contentAlignment = Alignment.Center
@@ -1351,7 +1353,7 @@ fun Hdhub4uTitleAccordionCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF0C0C10))
+                                .background(amoledSurface(Color(0xFF0C0C10)))
                                 .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1402,7 +1404,7 @@ fun Hdhub4uTitleAccordionCard(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF181820))
+                                        .background(amoledSurface(Color(0xFF181820)))
                                         .border(1.dp, Color(0xFF282834), RoundedCornerShape(10.dp))
                                         .clickable { onCopyLink(null) },
                                     contentAlignment = Alignment.Center

@@ -87,9 +87,14 @@ object PlaybackNetworkConfig {
                 uriHost.contains("stream") ||
                 uriHost.contains("workers") ||
                 uriHost.contains("mediafire") ||
-                stream.provider == "animexin"
+                uriHost.contains("tubegifs") ||
+                uriHost.contains("kissjav") ||
+                stream.provider == "animexin" ||
+                stream.provider == "kissjav"
 
-        if (isDirectCdn || stream.provider == "hdhub4u" || stream.provider == "fourkhdhub" || stream.provider == "animexin") {
+        if (stream.provider == "kissjav" || uriHost.contains("kissjav") || uriHost.contains("tubegifs")) {
+            headers.remove("Referer")
+        } else if (isDirectCdn || stream.provider == "hdhub4u" || stream.provider == "fourkhdhub" || stream.provider == "animexin") {
             val referer = headers["Referer"]
             if (referer != null) {
                 val refererHost = try {

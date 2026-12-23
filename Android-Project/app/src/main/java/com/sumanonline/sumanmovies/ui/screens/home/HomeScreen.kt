@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sumanonline.sumanmovies.data.models.MediaItem
+import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
 import com.sumanonline.sumanmovies.ui.components.ContinueWatchingCard
 import com.sumanonline.sumanmovies.ui.components.HeroBannerCarousel
 import com.sumanonline.sumanmovies.ui.components.LandscapeCard
@@ -344,6 +345,9 @@ fun HomeScreen(
                         mediaSectionItem("Pakistani Drama", state.pakistaniDrama, "pakistani_drama", onMediaClick, onSeeAllCategory)
                         mediaSectionItem("Other Popular Dramas", state.popularDramas, "popular_dramas", onMediaClick, onSeeAllCategory)
                     }
+                }
+                item(key = "home_brand_footer") {
+                    BrandFooterWatermark()
                 }
             }
         }

@@ -61,6 +61,7 @@ import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
@@ -118,7 +119,7 @@ fun AboutProjectScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    accent.copy(alpha = 0.22f),
+                                    amoledSurface(accent.copy(alpha = 0.22f)),
                                     CardElevated
                                 )
                             )
@@ -603,7 +604,7 @@ private fun AppBrandLogo(
                 spotColor = accentColor.copy(alpha = 0.45f)
             )
             .clip(shape)
-            .background(Color(0xFF0A1428))
+            .background(amoledSurface(Color(0xFF0A1428)))
             .border(
                 width = 1.dp,
                 brush = Brush.linearGradient(

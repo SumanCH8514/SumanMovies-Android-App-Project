@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -218,7 +220,7 @@ fun ProviderChannelSkeletonList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF131317))
+                    .background(amoledSurface(Color(0xFF131317)))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

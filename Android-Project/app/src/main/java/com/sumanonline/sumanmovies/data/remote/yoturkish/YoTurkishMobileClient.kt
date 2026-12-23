@@ -239,7 +239,8 @@ class YoTurkishMobileClient {
         query: String = "",
         genreSlug: String? = null,
         year: String? = null,
-        actorSlug: String? = null
+        actorSlug: String? = null,
+        tracker: ProviderProbeTracker? = null
     ): YoTurkishPagedResult = withContext(Dispatchers.IO) {
         val domain = ensureBaseUrl()
         if (domain.isBlank()) return@withContext YoTurkishPagedResult(emptyList(), false)
@@ -265,7 +266,8 @@ class YoTurkishMobileClient {
             }
         }
 
-        val html = fetchHtml(url, referer = "$domain/") ?: return@withContext YoTurkishPagedResult(emptyList(), false)
+        val html = fetchHtml(url, referer = "$domain/", tracker = tracker, isStreamRequest = false)
+            ?: return@withContext YoTurkishPagedResult(emptyList(), false)
         val items = parseShowCards(html, domain)
         val hasNext = html.contains("/page/${safePage + 1}/") ||
             html.contains("rel=\"next\"") ||
@@ -388,7 +390,7 @@ class YoTurkishMobileClient {
                 .replace(Regex("""\s+"""), " ")
                 .trim()
             if (cleanedTitle.isBlank()) return@withContext emptyList()
-            val searchRes = fetchCatalog(page = 1, query = cleanedTitle)
+            val searchRes = fetchCatalog(page = 1, query = cleanedTitle, tracker = tracker)
             if (searchRes.items.isEmpty()) return@withContext emptyList()
             val normTarget = cleanedTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
             val best = searchRes.items.firstOrNull {
@@ -400,7 +402,8 @@ class YoTurkishMobileClient {
         }
 
         val epUrl = "$domain/$epSlug/"
-        val epHtml = fetchHtml(epUrl, referer = "$domain/$showSlug/") ?: return@withContext emptyList()
+        val epHtml = fetchHtml(epUrl, referer = "$domain/$showSlug/", tracker = tracker, isStreamRequest = false)
+            ?: return@withContext emptyList()
         tracker?.markContentMatched()
 
         val decodedEmbeds = dataTokenRegex.findAll(epHtml).mapNotNull { match ->
@@ -424,7 +427,8 @@ class YoTurkishMobileClient {
                 extractHlsStream(
                     embedUrl = engifuosiEmbed,
                     referer = "$domain/",
-                    title = "$displayTitle - EP$episodeNumber"
+                    title = "$displayTitle - EP$episodeNumber",
+                    tracker = tracker
                 )
             }
             val dlJob = async {
@@ -432,7 +436,8 @@ class YoTurkishMobileClient {
                     downloadPageUrl = "$embedBase/d/$fileId.html",
                     fileId = fileId,
                     referer = "$domain/",
-                    title = "$displayTitle - EP$episodeNumber"
+                    title = "$displayTitle - EP$episodeNumber",
+                    tracker = tracker
                 )
             }
             hlsJob.await() to dlJob.await()
@@ -450,9 +455,10 @@ class YoTurkishMobileClient {
     private fun extractHlsStream(
         embedUrl: String,
         referer: String,
-        title: String
+        title: String,
+        tracker: ProviderProbeTracker? = null
     ): List<StreamSource> {
-        val html = fetchHtml(embedUrl, referer = referer) ?: return emptyList()
+        val html = fetchHtml(embedUrl, referer = referer, tracker = tracker, isStreamRequest = true) ?: return emptyList()
         val unpacked = unpackDeanEdwards(html) ?: html
         val masterUrl = m3u8Regex.find(unpacked)?.value ?: return emptyList()
 
@@ -556,9 +562,10 @@ class YoTurkishMobileClient {
         downloadPageUrl: String,
         fileId: String,
         referer: String,
-        title: String
+        title: String,
+        tracker: ProviderProbeTracker? = null
     ): List<StreamSource> = coroutineScope {
-        val dHtml = fetchHtml(downloadPageUrl, referer = referer) ?: return@coroutineScope emptyList()
+        val dHtml = fetchHtml(downloadPageUrl, referer = referer, tracker = tracker, isStreamRequest = true) ?: return@coroutineScope emptyList()
         val doc = Jsoup.parse(dHtml, downloadPageUrl)
         val mirrorTargets = doc.select("a[href*=/d/]").mapNotNull { el ->
             val href = el.absUrl("href").trim()
@@ -709,7 +716,12 @@ class YoTurkishMobileClient {
         return items
     }
 
-    private fun fetchHtml(url: String, referer: String): String? {
+    private fun fetchHtml(
+        url: String,
+        referer: String,
+        tracker: ProviderProbeTracker? = null,
+        isStreamRequest: Boolean = false
+    ): String? {
         return try {
             val req = Request.Builder()
                 .url(url)
@@ -719,11 +731,23 @@ class YoTurkishMobileClient {
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .get()
                 .build()
+            val host = req.url.host
             client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string()
+                if (isStreamRequest) {
+                    tracker?.recordStreamResponse(resp.code, body, host)
+                } else {
+                    tracker?.recordSearchResponse(resp.code, body, host)
+                }
                 if (!resp.isSuccessful) return null
-                resp.body?.string()
+                body
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (isStreamRequest) {
+                tracker?.recordStreamException(e)
+            } else {
+                tracker?.recordSearchException(e)
+            }
             null
         }
     }

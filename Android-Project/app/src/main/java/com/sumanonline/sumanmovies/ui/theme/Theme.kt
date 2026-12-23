@@ -34,20 +34,36 @@ fun SumanMoviesTheme(
     content: @Composable () -> Unit
 ) {
     val onPrimaryColor = if (accent == AppAccent.MONO) Color.Black else Color.White
-    val colorScheme = if (isDark) {
+    val dark = isDark || amoledBlack
+    val colorScheme = if (dark) {
         darkColorScheme(
             primary = accent.color,
             onPrimary = onPrimaryColor,
             primaryContainer = accent.color.copy(alpha = 0.2f),
             onPrimaryContainer = Color.White,
-            background = if (amoledBlack) Color.Black else RawBgDark,
+            background = RawBgDark,
             onBackground = RawTextPrimary,
-            surface = if (amoledBlack) Color.Black else RawSurfaceDark,
+            surface = RawSurfaceDark,
             onSurface = RawTextPrimary,
-            surfaceVariant = if (amoledBlack) Color(0xFF0A0A0E) else RawCardDark,
+            surfaceVariant = RawCardDark,
             onSurfaceVariant = RawTextSecondary,
             outline = RawBorderDark
-        )
+        ).let { scheme ->
+            // Material uses different surface roles for sheets, menus and elevated cards.
+            if (!amoledBlack) scheme else scheme.copy(
+                background = Color.Black,
+                surface = Color.Black,
+                surfaceVariant = Color.Black,
+                surfaceTint = Color.Transparent,
+                surfaceBright = Color.Black,
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color.Black,
+                surfaceContainer = Color.Black,
+                surfaceContainerHigh = Color.Black,
+                surfaceContainerHighest = Color.Black
+            )
+        }
     } else {
         lightColorScheme(
             primary = accent.color,
@@ -66,12 +82,12 @@ fun SumanMoviesTheme(
 
     CompositionLocalProvider(
         LocalAppAccent provides accent,
-        LocalThemeIsDark provides isDark,
+        LocalThemeIsDark provides dark,
         LocalAmoledBlack provides amoledBlack,
         LocalBottomBarStyle provides bottomBarStyle,
-        LocalBlurGlassEnabled provides blurGlassEnabled,
-        LocalCard3DDepth provides card3DDepth,
-        LocalAuroraBackground provides auroraBackground,
+        LocalBlurGlassEnabled provides (blurGlassEnabled && !amoledBlack),
+        LocalCard3DDepth provides (card3DDepth && !amoledBlack),
+        LocalAuroraBackground provides (auroraBackground && !amoledBlack),
         LocalShowLabels provides showLabels,
         LocalAnimationSpeedScale provides animationSpeedScale
     ) {

@@ -603,6 +603,10 @@ class AppPreferencesManager(private val context: Context) {
                     _appearanceMode.value = mode
                 }
             }
+            (data["amoledBlack"] as? Boolean)?.let { enabled ->
+                prefs.edit().putBoolean(KEY_AMOLED_BLACK, enabled).apply()
+                _amoledBlack.value = enabled
+            }
             (data["selectedAccent"] as? String)?.let {
                 runCatching { AppAccent.valueOf(it) }.getOrNull()?.let { accent ->
                     prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()

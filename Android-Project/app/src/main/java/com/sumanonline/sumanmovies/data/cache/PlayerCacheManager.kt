@@ -81,7 +81,7 @@ object PlayerCacheManager {
             val ephemeralParams = setOf(
                 "token", "expires", "expiry", "expire", "sig", "signature", "hmac",
                 "auth", "key-pair-id", "policy", "ts", "t", "st", "e", "download",
-                "session", "stream_token", "hash", "sign", "validto", "ip"
+                "session", "stream_token", "hash", "sign", "validto", "ip", "verify"
             )
 
             val rawQuery = javaUri.rawQuery

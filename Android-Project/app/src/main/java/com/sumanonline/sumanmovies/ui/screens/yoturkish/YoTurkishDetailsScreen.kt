@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.yoturkish
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -151,7 +153,7 @@ fun YoTurkishDetailsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0C10))
+            .background(amoledSurface(Color(0xFF0B0C10)))
     ) {
         when {
             isLoading -> {
@@ -261,7 +263,7 @@ fun YoTurkishDetailsScreen(
                                         Brush.verticalGradient(
                                             0.0f to Color.Black.copy(alpha = 0.35f),
                                             0.55f to Color.Transparent,
-                                            1.0f to Color(0xFF0B0C10)
+                                            1.0f to amoledSurface(Color(0xFF0B0C10))
                                         )
                                     )
                             )
@@ -408,7 +410,7 @@ fun YoTurkishDetailsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(Color(0xFF191B24))
+                                            .background(amoledSurface(Color(0xFF191B24)))
                                             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
                                             .clickable { requestDownloads(firstEp.number, firstEp.slug, show.title) }
                                             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -433,7 +435,7 @@ fun YoTurkishDetailsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFF191B24))
+                                        .background(amoledSurface(Color(0xFF191B24)))
                                         .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
                                         .clickable {
                                             val shareText = com.sumanonline.sumanmovies.util.ShareLinkBuilder.buildShareMessage(
@@ -489,7 +491,7 @@ fun YoTurkishDetailsScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
-                                                .background(Color(0xFF191B24))
+                                                .background(amoledSurface(Color(0xFF191B24)))
                                                 .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
                                                 .clickable { onActorClick(actor) }
                                                 .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
@@ -551,7 +553,7 @@ fun YoTurkishDetailsScreen(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xFF191B24))
+                                            .background(amoledSurface(Color(0xFF191B24)))
                                             .clickable { isReversed = !isReversed },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -567,7 +569,7 @@ fun YoTurkishDetailsScreen(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF191B24))
+                                        .background(amoledSurface(Color(0xFF191B24)))
                                         .clickable { isGridView = !isGridView },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -598,7 +600,7 @@ fun YoTurkishDetailsScreen(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
-                                                .background(if (isSelected) Color.White else Color(0xFF191B24))
+                                                .background(if (isSelected) Color.White else amoledSurface(Color(0xFF191B24)))
                                                 .border(
                                                     1.dp,
                                                     if (isSelected) Color.White else Color.White.copy(alpha = 0.08f),
@@ -636,7 +638,7 @@ fun YoTurkishDetailsScreen(
                                                         .weight(1f)
                                                         .aspectRatio(1f)
                                                         .clip(RoundedCornerShape(10.dp))
-                                                        .background(if (isFirstHighlight) Color.White else Color(0xFF171923))
+                                                        .background(if (isFirstHighlight) Color.White else amoledSurface(Color(0xFF171923)))
                                                         .border(
                                                             1.dp,
                                                             if (isFirstHighlight) Color.White else Color.White.copy(alpha = 0.06f),
@@ -667,7 +669,7 @@ fun YoTurkishDetailsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF171923))
+                                                .background(amoledSurface(Color(0xFF171923)))
                                                 .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
                                                 .clickable { playEp(ep.number, ep.slug) }
                                                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -728,7 +730,7 @@ fun YoTurkishDetailsScreen(
     if (isDownloadSheetOpen) {
         ModalBottomSheet(
             onDismissRequest = { isDownloadSheetOpen = false },
-            containerColor = Color(0xFF12141B)
+            containerColor = amoledSurface(Color(0xFF12141B))
         ) {
             Column(
                 modifier = Modifier
@@ -777,7 +779,7 @@ fun YoTurkishDetailsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF191B24))
+                                        .background(amoledSurface(Color(0xFF191B24)))
                                         .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
                                         .clickable {
                                             val currentShow = details

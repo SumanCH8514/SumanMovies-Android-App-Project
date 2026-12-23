@@ -22,6 +22,11 @@ val RawTextSecondaryLight = Color(0xFF475569)
 val RawTextMutedLight = Color(0xFF64748B)
 val RawBorderLight = Color(0xFFCBD5E1)
 
+/** For custom surfaces that have their own palette outside AMOLED mode. */
+@Composable
+@ReadOnlyComposable
+fun amoledSurface(default: Color): Color = if (LocalAmoledBlack.current) Color.Black else default
+
 val BgDark: Color
     @Composable
     @ReadOnlyComposable
@@ -45,7 +50,7 @@ val CardDark: Color
     @ReadOnlyComposable
     get() = when {
         !LocalThemeIsDark.current -> RawCardLight
-        LocalAmoledBlack.current -> Color(0xFF0A0A0E)
+        LocalAmoledBlack.current -> Color.Black
         else -> RawCardDark
     }
 
@@ -54,7 +59,7 @@ val CardElevated: Color
     @ReadOnlyComposable
     get() = when {
         !LocalThemeIsDark.current -> RawCardElevatedLight
-        LocalAmoledBlack.current -> Color(0xFF121218)
+        LocalAmoledBlack.current -> Color.Black
         else -> RawCardElevated
     }
 

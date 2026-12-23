@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.moviebox
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -666,7 +668,7 @@ fun MovieBoxScreen(
             ModalBottomSheet(
                 onDismissRequest = { viewModel.closeLanguageSheet() },
                 sheetState = langSheetState,
-                containerColor = Color(0xFF141418),
+                containerColor = amoledSurface(Color(0xFF141418)),
                 dragHandle = null
             ) {
                 Column(

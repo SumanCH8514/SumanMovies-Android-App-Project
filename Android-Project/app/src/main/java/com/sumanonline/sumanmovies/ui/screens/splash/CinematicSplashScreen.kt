@@ -116,12 +116,14 @@ fun CinematicSplashScreen(
     ) {
         val interactionSource = remember { MutableInteractionSource() }
         val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val amoled = com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
                 .drawBehind {
+                    if (amoled) return@drawBehind
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(

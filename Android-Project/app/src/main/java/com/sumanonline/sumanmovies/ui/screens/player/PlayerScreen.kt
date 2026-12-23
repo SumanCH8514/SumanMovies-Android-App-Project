@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -589,7 +591,7 @@ fun PlayerScreenClassic(
                     modifier = Modifier
                         .widthIn(min = 320.dp, max = 370.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF121217))
+                        .background(amoledSurface(Color(0xFF121217)))
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -957,7 +959,7 @@ fun PlayerScreenClassic(
                     modifier = Modifier
                         .widthIn(min = 320.dp, max = 360.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF121217))
+                        .background(amoledSurface(Color(0xFF121217)))
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -1183,7 +1185,7 @@ fun PlayerScreenClassic(
                     modifier = Modifier
                         .widthIn(min = 320.dp, max = 360.dp)
                         .fillMaxHeight()
-                        .background(Color(0xFF121217))
+                        .background(amoledSurface(Color(0xFF121217)))
                         .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -1545,7 +1547,7 @@ private fun PlayerClassicSkipButton(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, accent.copy(alpha = 0.75f)),
                 RoundedCornerShape(8.dp)
@@ -1602,7 +1604,7 @@ private fun PlayerClassicAutoSkipNoticePill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xE6141824))
+            .background(amoledSurface(Color(0xE6141824)))
             .border(
                 BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
                 RoundedCornerShape(20.dp)

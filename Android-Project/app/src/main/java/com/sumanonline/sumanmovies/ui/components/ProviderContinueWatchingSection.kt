@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -184,7 +186,7 @@ private fun ProviderContinueWatchingCard(
             .width(246.dp)
             .height(148.dp)
             .clip(cardShape)
-            .background(Color(0xFF141416))
+            .background(amoledSurface(Color(0xFF141416)))
             .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
             .clickable(onClick = onResumeClick)
     ) {

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -601,7 +603,7 @@ fun ContinueWatchingOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF141619),
+        containerColor = amoledSurface(Color(0xFF141619)),
         contentColor = TextPrimary,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = {
@@ -737,7 +739,7 @@ fun ContinueWatchingOptionsSheet(
                     subtitle = "Restart playback from 0:00",
                     iconTint = Color.White,
                     iconContainerColor = Color(0xFF343740),
-                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBackgroundColor = amoledSurface(Color(0xFF1F2126)),
                     rowBorderColor = Color.White.copy(alpha = 0.06f),
                     onClick = onRestartClick
                 )
@@ -752,7 +754,7 @@ fun ContinueWatchingOptionsSheet(
                     },
                     iconTint = Color.White,
                     iconContainerColor = Color(0xFF343740),
-                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBackgroundColor = amoledSurface(Color(0xFF1F2126)),
                     rowBorderColor = Color.White.copy(alpha = 0.06f),
                     onClick = onDownloadClick
                 )
@@ -767,7 +769,7 @@ fun ContinueWatchingOptionsSheet(
                     },
                     iconTint = Color.White,
                     iconContainerColor = Color(0xFF343740),
-                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBackgroundColor = amoledSurface(Color(0xFF1F2126)),
                     rowBorderColor = Color.White.copy(alpha = 0.06f),
                     onClick = onInfoClick
                 )
@@ -778,7 +780,7 @@ fun ContinueWatchingOptionsSheet(
                     subtitle = "Move to completed watch history",
                     iconTint = Color(0xFF28D196),
                     iconContainerColor = Color(0xFF10523E),
-                    rowBackgroundColor = Color(0xFF1F2126),
+                    rowBackgroundColor = amoledSurface(Color(0xFF1F2126)),
                     rowBorderColor = Color.White.copy(alpha = 0.06f),
                     onClick = onMarkWatchedClick
                 )
@@ -820,7 +822,7 @@ private fun ContinueWatchingSheetActionRow(
     onClick: () -> Unit,
     titleColor: Color = Color.White,
     subtitleColor: Color = Color(0xFF9196A1),
-    rowBackgroundColor: Color = Color(0xFF1F2126),
+    rowBackgroundColor: Color = amoledSurface(Color(0xFF1F2126)),
     rowBorderColor: Color? = Color.White.copy(alpha = 0.06f),
     chevronTint: Color = Color(0xFFA0A5B0)
 ) {

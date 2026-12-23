@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -330,7 +332,7 @@ fun DetailsScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(5.dp))
-                                            .background(Color(0xFF1A1D24))
+                                            .background(amoledSurface(Color(0xFF1A1D24)))
                                             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(5.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
@@ -2307,7 +2309,7 @@ private fun DownloadOptionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF13151B))
+            .background(amoledSurface(Color(0xFF13151B)))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .padding(14.dp)
     ) {
@@ -2935,13 +2937,13 @@ private fun DownloadFullScreenModal(
                             StreamingServer.HDHUB4U -> "HDHub4U"
                             StreamingServer.FOURKHDHUB -> "4KHub4U"
                             StreamingServer.DRAMACHI -> "Dramachi"
-                            StreamingServer.REANIME -> "ReAnime"
+                            StreamingServer.REANIME -> "SumanAnime"
                             StreamingServer.KMDL -> "KMDL"
                             StreamingServer.ANIMEXIN -> "AnimeXin"
                             StreamingServer.HISTREAM -> "HiStream"
                             StreamingServer.XPRIMEHUB -> "XPrimeHub"
                             StreamingServer.JAPANJAV -> "Japan JAV"
-                            StreamingServer.KISSJAV -> "KissJAV"
+                            StreamingServer.KISSJAV -> "KoreaJAV"
                             StreamingServer.VEGAMOVIEZ -> "VegaMoviez"
                             StreamingServer.NXSHA -> "Nxsha"
                             StreamingServer.ALLMOVIESHUB -> "AllMoviesHub"
@@ -2962,7 +2964,7 @@ private fun DownloadFullScreenModal(
                                     fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow)
                                 )
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) Color(0xFFE50914) else Color(0xFF16161D))
+                                .background(if (isSelected) Color(0xFFE50914) else amoledSurface(Color(0xFF16161D)))
                                 .clickable { onSelectServer(srv) }
                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
@@ -3217,7 +3219,7 @@ private fun DownloadFullScreenModal(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF121217))
+                                    .background(amoledSurface(Color(0xFF121217)))
                                     .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(16.dp))
                             ) {
                                 Column {
@@ -3356,7 +3358,7 @@ private fun DownloadOptionCardV2(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF16161E))
+            .background(amoledSurface(Color(0xFF16161E)))
             .border(1.dp, Color(0xFF1F1F27), RoundedCornerShape(12.dp))
             .padding(12.dp)
     ) {

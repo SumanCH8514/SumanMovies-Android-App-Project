@@ -11,6 +11,7 @@ import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
 import com.sumanonline.sumanmovies.util.StreamHealthValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
@@ -47,6 +48,13 @@ class KissJavMobileClient {
         .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
         .followRedirects(true)
         .followSslRedirects(true)
+        .build()
+
+    private val noRedirectClient = client.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     @Volatile
@@ -269,15 +277,28 @@ class KissJavMobileClient {
             decodeVideoUrl(mainRaw)?.let { candidates.add(mainLabel to it) }
         }
 
-        val altRegex = Regex("""video_alt_url\d*\s*:\s*['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
+        val altRegex = Regex("""(video_alt_url\d*)\s*:\s*['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
         for ((idx, m) in altRegex.findAll(html).withIndex()) {
-            decodeVideoUrl(m.groupValues[1])?.let { url ->
-                candidates.add("Alt ${idx + 1}" to url)
+            val key = m.groupValues[1]
+            val altLabel = Regex("""${Regex.escape(key)}_text\s*:\s*['"]([^'"]+)['"]""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+                ?: "Alt ${idx + 1}"
+            decodeVideoUrl(m.groupValues[2])?.let { url ->
+                candidates.add(altLabel to url)
             }
         }
 
-        val streams = candidates.distinctBy { it.second }.map { (qual, rawUrl) ->
-            StreamHealthValidator.markHealth(rawUrl, true)
+        val resolvedCandidates = coroutineScope {
+            candidates.distinctBy { it.second }.map { (qual, rawUrl) ->
+                async {
+                    val directUrl = resolveDirectStreamUrl(rawUrl)
+                    qual to directUrl
+                }
+            }.awaitAll()
+        }
+
+        val streams = resolvedCandidates.distinctBy { it.second }.map { (qual, finalUrl) ->
+            StreamHealthValidator.markHealth(finalUrl, true)
             val normQual = when {
                 qual.contains("1080") -> "1080p"
                 qual.contains("720") -> "720p"
@@ -286,18 +307,17 @@ class KissJavMobileClient {
             }
             StreamSource(
                 quality = normQual,
-                format = if (rawUrl.contains(".m3u8", ignoreCase = true)) "HLS" else "MP4",
-                url = rawUrl,
+                format = if (finalUrl.contains(".m3u8", ignoreCase = true)) "HLS" else "MP4",
+                url = finalUrl,
                 headers = mapOf(
-                    "Referer" to pageUrl,
                     "User-Agent" to mobileUserAgent
                 ),
                 directFile = true,
-                label = "KissJAV • $qual",
+                label = "KoreaJAV • $qual",
                 provider = "kissjav",
                 title = qual,
                 isOnline = true,
-                mirrorName = "KissJAV Direct"
+                mirrorName = "KoreaJAV Direct"
             )
         }
 
@@ -305,6 +325,63 @@ class KissJavMobileClient {
             probeTracker?.recordRawStreamsFound(streams.size)
         }
         streams
+    }
+
+    private fun resolveDirectStreamUrl(rawUrl: String): String {
+        if (!rawUrl.contains("/get_file/", ignoreCase = true)) {
+            return rawUrl
+        }
+        var current = rawUrl
+        repeat(3) {
+            val next = fetchRedirectLocation(current) ?: return current
+            if (next.equals(current, ignoreCase = true)) return current
+            current = next
+            if (!current.contains("/get_file/", ignoreCase = true)) {
+                return current
+            }
+        }
+        return current
+    }
+
+    private fun fetchRedirectLocation(url: String): String? {
+        for (method in listOf("HEAD", "GET")) {
+            val location = try {
+                val builder = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", mobileUserAgent)
+                    .header("Accept", "*/*")
+                if (method == "HEAD") {
+                    builder.head()
+                } else {
+                    builder.get().header("Range", "bytes=0-0")
+                }
+                noRedirectClient.newCall(builder.build()).execute().use { resp ->
+                    if (resp.code in 300..399) {
+                        val rawLoc = resp.header("Location")?.trim()
+                        if (!rawLoc.isNullOrBlank()) {
+                            when {
+                                rawLoc.startsWith("http://") || rawLoc.startsWith("https://") -> rawLoc
+                                rawLoc.startsWith("//") -> "https:$rawLoc"
+                                rawLoc.startsWith("/") -> {
+                                    val scheme = resp.request.url.scheme
+                                    val host = resp.request.url.host
+                                    "$scheme://$host$rawLoc"
+                                }
+                                else -> resp.request.url.resolve(rawLoc)?.toString()
+                            }
+                        } else {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (!location.isNullOrBlank()) return location
+        }
+        return null
     }
 
     private fun decodeVideoUrl(raw: String): String? {

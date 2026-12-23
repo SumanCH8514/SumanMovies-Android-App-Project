@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.providers
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
+import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -133,7 +136,6 @@ fun StreamingProvidersScreen(
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
-    // Snapshot once per visit so a tap never moves a chip or card mid-interaction.
     val usage = remember(context) { ProviderUsage(context.applicationContext) }
     val reduceMotion = remember(context) {
         try {
@@ -218,15 +220,16 @@ fun StreamingProvidersScreen(
         label = "statusDotScale"
     )
 
-    val filterOptions = remember(showExplicitContent, usage) {
+    val filterOptions = remember(showExplicitContent) {
         buildList {
+            add("All")
             add("Movies")
             add("Web Series")
             add("Anime")
-            add("K-Drama")
             add("TV")
+            add("K-Drama")
             if (showExplicitContent) add("18+")
-        }.let { usage.ranking.filters(it) }
+        }
     }
     var selectedFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
@@ -252,11 +255,11 @@ fun StreamingProvidersScreen(
                     ),
                     ProviderInfo(
                         id = "reanime",
-                        name = "ReAnime",
+                        name = "SumanAnime",
                         subtitle = "Anime · Sub & dub",
                         icon = Icons.Default.AutoAwesome,
                         categories = setOf("Anime"),
-                        searchKeywords = "reanime anime donghua sub dub episodes",
+                        searchKeywords = "sumananime reanime anime donghua sub dub episodes",
                         onAction = { onNavigateToReAnime?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
@@ -422,12 +425,12 @@ fun StreamingProvidersScreen(
                 add(
                     ProviderInfo(
                         id = "kissjav",
-                        name = "KissJAV",
+                        name = "KoreaJAV",
                         subtitle = "Korean, KVIP, JVIP & FC2 · Direct MP4",
                         tagBadge = "18+",
                         icon = Icons.Default.VideoLibrary,
                         categories = setOf("18+"),
-                        searchKeywords = "kissjav 18+ explicit mp4 korean kvip jvip",
+                        searchKeywords = "koreajav kissjav 18+ explicit mp4 korean kvip jvip",
                         isExplicit = true,
                         onAction = { onNavigateToKissJav?.invoke() ?: onNavigateToPlay4U() }
                     )
@@ -438,7 +441,7 @@ fun StreamingProvidersScreen(
 
     val filteredProviders = remember(providers, selectedFilter, searchQuery) {
         val byCategory = if (selectedFilter == "All") {
-            providers
+            providers.filter { !it.isExplicit && "18+" !in it.categories }
         } else {
             providers.filter { selectedFilter in it.categories }
         }
@@ -550,7 +553,7 @@ fun StreamingProvidersScreen(
                     .padding(horizontal = 16.dp)
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF141418))
+                    .background(amoledSurface(Color(0xFF141418)))
                     .border(BorderStroke(1.dp, searchBorderColor), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -712,7 +715,7 @@ fun StreamingProvidersScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color(0xFF1F1F26))
+                        .background(amoledSurface(Color(0xFF1F1F26)))
                 )
             }
 
@@ -732,7 +735,7 @@ fun StreamingProvidersScreen(
             ) { (activeFilter, activeQuery) ->
                 val displayList = remember(providers, activeFilter, activeQuery) {
                     val byCat = if (activeFilter == "All") {
-                        providers
+                        providers.filter { !it.isExplicit && "18+" !in it.categories }
                     } else {
                         providers.filter { activeFilter in it.categories }
                     }
@@ -799,6 +802,11 @@ fun StreamingProvidersScreen(
                                 statusDotScale = statusDotScale
                             )
                         }
+                        item(key = "providers_brand_footer") {
+                            BrandFooterWatermark(
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -853,7 +861,7 @@ private fun ProviderListCard(
     )
     val tileTint = if (provider.isExplicit) Color(0xFFEF4444) else accent
     val cardBg by animateColorAsState(
-        targetValue = if (isPressed) Color(0xFF1A1A22) else Color(0xFF131317),
+        targetValue = if (isPressed) Color(0xFF1A1A22) else amoledSurface(Color(0xFF131317)),
         animationSpec = tween(130, easing = uiEaseOut),
         label = "providerCardBg"
     )

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.microtv
 
+import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -195,7 +197,7 @@ fun MicroTvScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF14151B))
+                .background(amoledSurface(Color(0xFF14151B)))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp)
         ) {
@@ -266,7 +268,7 @@ fun MicroTvScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (isSelected) accent else Color(0xFF171820))
+                        .background(if (isSelected) accent else amoledSurface(Color(0xFF171820)))
                         .border(
                             1.dp,
                             if (isSelected) accent else Color.White.copy(alpha = 0.08f),
@@ -460,7 +462,7 @@ private fun MicroTvStoryCard(
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF15161D))
+                .background(amoledSurface(Color(0xFF15161D)))
                 .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
         ) {
             if (!item.posterUrl.isNullOrBlank()) {

@@ -363,7 +363,7 @@ class ReAnimeDetailsViewModel(
                     earlyPlaybackDeferred?.cancel()
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        errorMessage = "Unable to load anime details from ReAnime or AniList"
+                        errorMessage = "Unable to load anime details from SumanAnime or AniList"
                     )
                 }
             } catch (e: Exception) {
