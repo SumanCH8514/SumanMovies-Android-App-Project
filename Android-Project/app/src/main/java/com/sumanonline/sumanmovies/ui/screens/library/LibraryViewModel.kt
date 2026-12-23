@@ -122,9 +122,30 @@ class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
         viewModelScope.launch { repository.toggleFavorite(item) }
     }
 
-    fun savePlaylists(owner: String, lists: List<LibraryPlaylist>) {
-        if (owner != _uiState.value.playlistOwner) return
-        _uiState.value = _uiState.value.copy(playlists = lists)
+    fun playlistArtwork(item: MediaItem): String? {
+        val cached = repository.getCachedItem(item.id)
+        return item.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: cached?.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: item.posterUrl ?: cached?.posterUrl
+    }
+
+    fun updatePlaylist(owner: String, id: String?, change: LibraryPlaylist?) {
+        val current = _uiState.value
+        if (owner != current.playlistOwner) return
+        val lists = current.playlists.toMutableList()
+        val index = lists.indexOfFirst { it.id == id }
+        if (id != null && index < 0) return
+        if (change == null) {
+            if (index < 0) return
+            lists.removeAt(index)
+        } else {
+            val name = change.name.trim()
+            if (name.isEmpty() || name.length > 80 ||
+                lists.any { it.id != id && it.name.equals(name, ignoreCase = true) }) return
+            val updated = change.copy(name = name, titles = change.titles.distinctBy { it.id })
+            if (id == null) lists.add(updated) else lists[index] = updated.copy(id = id)
+        }
+        _uiState.value = current.copy(playlists = lists)
         viewModelScope.launch(writes) {
             storage.edit().putString(owner, gson.toJson(lists)).apply()
         }

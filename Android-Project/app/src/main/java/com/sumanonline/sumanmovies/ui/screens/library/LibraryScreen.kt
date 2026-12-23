@@ -62,10 +62,22 @@ fun LibraryScreen(
         searching = false
         query = ""
     }
-    BackHandler(searching) { closeSearch() }
-    Column(modifier.fillMaxSize().background(BgDark)
+    var playlistId by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlist = state.playlists.firstOrNull { it.id == playlistId }
+    val owner = state.playlistOwner
+    val container = modifier.fillMaxSize().background(BgDark)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-        .padding(horizontal = 13.dp)) {
+    LaunchedEffect(owner, playlistId, playlist?.id, state.selectedTab) {
+        if (state.selectedTab != LibraryTab.FAVORITES || (owner != null && playlist == null)) playlistId = null
+    }
+    if (playlist != null && owner != null && state.selectedTab == LibraryTab.FAVORITES) {
+        key(owner, playlist.id) {
+            PlaylistPage(playlist, owner, state, viewModel, container, { playlistId = null }, onMediaClick)
+        }
+        return
+    }
+    BackHandler(searching) { closeSearch() }
+    Column(container.padding(horizontal = 13.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (searching) {
                 OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true,
@@ -92,7 +104,7 @@ fun LibraryScreen(
         if (state.selectedTab == LibraryTab.DOWNLOADS) {
             DownloadList(state, query.trim(), downloadsScroll, viewModel, onPlayDownload)
         } else {
-            FavoriteList(state, query.trim(), favoritesScroll, viewModel, onMediaClick)
+            FavoriteList(state, query.trim(), favoritesScroll, viewModel, onMediaClick) { playlistId = it }
         }
     }
 }
@@ -107,26 +119,6 @@ internal fun LibraryHeading(title: String, count: Int? = null, action: (@Composa
     }
 }
 
-@Composable
-internal fun LibraryMenu(content: @Composable (close: () -> Unit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Default.MoreVert, "More options", Modifier.clip(CircleShape)
-                .background(if (open) CardElevated else Color.Transparent), tint = TextPrimary)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.background(CardElevated)) { content { open = false } }
-    }
-}
-
-@Composable
-internal fun LibraryAction(label: String, icon: ImageVector, destructive: Boolean = false, click: () -> Unit) {
-    val color = if (destructive) libraryRed else TextPrimary
-    if (destructive) HorizontalDivider(color = BorderDark)
-    DropdownMenuItem(text = { Text(label, color = color) },
-        leadingIcon = { Icon(icon, null, tint = color) }, onClick = click)
-}
 
 private enum class SortOrder(val label: String) { NEWEST("Newest first"), TITLE("Title"), SIZE("Largest first") }
 
@@ -320,9 +312,7 @@ private fun ActiveDownloadItem(row: DownloadRow, vm: LibraryViewModel, delete: (
                         if (pause) "Pause" else "Resume", Modifier.size(32.dp), tint = accent)
                 }
             }
-            LibraryMenu { close ->
-                LibraryAction("Delete", Icons.Outlined.Delete, true) { close(); delete() }
-            }
+            LibraryMenu(onDelete = delete)
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -463,7 +453,7 @@ private fun SavedDownloadItem(row: DownloadRow,
                 if (info.isNotEmpty()) Text(info.joinToString(" · "), color = TextSecondary, fontSize = 12.sp)
             }
         }
-        LibraryMenu { close ->
+        LibraryMenu(onDelete = delete) { close ->
             if (!apk) LibraryAction("Open in external player", Icons.AutoMirrored.Filled.OpenInNew) {
                 close()
                 openWithExternalPlayer(context, file.localFilePath)
@@ -473,7 +463,6 @@ private fun SavedDownloadItem(row: DownloadRow,
                 openInFileManager(context, file.localFilePath)
             }
             if (apk) LibraryAction("Install", Icons.Default.SystemUpdate) { close(); open() }
-            LibraryAction("Delete", Icons.Outlined.Delete, true) { close(); delete() }
         }
     }
 }

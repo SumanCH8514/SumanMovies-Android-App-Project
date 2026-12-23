@@ -26,24 +26,24 @@ import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.ui.theme.*
 
-private enum class PlaylistAction { CREATE, RENAME, ADD, REORDER, DELETE, VIEW }
+internal enum class PlaylistAction { CREATE, RENAME, ADD, REORDER, DELETE }
 
-private fun FavoriteEntity.media() = MediaItem(
+internal fun FavoriteEntity.media() = MediaItem(
     id = id, title = title, posterUrl = posterUrl, year = year, rating = rating,
     mediaType = runCatching { MediaType.valueOf(mediaType) }.getOrDefault(MediaType.MOVIE)
 )
 
 @Composable
 internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyListState,
-    vm: LibraryViewModel, open: (MediaItem) -> Unit) {
+    vm: LibraryViewModel, open: (MediaItem) -> Unit, openPlaylist: (String) -> Unit) {
     val accent = LocalAppAccent.current.color
     val owner = state.playlistOwner
     val favorites = remember(state.favorites) { state.favorites.map { it.media() } }
     val matches = remember(favorites, query) { favorites.filter { it.title.contains(query, true) } }
     val lists = state.playlists
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var action by remember(owner) { mutableStateOf<PlaylistAction?>(null) }
-    var selectedId by remember(owner) { mutableStateOf<String?>(null) }
+    var action by rememberSaveable(owner) { mutableStateOf<PlaylistAction?>(null) }
+    var selectedId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     val selected = lists.find { it.id == selectedId }
     val filtered = remember(lists, query) {
         lists.filter { it.name.contains(query, true) || it.titles.any { title -> title.title.contains(query, true) } }
@@ -101,7 +101,7 @@ internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyList
         }
         itemsIndexed(filtered, key = { _, list -> list.id }) { index, list ->
             if (index > 0) HorizontalDivider(color = BorderDark)
-            Row(Modifier.fillMaxWidth().clickable { edit(list, PlaylistAction.VIEW) }.padding(vertical = 10.dp),
+            Row(Modifier.fillMaxWidth().clickable { openPlaylist(list.id) }.padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val covers = list.titles.mapNotNull { it.posterUrl }.take(3)
                 Box(Modifier.size(108.dp, 76.dp), contentAlignment = Alignment.CenterStart) {
@@ -120,12 +120,7 @@ internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyList
                     Text(if (list.titles.size == 1) "1 title" else list.titles.size.toString() + " titles",
                         color = TextSecondary, fontSize = 14.sp)
                 }
-                LibraryMenu { close ->
-                    LibraryAction("Rename playlist", Icons.Outlined.Edit) { close(); edit(list, PlaylistAction.RENAME) }
-                    LibraryAction("Add titles", Icons.Default.Add) { close(); edit(list, PlaylistAction.ADD) }
-                    LibraryAction("Reorder titles", Icons.Default.Reorder) { close(); edit(list, PlaylistAction.REORDER) }
-                    LibraryAction("Delete playlist", Icons.Outlined.Delete, true) { close(); edit(list, PlaylistAction.DELETE) }
-                }
+                PlaylistMenu { edit(list, it) }
             }
         }
     }
@@ -141,14 +136,20 @@ internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyList
     }
     val mode = action ?: return
     if (owner == null || (mode != PlaylistAction.CREATE && selected == null)) return
-    PlaylistDialog(mode, selected, favorites, lists, { action = null }, { item -> action = null; open(item) }) { changed ->
-        val updated = when {
-            changed == null -> lists.filterNot { it.id == selectedId }
-            selected == null -> lists + changed
-            else -> lists.map { if (it.id == selected.id) changed else it }
-        }
-        vm.savePlaylists(owner, updated)
+    fun save(changed: LibraryPlaylist?) {
+        if (action != mode) return
+        vm.updatePlaylist(owner, selectedId, changed)
         action = null
+    }
+    key(owner, mode, selectedId) {
+        if (mode == PlaylistAction.CREATE || mode == PlaylistAction.ADD) {
+            PlaylistSheet(selected, favorites, lists, { action = null }, ::save)
+        } else if (selected != null) {
+            PlaylistDialog(mode, selected, lists, { action = null }, { item ->
+                action = null
+                open(item)
+            }, ::save)
+        }
     }
 }
 
@@ -162,23 +163,23 @@ private fun TitleRow(item: MediaItem, click: () -> Unit, actions: @Composable Ro
 }
 
 @Composable
-private fun PlaylistDialog(mode: PlaylistAction, list: LibraryPlaylist?, favorites: List<MediaItem>,
+internal fun PlaylistDialog(mode: PlaylistAction, list: LibraryPlaylist,
     lists: List<LibraryPlaylist>, close: () -> Unit, open: (MediaItem) -> Unit, save: (LibraryPlaylist?) -> Unit) {
-    var name by remember { mutableStateOf(list?.name.orEmpty()) }
-    var titles by remember { mutableStateOf(list?.titles.orEmpty()) }
-    val naming = mode == PlaylistAction.CREATE || mode == PlaylistAction.RENAME
-    val duplicate = lists.any { it.id != list?.id && it.name.equals(name.trim(), true) }
+    var name by rememberSaveable { mutableStateOf(list.name) }
+    var ids by rememberSaveable { mutableStateOf(ArrayList(list.titles.map { it.id })) }
+    val byId = remember(list) { list.titles.associateBy { it.id } }
+    val titles = ids.mapNotNull { byId[it] }
+    val naming = mode == PlaylistAction.RENAME
+    val duplicate = lists.any { it.id != list.id && it.name.equals(name.trim(), true) }
     val heading = when (mode) {
-        PlaylistAction.CREATE -> "New playlist"
         PlaylistAction.RENAME -> "Rename playlist"
-        PlaylistAction.ADD -> "Add titles"
         PlaylistAction.REORDER -> "Reorder titles"
         PlaylistAction.DELETE -> "Delete playlist?"
-        PlaylistAction.VIEW -> list?.name.orEmpty()
+        else -> list.name
     }
     fun move(from: Int, to: Int) {
         if (from in titles.indices && to in titles.indices) {
-            titles = titles.toMutableList().apply { add(to, removeAt(from)) }
+            ids = ArrayList(ids).apply { add(to, removeAt(from)) }
         }
     }
     AlertDialog(onDismissRequest = close, title = { Text(heading) }, text = {
@@ -187,25 +188,15 @@ private fun PlaylistDialog(mode: PlaylistAction, list: LibraryPlaylist?, favorit
                 label = { Text(if (duplicate) "Name already in use" else "Playlist name") }, isError = duplicate)
             mode == PlaylistAction.DELETE -> Text("Delete “$name”? Your favorites and downloads will stay in your library.")
             else -> {
-                val adding = mode == PlaylistAction.ADD
-                val entries = if (adding) favorites.filter { candidate -> list?.titles?.none { it.id == candidate.id } == true } else titles
-                if (entries.isEmpty()) Text(if (adding) "No more favorites to add." else "Use Add titles to choose from your favorites.")
+                if (titles.isEmpty()) Text("Use Add titles to choose from your favorites.")
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    itemsIndexed(entries, key = { _, item -> item.id }) { index, item ->
-                        val checked = titles.any { it.id == item.id }
-                        fun toggle() { titles = if (checked) titles.filterNot { it.id == item.id } else titles + item }
-                        TitleRow(item, { if (adding) toggle() else open(item) }) {
-                            when (mode) {
-                                PlaylistAction.ADD -> Checkbox(checked, { toggle() })
-                                PlaylistAction.REORDER -> {
-                                    IconButton(enabled = index > 0, onClick = { move(index, index - 1) }) {
-                                        Icon(Icons.Default.KeyboardArrowUp, "Move up")
-                                    }
-                                    IconButton(enabled = index < titles.lastIndex, onClick = { move(index, index + 1) }) {
-                                        Icon(Icons.Default.KeyboardArrowDown, "Move down")
-                                    }
-                                }
-                                else -> IconButton(onClick = { toggle() }) { Icon(Icons.Default.Close, "Remove from playlist") }
+                    itemsIndexed(titles, key = { _, item -> item.id }) { index, item ->
+                        TitleRow(item, { open(item) }) {
+                            IconButton(enabled = index > 0, onClick = { move(index, index - 1) }) {
+                                Icon(Icons.Default.KeyboardArrowUp, "Move up")
+                            }
+                            IconButton(enabled = index < titles.lastIndex, onClick = { move(index, index + 1) }) {
+                                Icon(Icons.Default.KeyboardArrowDown, "Move down")
                             }
                         }
                     }
@@ -215,7 +206,7 @@ private fun PlaylistDialog(mode: PlaylistAction, list: LibraryPlaylist?, favorit
     }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } }, confirmButton = {
         TextButton(enabled = !naming || (name.isNotBlank() && !duplicate), onClick = {
             if (mode == PlaylistAction.DELETE) save(null)
-            else save(LibraryPlaylist(list?.id ?: java.util.UUID.randomUUID().toString(), name.trim(), titles))
+            else save(list.copy(name = name.trim(), titles = titles))
         }) {
             if (mode == PlaylistAction.DELETE) Text("Delete", color = libraryRed) else Text("Save")
         }
