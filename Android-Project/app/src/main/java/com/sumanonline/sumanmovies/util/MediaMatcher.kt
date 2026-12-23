@@ -29,9 +29,49 @@ object MediaMatcher {
         "tv", "download", "watch", "online", "rip", "extended", "unrated", "part", "proper"
     )
 
+    fun toAsciiSearchTitle(text: String): String {
+        if (text.isBlank()) return ""
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            when (ch) {
+                'ş' -> sb.append('s')
+                'Ş' -> sb.append('S')
+                'ğ' -> sb.append('g')
+                'Ğ' -> sb.append('G')
+                'ı' -> sb.append('i')
+                'İ' -> sb.append('I')
+                'ç' -> sb.append('c')
+                'Ç' -> sb.append('C')
+                'ö' -> sb.append('o')
+                'Ö' -> sb.append('O')
+                'ü' -> sb.append('u')
+                'Ü' -> sb.append('U')
+                'ø' -> sb.append('o')
+                'Ø' -> sb.append('O')
+                'ł' -> sb.append('l')
+                'Ł' -> sb.append('L')
+                'đ' -> sb.append('d')
+                'Đ' -> sb.append('D')
+                'ß' -> sb.append("ss")
+                in '\u00C0'..'\u024F', in '\u1E00'..'\u1EFF' -> {
+                    val decomposed = java.text.Normalizer.normalize(ch.toString(), java.text.Normalizer.Form.NFD)
+                    for (d in decomposed) {
+                        if (Character.getType(d) != Character.NON_SPACING_MARK.toInt()) {
+                            sb.append(d)
+                        }
+                    }
+                }
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+            .replace(Regex("""\p{InCombiningDiacriticalMarks}+"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
     fun normalizeForMatching(text: String): String {
-        val decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
-        val stripped = Regex("\\p{InCombiningDiacriticalMarks}+").replace(decomposed, "")
+        val stripped = toAsciiSearchTitle(text)
         return stripped.lowercase()
             .replace(Regex("""\s*\(\d{4}\)"""), "")
             .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
@@ -52,8 +92,7 @@ object MediaMatcher {
     }
 
     fun buildSearchQueries(title: String): List<String> {
-        val decomposed = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
-        val stripped = Regex("\\p{InCombiningDiacriticalMarks}+").replace(decomposed, "")
+        val stripped = toAsciiSearchTitle(title)
         val cleanFull = stripped
             .replace(Regex("""\s*\(\d{4}\)"""), "")
             .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")

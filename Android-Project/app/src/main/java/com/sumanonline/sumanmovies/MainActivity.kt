@@ -252,15 +252,24 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 val detectedPlatform = com.sumanonline.sumanmovies.data.remote.downloader.YtdlLolClient.detectPlatformId(sharedUrl)
-                                val isShorts = detectedPlatform == "youtube_shorts"
-                                navController.navigate(
-                                    Screen.YouTubeDownloader.createRoute(
-                                        isShorts = isShorts,
-                                        prefillUrl = sharedUrl,
-                                        platformId = detectedPlatform
-                                    )
+                                if (detectedPlatform == "linkedin" ||
+                                    sharedUrl.contains("linkedin.com", ignoreCase = true) ||
+                                    sharedUrl.contains("lnkd.in", ignoreCase = true)
                                 ) {
-                                    launchSingleTop = true
+                                    navController.navigate(Screen.LinkedInDownloader.createRoute(sharedUrl)) {
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    val isShorts = detectedPlatform == "youtube_shorts"
+                                    navController.navigate(
+                                        Screen.YouTubeDownloader.createRoute(
+                                            isShorts = isShorts,
+                                            prefillUrl = sharedUrl,
+                                            platformId = detectedPlatform
+                                        )
+                                    ) {
+                                        launchSingleTop = true
+                                    }
                                 }
                             }
                         }

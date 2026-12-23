@@ -3,8 +3,10 @@ package com.sumanonline.sumanmovies.data.remote.downloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -137,6 +139,7 @@ class YtdlLolClient {
                 u.contains("instagram.com") || u.contains("instagr.am") -> "instagram"
                 u.contains("facebook.com") || u.contains("fb.watch") || u.contains("fb.com") -> "facebook"
                 u.contains("twitter.com") || u.contains("x.com") || u.contains("t.co/") -> "twitter"
+                u.contains("linkedin.com") || u.contains("lnkd.in") -> "linkedin"
                 else -> "youtube"
             }
         }
@@ -278,6 +281,339 @@ class YtdlLolClient {
         } else {
             null
         }
+    }
+
+    data class LinkedInImagesResult(
+        val title: String,
+        val imageUrls: List<String>,
+        val documentPdfUrl: String? = null
+    )
+
+    data class LnkdExtractorMedia(
+        val url: String,
+        val type: String,
+        val quality: String,
+        val ext: String
+    )
+
+    data class LnkdExtractorResult(
+        val title: String,
+        val author: String,
+        val postType: String,
+        val thumbnail: String?,
+        val documentPdfUrl: String?,
+        val videos: List<LnkdExtractorMedia>,
+        val images: List<LnkdExtractorMedia>
+    )
+
+    data class LinkedInPostDetection(
+        val hasVideo: Boolean,
+        val imagesResult: LinkedInImagesResult?,
+        val directVideoUrl: String? = null,
+        val directVideoTitle: String? = null
+    )
+
+    suspend fun extractViaLnkdDownloader(rawUrl: String): Result<LnkdExtractorResult> = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim()
+        if (!isValidUrl(url)) {
+            return@withContext Result.failure(Exception("Invalid LinkedIn URL"))
+        }
+        try {
+            val payload = JSONObject().put("url", url).toString()
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url("https://lnkddownloader.com/api/media/extract/")
+                .post(body)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .header("Origin", "https://lnkddownloader.com")
+                .header("Referer", "https://lnkddownloader.com/")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    return@withContext Result.failure(Exception("LinkedIn extractor HTTP ${resp.code}"))
+                }
+                val root = JSONObject(resp.body?.string().orEmpty())
+                if (!root.optBoolean("success", false)) {
+                    val errMsg = root.optString("error").ifBlank { root.optString("message") }
+                    return@withContext Result.failure(Exception(errMsg.ifBlank { "Extraction failed" }))
+                }
+                val data = root.optJSONObject("data")
+                    ?: return@withContext Result.failure(Exception("Empty LinkedIn extractor response"))
+                val title = cleanMediaTitle(data.optString("title"), "LinkedIn Post")
+                val author = data.optString("author").trim()
+                val postType = data.optString("postType").trim().lowercase()
+                val thumb = data.optString("thumbnail").takeIf { it.isNotBlank() && it != "null" }
+                val docPdf = data.optString("documentPdfUrl").takeIf { it.isNotBlank() && it != "null" }
+                val mediasArr = data.optJSONArray("medias")
+                val videos = mutableListOf<LnkdExtractorMedia>()
+                val images = mutableListOf<LnkdExtractorMedia>()
+                if (mediasArr != null) {
+                    for (i in 0 until mediasArr.length()) {
+                        val m = mediasArr.optJSONObject(i) ?: continue
+                        val mUrl = m.optString("url").trim()
+                        if (!mUrl.startsWith("http")) continue
+                        val mType = m.optString("type").trim().lowercase()
+                        val mQuality = m.optString("quality").trim()
+                        val mExt = m.optString("ext").trim().lowercase()
+                        val entry = LnkdExtractorMedia(url = mUrl, type = mType, quality = mQuality, ext = mExt)
+                        if (mType == "video" || mExt == "mp4") videos.add(entry)
+                        else if (mType == "image" || mExt in setOf("jpg", "jpeg", "png", "webp")) images.add(entry)
+                    }
+                }
+                Result.success(
+                    LnkdExtractorResult(
+                        title = title,
+                        author = author,
+                        postType = postType,
+                        thumbnail = thumb,
+                        documentPdfUrl = docPdf,
+                        videos = videos,
+                        images = images
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun detectLinkedInPostMedia(rawUrl: String): LinkedInPostDetection = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim()
+        if (!isValidUrl(url)) return@withContext LinkedInPostDetection(hasVideo = false, imagesResult = null)
+
+        val primary = extractViaLnkdDownloader(url).getOrNull()
+        if (primary != null) {
+            val imgs = filterAndOrderMainPostImages(primary.images.map { it.url })
+            val imagesResult = if (imgs.isNotEmpty()) {
+                LinkedInImagesResult(
+                    title = primary.title,
+                    imageUrls = imgs,
+                    documentPdfUrl = primary.documentPdfUrl
+                )
+            } else null
+            val pt = primary.postType.lowercase()
+            val isExplicitImageOrCarousel = pt == "carousel" || pt == "image" || pt == "document" || pt == "images"
+            val hasVid = when {
+                isExplicitImageOrCarousel -> false
+                pt == "video" -> true
+                primary.videos.isNotEmpty() && imagesResult == null -> true
+                else -> false
+            }
+            if (hasVid || imagesResult != null) {
+                return@withContext LinkedInPostDetection(
+                    hasVideo = hasVid,
+                    imagesResult = imagesResult,
+                    directVideoUrl = if (hasVid) primary.videos.firstOrNull()?.url else null,
+                    directVideoTitle = if (hasVid) primary.title else null
+                )
+            }
+        }
+
+        val uaCandidates = listOf(
+            "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+            USER_AGENT
+        )
+        var hasVideo = false
+        val collected = LinkedHashSet<String>()
+        var foundTitle: String? = null
+
+        for (ua in uaCandidates) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val rawHtml = resp.body?.string().orEmpty()
+                    if (rawHtml.isBlank()) return@use
+                    val html = decodeHtml(rawHtml)
+                    val lower = html.lowercase()
+
+                    if (
+                        lower.contains("dms.licdn.com/playlist/video") ||
+                        lower.contains("dms.licdn.com/video") ||
+                        lower.contains("feedshare-video") ||
+                        lower.contains("property=\"og:video") ||
+                        lower.contains("content=\"video.other\"") ||
+                        lower.contains("\"@type\":\"videoobject\"") ||
+                        lower.contains("data-sources=") && lower.contains(".mp4")
+                    ) {
+                        hasVideo = true
+                    }
+
+                    if (foundTitle.isNullOrBlank()) {
+                        val og = extractOpenGraphMeta(rawHtml)
+                        if (!og?.title.isNullOrBlank()) {
+                            foundTitle = og?.title
+                        }
+                        if (!og?.thumbnailUrl.isNullOrBlank()) {
+                            val tUrl = og!!.thumbnailUrl!!
+                            if (!isLinkedInIgnoredImage(tUrl)) {
+                                collected.add(tUrl)
+                            }
+                        }
+                    }
+
+                    val licdnRegex = Regex(
+                        """https?://media\.licdn\.com/dms/image/[^"'\\\s<>,)]+""",
+                        RegexOption.IGNORE_CASE
+                    )
+                    for (m in licdnRegex.findAll(html)) {
+                        val candidate = m.value
+                            .replace("\\u0025", "%")
+                            .replace("\\u0026", "&")
+                            .replace("\\/", "/")
+                            .substringBefore("&quot;")
+                            .trimEnd('.', ',', ';', '"', '\'')
+                        if (!isLinkedInIgnoredImage(candidate) && candidate.contains("?e=")) {
+                            collected.add(candidate)
+                        }
+                    }
+                }
+                if (hasVideo || collected.isNotEmpty()) break
+            } catch (_: Exception) {}
+        }
+
+        val finalImages = filterAndOrderMainPostImages(collected.toList())
+        val imagesResult = if (finalImages.isNotEmpty()) {
+            LinkedInImagesResult(
+                title = cleanMediaTitle(foundTitle.orEmpty(), "LinkedIn Post"),
+                imageUrls = finalImages
+            )
+        } else null
+        LinkedInPostDetection(hasVideo = hasVideo, imagesResult = imagesResult)
+    }
+
+    suspend fun fetchLinkedInPostImages(rawUrl: String): Result<LinkedInImagesResult> = withContext(Dispatchers.IO) {
+        val url = rawUrl.trim()
+        if (!isValidUrl(url)) {
+            return@withContext Result.failure(Exception("Please enter a valid LinkedIn post URL"))
+        }
+
+        val primary = extractViaLnkdDownloader(url).getOrNull()
+        if (primary != null && primary.images.isNotEmpty()) {
+            val filtered = filterAndOrderMainPostImages(primary.images.map { it.url })
+            if (filtered.isNotEmpty()) {
+                return@withContext Result.success(
+                    LinkedInImagesResult(
+                        title = primary.title,
+                        imageUrls = filtered,
+                        documentPdfUrl = primary.documentPdfUrl
+                    )
+                )
+            }
+        }
+
+        val uaCandidates = listOf(
+            "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+            USER_AGENT
+        )
+        val collected = LinkedHashSet<String>()
+        var foundTitle: String? = null
+
+        for (ua in uaCandidates) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", ua)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val rawHtml = resp.body?.string().orEmpty()
+                    if (rawHtml.isBlank()) return@use
+                    val html = decodeHtml(rawHtml)
+
+                    if (foundTitle.isNullOrBlank()) {
+                        val og = extractOpenGraphMeta(rawHtml)
+                        if (!og?.title.isNullOrBlank()) {
+                            foundTitle = og?.title
+                        }
+                        if (!og?.thumbnailUrl.isNullOrBlank()) {
+                            val tUrl = og!!.thumbnailUrl!!
+                            if (!isLinkedInIgnoredImage(tUrl)) {
+                                collected.add(tUrl)
+                            }
+                        }
+                    }
+
+                    val licdnRegex = Regex(
+                        """https?://media\.licdn\.com/dms/image/[^"'\\\s<>,)]+""",
+                        RegexOption.IGNORE_CASE
+                    )
+                    for (m in licdnRegex.findAll(html)) {
+                        val candidate = m.value
+                            .replace("\\u0025", "%")
+                            .replace("\\u0026", "&")
+                            .replace("\\/", "/")
+                            .substringBefore("&quot;")
+                            .trimEnd('.', ',', ';', '"', '\'')
+                        if (!isLinkedInIgnoredImage(candidate) && candidate.contains("?e=")) {
+                            collected.add(candidate)
+                        }
+                    }
+                }
+                if (collected.isNotEmpty()) break
+            } catch (_: Exception) {}
+        }
+
+        val finalImages = filterAndOrderMainPostImages(collected.toList())
+        if (finalImages.isEmpty()) {
+            return@withContext Result.failure(
+                Exception("No public images found in this LinkedIn post. Make sure the post is public.")
+            )
+        }
+        val cleanTitle = cleanMediaTitle(foundTitle.orEmpty(), "LinkedIn Post")
+        Result.success(LinkedInImagesResult(title = cleanTitle, imageUrls = finalImages))
+    }
+
+    private fun filterAndOrderMainPostImages(rawUrls: List<String>): List<String> {
+        val clean = rawUrls
+            .filter { !isLinkedInIgnoredImage(it) }
+            .distinct()
+        val feedShare = clean.filter { it.contains("feedshare", ignoreCase = true) }
+        if (feedShare.isEmpty()) return clean
+
+        val groupRegex = Regex("""/feedshare-[^/]+/([^/]+)/(\d+)/\d+""", RegexOption.IGNORE_CASE)
+        val parsed = feedShare.mapNotNull { u ->
+            val m = groupRegex.find(u) ?: return@mapNotNull null
+            val resMatch = Regex("""_(\d{3,4})/""").find(u)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            Triple(u, m.groupValues[1], (m.groupValues[2].toIntOrNull() ?: 0) to resMatch)
+        }
+        if (parsed.isEmpty()) return feedShare
+
+        val primaryGroupId = parsed.first().second
+        val samePost = parsed.filter { it.second == primaryGroupId }
+        val bySlide = LinkedHashMap<Int, Pair<String, Int>>()
+        for ((url, _, slideAndRes) in samePost) {
+            val (slideIdx, res) = slideAndRes
+            val existing = bySlide[slideIdx]
+            if (existing == null || res > existing.second) {
+                bySlide[slideIdx] = url to res
+            }
+        }
+        return bySlide.entries
+            .sortedBy { it.key }
+            .map { it.value.first }
+    }
+
+    private fun isLinkedInIgnoredImage(url: String): Boolean {
+        val l = url.lowercase()
+        return l.contains("profile-displayphoto") ||
+            l.contains("company-logo") ||
+            l.contains("group-logo") ||
+            l.contains("comment-image") ||
+            l.contains("static.licdn.com") ||
+            l.contains("100_100") ||
+            l.contains("200_200") ||
+            l.contains("shrink_100") ||
+            l.contains("shrink_200") ||
+            l.contains("favicon")
     }
 
     suspend fun fetchSession(): Result<YtdlSession> = withContext(Dispatchers.IO) {
@@ -649,6 +985,7 @@ class YtdlLolClient {
         return input
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
+            .replace("&#34;", "\"")
             .replace("&#039;", "'")
             .replace("&#39;", "'")
             .replace("&lt;", "<")

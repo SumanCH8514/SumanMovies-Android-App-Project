@@ -2,6 +2,9 @@ package com.sumanonline.sumanmovies.ui.screens.library
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
@@ -141,7 +144,6 @@ private fun DownloadList(
     var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<DownloadEntity?>(null) }
-    // Format and audio detection parse stored headers. Only repeat that work when the files change.
     val fileInfo = remember(state.downloads) {
         state.downloads.associate { file ->
             file.id to (isAudioDownload(file.headersJson, file.localFilePath, file.streamUrl) to
@@ -380,7 +382,6 @@ private fun TransferDetails(row: DownloadRow, tint: Color) {
         }
     }
 
-    // Only segmented sources have a segment count. A direct file can use the speed row alone.
     if (row.totalSegments == 0 && showSpeed) return
     HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 9.dp), color = TextMuted.copy(alpha = .5f))
     FlowRow(
@@ -467,10 +468,81 @@ private fun SavedDownloadItem(row: DownloadRow,
                 close()
                 openWithExternalPlayer(context, file.localFilePath)
             }
+            LibraryAction("Open inside file manager", Icons.Outlined.FolderOpen) {
+                close()
+                openInFileManager(context, file.localFilePath)
+            }
             if (apk) LibraryAction("Install", Icons.Default.SystemUpdate) { close(); open() }
             LibraryAction("Delete", Icons.Outlined.Delete, true) { close(); delete() }
         }
     }
+}
+
+private fun openInFileManager(context: Context, filePath: String?) {
+    if (filePath.isNullOrBlank()) {
+        Toast.makeText(context, "No local file available yet", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val file = java.io.File(filePath)
+    val folder = file.parentFile ?: run {
+        Toast.makeText(context, "Folder not found", Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (!folder.exists()) {
+        Toast.makeText(context, "Folder not found on device", Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+    val folderPath = folder.absolutePath.trimEnd('/')
+    val relPath = if (folderPath.startsWith(extRoot)) {
+        folderPath.removePrefix(extRoot).trimStart('/')
+    } else {
+        ""
+    }
+
+    val intents = buildList {
+        if (relPath.isNotBlank()) {
+            val docUri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:$relPath"
+            )
+            add(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+            add(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(docUri, "resource/folder")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }
+        try {
+            val fpUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", folder)
+            add(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(fpUri, "resource/folder")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        } catch (_: Exception) {}
+        add(
+            Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    }
+
+    for (intent in intents) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: Exception) {}
+    }
+    Toast.makeText(context, "No file manager app found", Toast.LENGTH_SHORT).show()
 }
 
 private fun formatBytes(bytes: Long): String {
@@ -558,7 +630,6 @@ private fun extractDisplayQuality(rawQuality: String): String {
     }
 }
 
-// Source metadata describes the network stream. A remuxed download is a local video file.
 internal fun savedVideoFormat(path: String?, sourceFormat: String): String {
     val extension = path.orEmpty().substringBefore('?').substringBefore('#').substringAfterLast('.', "").uppercase()
     return when (extension) {

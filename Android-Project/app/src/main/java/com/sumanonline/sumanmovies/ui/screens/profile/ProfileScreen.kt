@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -527,7 +528,8 @@ fun ProfileScreen(
                 ProfileListItem(
                     icon = Icons.Default.FileDownload,
                     title = "Social and All Media Downloader",
-                    subtitle = "Facebook, YouTube, Twitter, etc. Video Download",
+                    subtitle = "Facebook, YouTube, Instagram, Twitter/X, Spotify, LinkedIn, WhatsApp Status & more",
+                    subtitleMarquee = true,
                     onClick = {
                         if (onNavigateMediaDownloader != null) {
                             onNavigateMediaDownloader()
@@ -958,6 +960,7 @@ private fun ProfileListItem(
     subtitle: String,
     isLoading: Boolean = false,
     accentColor: Color = Color.White,
+    subtitleMarquee: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -987,7 +990,16 @@ private fun ProfileListItem(
             Text(
                 text = subtitle,
                 color = TextMuted,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                maxLines = if (subtitleMarquee) 1 else Int.MAX_VALUE,
+                modifier = if (subtitleMarquee) {
+                    Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        initialDelayMillis = 800
+                    )
+                } else {
+                    Modifier
+                }
             )
         }
 

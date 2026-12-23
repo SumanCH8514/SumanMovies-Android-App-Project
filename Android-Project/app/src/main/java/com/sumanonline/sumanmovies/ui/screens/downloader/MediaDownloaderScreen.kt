@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -177,6 +178,14 @@ fun MediaDownloaderScreen(
                 logoRes = R.drawable.ic_brand_whatsapp,
                 categories = setOf("Social", "Short Video", "Video"),
                 searchKeywords = "whatsapp wa business status saver downloader video photo story"
+            ),
+            MediaDownloaderPlatform(
+                id = "linkedin",
+                name = "LinkedIn",
+                subtitle = "Posts, HD videos & high-res images",
+                logoRes = R.drawable.ic_brand_linkedin,
+                categories = setOf("Social", "Video"),
+                searchKeywords = "linkedin post video image photo feed professional"
             )
         )
     }
@@ -498,6 +507,19 @@ private fun MediaDownloaderCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = platform.subtitle,
+                color = Color(0xFF9CA3AF),
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        initialDelayMillis = 800
+                    )
+            )
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -516,14 +538,6 @@ private fun MediaDownloaderCard(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = platform.subtitle,
-                color = Color(0xFF9CA3AF),
-                fontSize = 12.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         Icon(

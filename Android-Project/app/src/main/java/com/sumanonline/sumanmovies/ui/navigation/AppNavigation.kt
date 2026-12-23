@@ -160,7 +160,6 @@ fun AppNavigation(
     val music = rememberMusicSession(currentRoute == Screen.MusicPlayer.route)
 
     fun navigateTab(route: String) {
-        // Remove the player before saving the tab stack so restoring Library stays in Library.
         if (navController.currentDestination?.route == Screen.MusicPlayer.route) {
             navController.popBackStack()
         }
@@ -513,6 +512,7 @@ fun AppNavigation(
                             when (platformId) {
                                 "spotify" -> navController.navigate(Screen.MusicDownloader.createRoute())
                                 "whatsapp_status" -> navController.navigate(Screen.WhatsAppStatusDownloader.route)
+                                "linkedin" -> navController.navigate(Screen.LinkedInDownloader.createRoute())
                                 else -> navController.navigate(
                                     Screen.YouTubeDownloader.createRoute(
                                         isShorts = platformId == "youtube_shorts",
@@ -526,6 +526,28 @@ fun AppNavigation(
 
                 composable(Screen.WhatsAppStatusDownloader.route) {
                     com.sumanonline.sumanmovies.ui.screens.downloader.WhatsAppStatusScreen(
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = Screen.LinkedInDownloader.route,
+                    arguments = listOf(
+                        androidx.navigation.navArgument("url") {
+                            type = androidx.navigation.NavType.StringType
+                            defaultValue = ""
+                            nullable = true
+                        }
+                    )
+                ) { backStackEntry ->
+                    val rawUrl = backStackEntry.arguments?.getString("url").orEmpty()
+                    val decUrl = try {
+                        if (rawUrl.isNotBlank()) java.net.URLDecoder.decode(rawUrl, "UTF-8") else ""
+                    } catch (_: Exception) {
+                        rawUrl
+                    }
+                    com.sumanonline.sumanmovies.ui.screens.downloader.LinkedInDownloaderScreen(
+                        initialUrl = decUrl,
                         onBack = { navController.popBackStack() }
                     )
                 }

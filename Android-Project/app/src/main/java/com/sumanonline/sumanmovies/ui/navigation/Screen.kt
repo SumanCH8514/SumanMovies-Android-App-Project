@@ -9,6 +9,12 @@ sealed class Screen(val route: String) {
     object LinkedDevices : Screen("linked_devices")
     object MediaDownloader : Screen("media_downloader")
     object WhatsAppStatusDownloader : Screen("whatsapp_status_downloader")
+    object LinkedInDownloader : Screen("linkedin_downloader?url={url}") {
+        fun createRoute(url: String = ""): String {
+            val encoded = if (url.isNotBlank()) java.net.URLEncoder.encode(url, "UTF-8") else ""
+            return "linkedin_downloader?url=$encoded"
+        }
+    }
     object MusicPlayer : Screen("music_player")
     object YouTubeDownloader : Screen("youtube_downloader/{shorts}?url={url}&platform={platform}") {
         fun createRoute(

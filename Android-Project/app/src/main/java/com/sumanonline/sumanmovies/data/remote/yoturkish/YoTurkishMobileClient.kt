@@ -6,6 +6,7 @@ import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
+import com.sumanonline.sumanmovies.util.MediaMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class YoTurkishActor(
@@ -112,6 +114,77 @@ class YoTurkishMobileClient {
             .trim()
             .trimEnd('&', ',', '-')
             .trim()
+    }
+
+    private fun toAsciiSearchString(raw: String): String {
+        return MediaMatcher.toAsciiSearchTitle(raw)
+    }
+
+    private fun normalizeTitleKey(raw: String): String {
+        return toAsciiSearchString(raw)
+            .lowercase(Locale.ROOT)
+            .replace(Regex("""[^a-z0-9]"""), "")
+    }
+
+    private fun buildSearchQueries(rawTitle: String): List<String> {
+        val cleaned = rawTitle
+            .replace(Regex("""\[[^]]*]"""), "")
+            .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*[-–]?\s*ep(?:isode)?\s*\d+.*$"""), "")
+            .replace(Regex("""\s*\(\d{4}\)"""), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        if (cleaned.isBlank()) return emptyList()
+
+        val ascii = toAsciiSearchString(cleaned)
+        val queries = linkedSetOf<String>()
+        if (ascii.isNotBlank()) queries.add(ascii)
+        queries.add(cleaned)
+
+        val mainPart = ascii.substringBefore(":").substringBefore(" - ").trim()
+        if (mainPart.length >= 3) queries.add(mainPart)
+
+        val words = ascii.split(' ').filter { it.isNotBlank() }
+        if (words.size >= 3) {
+            queries.add(words.take(2).joinToString(" "))
+        }
+        return queries.toList()
+    }
+
+    private fun findBestShowMatch(items: List<YoTurkishShowItem>, targetTitle: String): YoTurkishShowItem? {
+        if (items.isEmpty()) return null
+        val targetKey = normalizeTitleKey(targetTitle)
+        if (targetKey.isBlank()) return null
+
+        val targetTokens = toAsciiSearchString(targetTitle)
+            .lowercase(Locale.ROOT)
+            .split(Regex("""[^a-z0-9]+"""))
+            .filter { it.length >= 2 }
+
+        var bestItem: YoTurkishShowItem? = null
+        var bestScore = 0
+
+        for (item in items) {
+            val fullKey = normalizeTitleKey(item.title)
+            val primaryKey = normalizeTitleKey(item.title.substringBefore("(").trim())
+            val slugKey = normalizeTitleKey(item.slug.replace('-', ' '))
+            val candLower = toAsciiSearchString(item.title).lowercase(Locale.ROOT)
+
+            val score = when {
+                fullKey == targetKey || primaryKey == targetKey || slugKey == targetKey -> 100
+                primaryKey.startsWith(targetKey) || fullKey.startsWith(targetKey) -> 90
+                fullKey.contains(targetKey) || slugKey.contains(targetKey) -> 80
+                targetKey.contains(primaryKey) && primaryKey.length >= 4 -> 75
+                targetTokens.isNotEmpty() && targetTokens.all { candLower.contains(it) } -> 65
+                else -> 0
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                bestItem = item
+            }
+        }
+        return if (bestScore >= 60) bestItem else null
     }
 
     private fun fetchActorPhotoUrl(actorName: String): String? {
@@ -269,6 +342,24 @@ class YoTurkishMobileClient {
         val html = fetchHtml(url, referer = "$domain/", tracker = tracker, isStreamRequest = false)
             ?: return@withContext YoTurkishPagedResult(emptyList(), false)
         val items = parseShowCards(html, domain)
+        if (items.isEmpty() && trimmedQuery.isNotBlank() && safePage == 1) {
+            val asciiQuery = toAsciiSearchString(trimmedQuery)
+            if (asciiQuery.isNotBlank() && asciiQuery != trimmedQuery) {
+                val asciiEnc = URLEncoder.encode(asciiQuery, "UTF-8")
+                val asciiUrl = "$domain/?s=$asciiEnc"
+                val asciiHtml = fetchHtml(asciiUrl, referer = "$domain/", tracker = tracker, isStreamRequest = false)
+                if (asciiHtml != null) {
+                    val asciiItems = parseShowCards(asciiHtml, domain)
+                    val asciiHasNext = asciiHtml.contains("/page/2/") ||
+                        asciiHtml.contains("rel=\"next\"") ||
+                        asciiHtml.contains("class=\"next")
+                    return@withContext YoTurkishPagedResult(
+                        items = asciiItems,
+                        hasNextPage = asciiHasNext && asciiItems.isNotEmpty()
+                    )
+                }
+            }
+        }
         val hasNext = html.contains("/page/${safePage + 1}/") ||
             html.contains("rel=\"next\"") ||
             html.contains("class=\"next")
@@ -372,44 +463,58 @@ class YoTurkishMobileClient {
         if (domain.isBlank()) return@withContext emptyList()
 
         val hasExplicitSlug = mediaIdOrSlug.startsWith(PREFIX, ignoreCase = true)
+        val targetEp = episodeNumber.coerceAtLeast(1)
         val (showSlug, epSlug) = if (hasExplicitSlug) {
             val cleanId = mediaIdOrSlug.removePrefix(PREFIX).trim('/')
             val sSlug = cleanId.substringBefore(":ep:")
             val eSlug = if (cleanId.contains(":ep:")) {
                 cleanId.substringAfter(":ep:")
             } else {
-                "$sSlug-episode-${episodeNumber.coerceAtLeast(1)}"
+                "$sSlug-episode-$targetEp"
             }
             sSlug to eSlug
         } else {
-            val cleanedTitle = mediaTitle
-                .replace(Regex("""\[[^]]*]"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*s\d+.*$"""), "")
-                .replace(Regex("""(?i)\s*[-–]?\s*ep(?:isode)?\s*\d+.*$"""), "")
-                .replace(Regex("""\s*\(\d{4}\)"""), "")
-                .replace(Regex("""\s+"""), " ")
-                .trim()
-            if (cleanedTitle.isBlank()) return@withContext emptyList()
-            val searchRes = fetchCatalog(page = 1, query = cleanedTitle, tracker = tracker)
-            if (searchRes.items.isEmpty()) return@withContext emptyList()
-            val normTarget = cleanedTitle.lowercase().replace(Regex("""[^a-z0-9]"""), "")
-            val best = searchRes.items.firstOrNull {
-                val n = it.title.lowercase().replace(Regex("""[^a-z0-9]"""), "")
-                n == normTarget || n.contains(normTarget) || normTarget.contains(n)
-            } ?: return@withContext emptyList()
-            val targetEp = episodeNumber.coerceAtLeast(1)
+            val queries = buildSearchQueries(mediaTitle)
+            if (queries.isEmpty()) return@withContext emptyList()
+
+            var matchedShow: YoTurkishShowItem? = null
+            for (q in queries) {
+                val searchRes = fetchCatalog(page = 1, query = q, tracker = tracker)
+                val best = findBestShowMatch(searchRes.items, queries.first())
+                if (best != null) {
+                    matchedShow = best
+                    break
+                }
+            }
+            val best = matchedShow ?: return@withContext emptyList()
             best.slug to "${best.slug}-episode-$targetEp"
         }
 
         val epUrl = "$domain/$epSlug/"
-        val epHtml = fetchHtml(epUrl, referer = "$domain/$showSlug/", tracker = tracker, isStreamRequest = false)
-            ?: return@withContext emptyList()
-        tracker?.markContentMatched()
+        var epHtml = fetchHtml(epUrl, referer = "$domain/$showSlug/", tracker = tracker, isStreamRequest = false)
+        var decodedEmbeds = epHtml?.let { html ->
+            dataTokenRegex.findAll(html).mapNotNull { match ->
+                val decoded = decodeServerToken(match.groupValues[2]) ?: return@mapNotNull null
+                iframeSrcRegex.find(decoded)?.groupValues?.get(1)
+            }.distinct().toList()
+        } ?: emptyList()
 
-        val decodedEmbeds = dataTokenRegex.findAll(epHtml).mapNotNull { match ->
-            val decoded = decodeServerToken(match.groupValues[2]) ?: return@mapNotNull null
-            iframeSrcRegex.find(decoded)?.groupValues?.get(1)
-        }.distinct().toList()
+        if (decodedEmbeds.isEmpty() && showSlug.isNotBlank()) {
+            val details = getShowDetails(showSlug)
+            val matchedEp = details?.episodes?.firstOrNull { it.number == targetEp }
+            if (matchedEp != null && matchedEp.slug != epSlug) {
+                epHtml = fetchHtml(matchedEp.url, referer = "$domain/$showSlug/", tracker = tracker, isStreamRequest = false)
+                decodedEmbeds = epHtml?.let { html ->
+                    dataTokenRegex.findAll(html).mapNotNull { match ->
+                        val decoded = decodeServerToken(match.groupValues[2]) ?: return@mapNotNull null
+                        iframeSrcRegex.find(decoded)?.groupValues?.get(1)
+                    }.distinct().toList()
+                } ?: emptyList()
+            }
+        }
+
+        if (epHtml == null) return@withContext emptyList()
+        tracker?.markContentMatched()
 
         val engifuosiEmbed = decodedEmbeds.firstOrNull { it.contains("/f/", ignoreCase = true) && it.endsWith(".html") }
             ?: return@withContext emptyList()

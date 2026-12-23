@@ -84,6 +84,7 @@ class PlaybackResolver(
         absoluteEpisode: Int? = null
     ): ServerState = withContext(Dispatchers.IO) {
         val cleanTitle = MediaMatcher.normalizeForMatching(title)
+        val searchTitle = MediaMatcher.toAsciiSearchTitle(title).ifBlank { title }
         val key = "${server.name}:$cleanTitle:$season:$episode:${providerId ?: ""}:${releaseYear ?: ""}:${absoluteEpisode ?: ""}"
         if (!forceRefresh) {
             val cached = serverCache[key]
@@ -97,32 +98,32 @@ class PlaybackResolver(
             val serverTimeoutMs = if (server == StreamingServer.MOVIEBOX || server == StreamingServer.ANIMEXIN || server == StreamingServer.KMDL || server == StreamingServer.HISTREAM || server == StreamingServer.XPRIMEHUB || server == StreamingServer.JAPANJAV || server == StreamingServer.KISSJAV || server == StreamingServer.REANIME || server == StreamingServer.VEGAMOVIEZ || server == StreamingServer.ALLMOVIESHUB || server == StreamingServer.VEGAMOVIES9 || server == StreamingServer.MICROTV || server == StreamingServer.YOTURKISH) 30000L else 15000L
             val state = kotlinx.coroutines.withTimeoutOrNull(serverTimeoutMs) {
                 val (rawStreams, subtitles) = when (server) {
-                    StreamingServer.MOVIEBOX -> resolveMovieBox(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.FOURKHDHUB -> resolveFourKHdHub(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.HDHUB4U -> resolveHDHub4u(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.PLAY4U -> resolvePlay4U(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.DRAMACHI -> resolveDramachi(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.REANIME -> resolveReAnime(title, season, episode, providerId, releaseYear, absoluteEpisode, tracker)
-                    StreamingServer.KMDL -> resolveKMDL(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.MOVIEBOX -> resolveMovieBox(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.FOURKHDHUB -> resolveFourKHdHub(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.HDHUB4U -> resolveHDHub4u(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.PLAY4U -> resolvePlay4U(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.DRAMACHI -> resolveDramachi(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.REANIME -> resolveReAnime(searchTitle, season, episode, providerId, releaseYear, absoluteEpisode, tracker)
+                    StreamingServer.KMDL -> resolveKMDL(searchTitle, season, episode, providerId, releaseYear, tracker)
 
-                    StreamingServer.ANIMEXIN -> resolveAnimeXin(title, season, episode, providerId, releaseYear, tracker)
-                    StreamingServer.HISTREAM -> resolveHiStream(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.ANIMEXIN -> resolveAnimeXin(searchTitle, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.HISTREAM -> resolveHiStream(searchTitle, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.NXSHA -> emptyList<StreamSource>() to emptyList<SubtitleTrack>()
                     StreamingServer.XPRIMEHUB -> resolveXPrimeHub(providerId, tracker)
                     StreamingServer.JAPANJAV -> resolveJapanJav(providerId, tracker)
                     StreamingServer.KISSJAV -> resolveKissJav(providerId, tracker)
-                    StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(title, season, episode, providerId, releaseYear, tracker)
+                    StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(searchTitle, season, episode, providerId, releaseYear, tracker)
                     StreamingServer.ALLMOVIESHUB -> AllMoviesHubClient.resolve(
-                        providerId.orEmpty(), title, releaseYear, season, episode, tracker, forceRefresh
+                        providerId.orEmpty(), searchTitle, releaseYear, season, episode, tracker, forceRefresh
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.VEGAMOVIES9 -> VegaMovies9Client.resolveStreamsForItem(
                         itemId = providerId.orEmpty(),
-                        title = title,
+                        title = searchTitle,
                         episode = if (episode > 0) episode else 1,
                         tracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.MICROTV -> resolveMicroTv(providerId, tracker)
-                    StreamingServer.YOTURKISH -> resolveYoTurkish(title, episode, providerId, tracker)
+                    StreamingServer.YOTURKISH -> resolveYoTurkish(searchTitle, episode, providerId, tracker)
                 }
 
                 val preFiltered = rawStreams.filter { validateStreamSource(it) }.deduplicateStreams()
