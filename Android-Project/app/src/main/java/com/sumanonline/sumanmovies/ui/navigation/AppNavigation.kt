@@ -158,6 +158,11 @@ fun AppNavigation(
 
     val showBottomBar = currentRoute in rootTabRoutes
     val music = rememberMusicSession(currentRoute == Screen.MusicPlayer.route)
+    val trackerViewModel = remember {
+        com.sumanonline.sumanmovies.ui.screens.tracker.TrackerViewModel(
+            com.sumanonline.sumanmovies.SumanMoviesApp.get().trackerRepository
+        )
+    }
 
     fun navigateTab(route: String) {
         if (navController.currentDestination?.route == Screen.MusicPlayer.route) {
@@ -439,6 +444,9 @@ fun AppNavigation(
                         },
                         onNavigateDetails = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                        },
+                        onOpenTracker = {
+                            navController.navigate(Screen.Tracker.route) { launchSingleTop = true }
                         }
                     )
                 }
@@ -450,7 +458,7 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
                         },
-                        onPlayDownload = { item, stream ->
+                        onPlayDownload = { item, stream, savedSeason, savedEpisode ->
                             val fmtUpper = stream.format.trim().uppercase()
                             val urlLower = stream.url.lowercase()
                             val isAudio = fmtUpper in setOf("MP3", "M4A", "FLAC", "WAV", "OGG", "OPUS", "AAC") ||
@@ -459,7 +467,9 @@ fun AppNavigation(
                                 music.select(MusicRequest(stream.url, item.title, item.posterUrl))
                                 navController.navigate(Screen.MusicPlayer.route) { launchSingleTop = true }
                             } else {
-                                launchPlayer(context, item, stream)
+                                val episodic = item.mediaType != MediaType.MOVIE && item.mediaType != MediaType.TV_CHANNEL
+                                launchPlayer(context, item, stream, season = savedSeason.takeIf { episodic },
+                                    episode = savedEpisode.takeIf { episodic && it > 0 })
                             }
                         }
                     )
@@ -501,7 +511,83 @@ fun AppNavigation(
                         },
                         onNavigateMediaDownloader = {
                             navController.navigate(Screen.MediaDownloader.route)
+                        },
+                        onNavigateTracker = {
+                            navController.navigate(Screen.Tracker.route) { launchSingleTop = true }
+                        },
+                        onNavigateTrackerSettings = {
+                            navController.navigate(Screen.TrackerSettings.route) { launchSingleTop = true }
                         }
+                    )
+                }
+
+                composable(Screen.Tracker.route) {
+                    com.sumanonline.sumanmovies.ui.screens.tracker.TrackerScreen(
+                        viewModel = trackerViewModel,
+                        onOpenSearch = { cat ->
+                            navController.navigate(Screen.TrackerSearch.createRoute(cat.key))
+                        },
+                        onOpenDetails = { trackerId ->
+                            navController.navigate(Screen.TrackerDetails.createRoute(trackerId))
+                        },
+                        onOpenStatistics = {
+                            navController.navigate(Screen.TrackerStatistics.route)
+                        },
+                        onOpenSettings = {
+                            navController.navigate(Screen.TrackerSettings.route)
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.TrackerSearch.route,
+                    arguments = listOf(
+                        navArgument("category") {
+                            type = NavType.StringType
+                            defaultValue = "MOVIE"
+                        }
+                    )
+                ) { backStackEntry ->
+                    val catKey = backStackEntry.arguments?.getString("category")
+                    val initialCat = com.sumanonline.sumanmovies.data.tracker.TrackerCategory.fromKey(catKey)
+                    com.sumanonline.sumanmovies.ui.screens.tracker.TrackerSearchScreen(
+                        viewModel = trackerViewModel,
+                        initialCategory = initialCat,
+                        onBack = { navController.popBackStack() },
+                        onOpenDetails = { trackerId ->
+                            navController.navigate(Screen.TrackerDetails.createRoute(trackerId))
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.TrackerDetails.route,
+                    arguments = listOf(navArgument("trackerId") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val rawId = backStackEntry.arguments?.getString("trackerId").orEmpty()
+                    val trackerId = try {
+                        java.net.URLDecoder.decode(rawId, "UTF-8")
+                    } catch (_: Exception) {
+                        rawId
+                    }
+                    com.sumanonline.sumanmovies.ui.screens.tracker.TrackerDetailsScreen(
+                        viewModel = trackerViewModel,
+                        trackerId = trackerId,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(Screen.TrackerStatistics.route) {
+                    com.sumanonline.sumanmovies.ui.screens.tracker.TrackerStatisticsScreen(
+                        viewModel = trackerViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+
+                composable(Screen.TrackerSettings.route) {
+                    com.sumanonline.sumanmovies.ui.screens.tracker.TrackerSettingsScreen(
+                        viewModel = trackerViewModel,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

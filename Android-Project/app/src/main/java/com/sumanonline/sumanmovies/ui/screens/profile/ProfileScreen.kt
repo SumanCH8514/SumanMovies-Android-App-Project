@@ -107,6 +107,8 @@ fun ProfileScreen(
     onNavigateAbout: () -> Unit = {},
     onNavigateLinkedDevices: () -> Unit = {},
     onNavigateMediaDownloader: (() -> Unit)? = null,
+    onNavigateTracker: (() -> Unit)? = null,
+    onNavigateTrackerSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -504,6 +506,48 @@ fun ProfileScreen(
                     accentColor = Color(0xFF10B981),
                     onClick = onNavigateDownloads,
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Text(
+                text = "TRACKER",
+                color = TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardElevated)
+                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+            ) {
+                ProfileListItem(
+                    icon = Icons.Default.Bookmark,
+                    title = "Movie, Series, Anime",
+                    subtitle = "Track what you watch, plan & finish with episode progress, ratings and stats",
+                    subtitleMarquee = true,
+                    accentColor = accent,
+                    onClick = { onNavigateTracker?.invoke() }
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(BorderDark)
+                )
+
+                ProfileListItem(
+                    icon = Icons.Default.Sync,
+                    title = "Connected Accounts · AniList",
+                    subtitle = "Sync your anime library & tracking settings",
+                    onClick = { onNavigateTrackerSettings?.invoke() }
                 )
             }
 

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies
 
+import kotlinx.coroutines.flow.first
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -22,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import androidx.navigation.compose.rememberNavController
 import com.sumanonline.sumanmovies.ui.navigation.AppNavigation
 import com.sumanonline.sumanmovies.ui.navigation.Screen
@@ -41,9 +45,11 @@ import com.sumanonline.sumanmovies.ui.theme.SumanMoviesTheme
 class MainActivity : ComponentActivity() {
 
     private var pendingTvLoginUri by mutableStateOf<String?>(null)
+    private var pendingAniListToken by mutableStateOf<String?>(null)
     private var pendingShareTarget by mutableStateOf<Pair<String, String>?>(null)
     private var pendingSharedMediaUrl by mutableStateOf<String?>(null)
     private var pendingMusicPlayer by mutableStateOf(false)
+    private var pendingTrackerEntry by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -82,7 +88,7 @@ class MainActivity : ComponentActivity() {
             val showLabels by prefs.showLabels.collectAsState()
             val animationSpeed by prefs.animationSpeed.collectAsState()
             var showCinematicSplash by remember {
-                mutableStateOf(pendingTvLoginUri == null && pendingShareTarget == null && !pendingMusicPlayer)
+                mutableStateOf(pendingTvLoginUri == null && pendingAniListToken == null && pendingShareTarget == null && !pendingMusicPlayer)
             }
 
             val isDark = amoledBlack || when (appearanceMode) {
@@ -208,6 +214,51 @@ class MainActivity : ComponentActivity() {
                             profileViewModel.onTvQrScanned(deepLink)
                         }
                     }
+                    LaunchedEffect(pendingAniListToken) {
+                        val token = pendingAniListToken
+                        if (!token.isNullOrBlank()) {
+                            pendingAniListToken = null
+                            this@MainActivity.lifecycleScope.launch {
+                                var viewerError: String? = null
+                                val viewer = try {
+                                    app.aniListTrackerApi.fetchViewer(token)
+                                } catch (e: Exception) {
+                                    viewerError = e.message ?: e.javaClass.simpleName
+                                    null
+                                }
+                                if (viewer != null) {
+                                    app.aniListAuthManager.saveTokenAndProfile(
+                                        accessToken = token,
+                                        userId = viewer.id,
+                                        username = viewer.name,
+                                        avatarUrl = viewer.avatarUrl,
+                                        bannerUrl = viewer.bannerUrl
+                                    )
+                                    val importCount = runCatching {
+                                        app.trackerRepository.importAniListLibrary().getOrDefault(0)
+                                    }.getOrDefault(0)
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        if (importCount > 0) "Connected as ${viewer.name} • Synced $importCount anime"
+                                        else "Connected to AniList as ${viewer.name}",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                    navController.navigate(Screen.Tracker.route) {
+                                        launchSingleTop = true
+                                    }
+                                } else {
+                                    val reason = viewerError?.takeIf { it.isNotBlank() }
+                                        ?: app.aniListTrackerApi.lastError?.takeIf { it.isNotBlank() }
+                                        ?: "Unknown error"
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "AniList login failed ($reason). Please try again.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
                     LaunchedEffect(pendingShareTarget) {
                         val target = pendingShareTarget
                         if (target != null) {
@@ -274,6 +325,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    LaunchedEffect(pendingTrackerEntry) {
+                        pendingTrackerEntry?.let { id ->
+                            pendingTrackerEntry = null
+                            if (app.trackerRepository.observeEntryById(id).first() != null) {
+                                navController.navigate(Screen.TrackerDetails.createRoute(id)) { launchSingleTop = true }
+                            }
+                        }
+                    }
                     LaunchedEffect(pendingMusicPlayer) {
                         if (pendingMusicPlayer) {
                             pendingMusicPlayer = false
@@ -318,6 +377,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent?.action == com.sumanonline.sumanmovies.data.tracker.TrackerReleaseJob.OPEN) {
+            pendingTrackerEntry = intent.getStringExtra("trackerId")
+            intent.action = null
+            return
+        }
         if (intent?.action == MusicPlaybackService.ACTION_OPEN_PLAYER) {
             pendingMusicPlayer = true
             intent.action = null
@@ -337,6 +401,25 @@ class MainActivity : ComponentActivity() {
 
         if (scheme == "sumanmovies" && host == "tv-login") {
             pendingTvLoginUri = data.toString()
+            return
+        }
+
+        if (scheme == "sumanmovies" && host == "anilist-auth") {
+            val fragment = data.fragment.orEmpty()
+            val fragToken = fragment.split("&")
+                .mapNotNull { part ->
+                    val kv = part.split("=", limit = 2)
+                    if (kv.size == 2 && kv[0] == "access_token") {
+                        runCatching { java.net.URLDecoder.decode(kv[1], "UTF-8") }.getOrDefault(kv[1])
+                    } else null
+                }
+                .firstOrNull()
+            val token = fragToken?.takeIf { it.isNotBlank() } ?: data.getQueryParameter("access_token")
+            if (!token.isNullOrBlank()) {
+                pendingAniListToken = token
+            } else if (data.getQueryParameter("error") != null || fragment.contains("error=")) {
+                android.widget.Toast.makeText(this, "AniList login cancelled", android.widget.Toast.LENGTH_SHORT).show()
+            }
             return
         }
 

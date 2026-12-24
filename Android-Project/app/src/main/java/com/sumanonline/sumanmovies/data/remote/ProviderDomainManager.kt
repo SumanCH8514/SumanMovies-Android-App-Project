@@ -18,7 +18,7 @@ object ProviderDomainManager {
     private const val KEY_DOMAINS_JSON = "domains_json"
     private const val KEY_LAST_FETCHED_AT = "last_fetched_at"
     private const val DEFAULT_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
-    private const val DEFAULT_ENDPOINT_URL = "https://api.moviebox.sumanonline.com/api/v1/providers/domains"
+    private const val DEFAULT_ENDPOINT_URL = "https://api.sumanmovies.sumanonline.com/api/v1/providers/domains"
 
     private val domainMap = ConcurrentHashMap<String, String>()
     private val syncMutex = Mutex()

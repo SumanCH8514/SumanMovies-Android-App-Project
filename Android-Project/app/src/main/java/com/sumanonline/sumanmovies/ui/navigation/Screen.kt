@@ -76,4 +76,13 @@ sealed class Screen(val route: String) {
     object CategoryMedia : Screen("category/{categoryKey}/{title}") {
         fun createRoute(categoryKey: String, title: String) = "category/$categoryKey/${java.net.URLEncoder.encode(title, "UTF-8")}"
     }
+    object Tracker : Screen("tracker")
+    object TrackerSearch : Screen("tracker_search?category={category}") {
+        fun createRoute(category: String = "MOVIE") = "tracker_search?category=$category"
+    }
+    object TrackerDetails : Screen("tracker_details/{trackerId}") {
+        fun createRoute(trackerId: String) = "tracker_details/${java.net.URLEncoder.encode(trackerId, "UTF-8")}"
+    }
+    object TrackerStatistics : Screen("tracker_statistics")
+    object TrackerSettings : Screen("tracker_settings")
 }

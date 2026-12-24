@@ -765,6 +765,9 @@ class TmdbRepository(
             .firstOrNull()
     }
 
+    internal suspend fun latestEpisode(tvId: Int) = api.getTvDetails(tvId, append = "").lastEpisodeToAir
+    internal suspend fun movieRelease(movieId: Int) = api.getMovieDetails(movieId, append = "").releaseDate
+
     suspend fun getMovieDetails(movieId: Int, lang: String = "en-US"): MediaDetails? {
         return try {
             val dto = api.getMovieDetails(movieId, language = lang)

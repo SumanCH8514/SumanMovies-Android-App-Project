@@ -3,7 +3,6 @@ package com.sumanonline.sumanmovies.ui.screens.settings
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,17 +29,14 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Subtitles
@@ -57,7 +52,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -77,11 +71,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.sumanonline.sumanmovies.ui.theme.BgDark
 import com.sumanonline.sumanmovies.ui.theme.BorderDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
@@ -331,38 +323,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 SettingsSectionLabel("CACHE & HISTORY")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CardElevated)
-                        .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-                ) {
-                    SettingsActionItem(
-                        icon = Icons.Default.Storage,
-                        title = "Clear Image & Network Cache",
-                        subtitle = "Reclaim temporary cache storage (${state.cacheSize}).",
-                        color = TextPrimary,
-                        onClick = { viewModel.clearImageCache() }
-                    )
-                    SettingsDivider()
-                    SettingsActionItem(
-                        icon = Icons.Default.Search,
-                        title = "Clear Search History",
-                        subtitle = "Remove your saved search queries from this device.",
-                        color = Color(0xFFEF4444),
-                        onClick = { viewModel.setShowClearSearchHistoryDialog(true) }
-                    )
-                    SettingsDivider()
-                    SettingsActionItem(
-                        icon = Icons.Default.History,
-                        title = "Clear Watch History",
-                        subtitle = "Reset all progress and watch records.",
-                        color = Color(0xFFEF4444),
-                        onClick = { viewModel.setShowClearWatchHistoryDialog(true) }
-                    )
-                }
-
+                CacheHistorySection(state, viewModel::clearData)
                 Spacer(modifier = Modifier.height(24.dp))
 
                 SettingsSectionLabel("UPDATES & ABOUT")
@@ -692,23 +653,7 @@ fun SettingsScreen(
         )
     }
 
-    AnimatedConfirmClearDialog(
-        visible = state.showClearSearchHistoryDialog,
-        title = "Clear Search History?",
-        message = "Are you sure you want to remove all search queries? This cannot be undone.",
-        confirmButtonText = "Clear Search",
-        onConfirm = { viewModel.confirmClearSearchHistory() },
-        onDismiss = { viewModel.setShowClearSearchHistoryDialog(false) }
-    )
-
-    AnimatedConfirmClearDialog(
-        visible = state.showClearWatchHistoryDialog,
-        title = "Clear Watch History?",
-        message = "Are you sure you want to clear your entire watch history and playback records?",
-        confirmButtonText = "Clear History",
-        onConfirm = { viewModel.confirmClearWatchHistory() },
-        onDismiss = { viewModel.setShowClearWatchHistoryDialog(false) }
-    )
+    LaunchedEffect(viewModel) { viewModel.refreshStorageMetrics() }
 }
 
 @Composable
@@ -877,114 +822,6 @@ private fun SettingsProviderDropdownItem(
                             expanded = false
                         }
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnimatedConfirmClearDialog(
-    visible: Boolean,
-    title: String,
-    message: String,
-    confirmButtonText: String = "Clear Now",
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    if (visible) {
-        Dialog(onDismissRequest = onDismiss) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(CardElevated)
-                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                    .padding(22.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFEF4444).copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = null,
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = title,
-                        color = TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = message,
-                        color = TextSecondary,
-                        fontSize = 13.5.sp,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 19.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-                            border = BorderStroke(1.dp, BorderDark)
-                        ) {
-                            Text(
-                                text = "Cancel",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        Button(
-                            onClick = onConfirm,
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
-                        ) {
-                            Text(
-                                text = confirmButtonText,
-                                color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
                 }
             }
         }

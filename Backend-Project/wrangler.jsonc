@@ -1,17 +1,13 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "api-moviebox-backend",
+  "name": "api-sumanmovies-backend",
   "main": "src/index.ts",
   "compatibility_date": "2024-12-30",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,
   "routes": [
     {
-      "pattern": "api.streaming.sumanonline.com",
-      "custom_domain": true
-    },
-    {
-      "pattern": "api.moviebox.sumanonline.com",
+      "pattern": "api.sumanmovies.sumanonline.com",
       "custom_domain": true
     },
     {

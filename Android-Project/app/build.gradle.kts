@@ -28,6 +28,16 @@ val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank() &&
     file(releaseStoreFilePath).exists()
 
+val localPropertiesFile = rootProject.file("local.properties")
+val localProperties = Properties().apply {
+    if (localPropertiesFile.exists()) {
+        FileInputStream(localPropertiesFile).use { load(it) }
+    }
+}
+val aniListClientId = localProperties.getProperty("ANILIST_CLIENT_ID")
+    ?: System.getenv("ANILIST_CLIENT_ID")
+    ?: ""
+
 android {
     namespace = "com.sumanonline.sumanmovies"
     compileSdk = 35
@@ -43,7 +53,8 @@ android {
 
         buildConfigField("String", "TMDB_API_KEY", "\"\"")
         buildConfigField("String", "TMDB_BASE_URL", "\"https://proxy.tmdb.sumanonline.com/\"")
-        buildConfigField("String", "BACKEND_BASE_URL", "\"https://api.moviebox.sumanonline.com\"")
+        buildConfigField("String", "BACKEND_BASE_URL", "\"https://api.sumanmovies.sumanonline.com\"")
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"$aniListClientId\"")
     }
 
     signingConfigs {

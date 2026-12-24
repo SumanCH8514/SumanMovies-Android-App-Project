@@ -30,7 +30,7 @@ android {
 
         buildConfigField("String", "TMDB_API_KEY", "\"\"")
         buildConfigField("String", "TMDB_BASE_URL", "\"https://proxy.tmdb.sumanonline.com/\"")
-        buildConfigField("String", "BACKEND_BASE_URL", "\"https://api.moviebox.sumanonline.com\"")
+        buildConfigField("String", "BACKEND_BASE_URL", "\"https://api.sumanmovies.sumanonline.com\"")
     }
 
     buildTypes {

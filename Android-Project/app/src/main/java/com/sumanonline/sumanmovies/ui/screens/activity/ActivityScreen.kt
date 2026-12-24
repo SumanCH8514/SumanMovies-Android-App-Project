@@ -109,7 +109,8 @@ fun ActivityScreen(
     onResumeMedia: (item: MediaItem, season: Int, episode: Int) -> Unit,
     onPlayFromStart: (MediaItem, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateDetails: ((MediaItem) -> Unit)? = null
+    onNavigateDetails: ((MediaItem) -> Unit)? = null,
+    onOpenTracker: (() -> Unit)? = null
 ) {
     val colors = historyColors()
     val state by viewModel.uiState.collectAsState()
@@ -149,7 +150,7 @@ fun ActivityScreen(
         ) {
             item(key = "controls") {
                 HistoryControls(colors, state, filters, viewModel::setFilterQuery, viewModel::setTab,
-                    onSort = viewModel::reverseOrder, onClear = { clear = true })
+                    onSort = viewModel::reverseOrder, onClear = { clear = true }, onOpenTracker = onOpenTracker)
             }
             when {
                 state.loading -> item { Box(Modifier.fillParentMaxWidth().padding(36.dp), Alignment.Center) {
@@ -208,7 +209,8 @@ fun ActivityScreen(
 private fun HistoryControls(
     colors: HistoryColors,
     state: ActivityUiState, filters: HistoryFilters, onQuery: (String) -> Unit,
-    onTab: (ActivityFilterTab) -> Unit, onSort: () -> Unit, onClear: () -> Unit
+    onTab: (ActivityFilterTab) -> Unit, onSort: () -> Unit, onClear: () -> Unit,
+    onOpenTracker: (() -> Unit)? = null
 ) {
     val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,6 +218,20 @@ private fun HistoryControls(
             fontSize = 23.sp, lineHeight = 27.sp, letterSpacing = (-0.4).sp)
         Text("  ${state.total}", color = colors.secondary, fontSize = 15.sp)
         Spacer(Modifier.weight(1f))
+        if (onOpenTracker != null) {
+            Row(
+                Modifier.clip(CircleShape).background(colors.surface)
+                    .border(0.8.dp, colors.accent.copy(alpha = 0.5f), CircleShape)
+                    .clickable(onClick = onOpenTracker)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.BarChart, null, Modifier.size(15.dp), tint = colors.accent)
+                Spacer(Modifier.width(4.dp))
+                Text("Tracker", color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(4.dp))
+        }
         IconButton(onClick = onClear, enabled = state.total > 0) {
             Icon(Icons.Outlined.DeleteOutline, "Clear watch history", Modifier.offset(x = 10.dp).size(24.dp),
                 tint = if (state.total == 0) colors.primary.copy(alpha = 0.38f) else colors.control)

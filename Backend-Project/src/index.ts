@@ -22,7 +22,7 @@ app.use(
 );
 
 function resolveBaseUrl(c: any): string {
-  const host = c.req.header("host") || "api.streaming.sumanonline.com";
+  const host = c.req.header("host") || "api.sumanmovies.sumanonline.com";
   const proto = c.req.header("x-forwarded-proto") || "https";
   return `${proto}://${host}`;
 }
@@ -352,6 +352,23 @@ app.get("/api/v1/providers/domains", (c) => {
     providers,
     source: "env",
     ttlSeconds: 21600,
+  });
+});
+
+app.get("/api/v1/anilist/config", (c) => {
+  const envObj = (c.env || {}) as Record<string, unknown>;
+  const raw = envObj.ANILIST_CLIENT_ID ?? envObj.anilist_client_id;
+  const clientId = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : "";
+
+  if (!clientId) {
+    return c.json({ error: "ANILIST_CLIENT_ID is not configured in backend environment" }, 503);
+  }
+
+  c.header("Cache-Control", "public, max-age=300");
+  return c.json({
+    clientId,
+    redirectUri: "sumanmovies://anilist-auth",
+    source: "env",
   });
 });
 

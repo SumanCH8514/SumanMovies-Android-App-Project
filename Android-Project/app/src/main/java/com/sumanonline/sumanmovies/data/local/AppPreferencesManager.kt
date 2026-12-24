@@ -762,12 +762,9 @@ class AppPreferencesManager(private val context: Context) {
 
     fun clearCache(): Boolean {
         return try {
-            deleteFolderContents(context.cacheDir)
-            val extCache = context.externalCacheDir
-            if (extCache != null && extCache.exists()) {
-                deleteFolderContents(extCache)
-            }
-            true
+            val internalCleared = deleteFolderContents(context.cacheDir)
+            val externalCleared = deleteFolderContents(context.externalCacheDir)
+            internalCleared && externalCleared
         } catch (_: Exception) {
             false
         }
@@ -796,13 +793,11 @@ class AppPreferencesManager(private val context: Context) {
 
     private fun deleteFolderContents(folder: File?): Boolean {
         if (folder == null || !folder.exists()) return true
-        val files = folder.listFiles() ?: return true
+        val files = folder.listFiles() ?: return false
         var success = true
         for (file in files) {
-            if (file.isDirectory) {
-                success = success && deleteFolderContents(file)
-            }
-            success = success && file.delete()
+            if (file.isDirectory && !deleteFolderContents(file)) success = false
+            if (!file.delete() && file.exists()) success = false
         }
         return success
     }

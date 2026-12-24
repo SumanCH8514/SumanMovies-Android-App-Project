@@ -50,7 +50,7 @@ fun LibraryScreen(
     onMediaClick: (MediaItem) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
-    onPlayDownload: (MediaItem, StreamSource) -> Unit = { _, _ -> }
+    onPlayDownload: (MediaItem, StreamSource, Int, Int) -> Unit = { _, _, _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsState()
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +129,7 @@ private data class DownloadRow(val file: DownloadEntity, val status: String, val
 @Composable
 private fun DownloadList(
     state: LibraryUiState, query: String, scroll: LazyListState, viewModel: LibraryViewModel,
-    play: (MediaItem, StreamSource) -> Unit
+    play: (MediaItem, StreamSource, Int, Int) -> Unit
 ) {
     val accent = LocalAppAccent.current.color
     var filter by rememberSaveable { mutableStateOf("All") }
@@ -405,7 +405,7 @@ private fun TransferDetails(row: DownloadRow, tint: Color) {
 
 @Composable
 private fun SavedDownloadItem(row: DownloadRow,
-    play: (MediaItem, StreamSource) -> Unit, delete: () -> Unit) {
+    play: (MediaItem, StreamSource, Int, Int) -> Unit, delete: () -> Unit) {
     val file = row.file
     val context = LocalContext.current
     val apk = file.mediaType == "APP_UPDATE"
@@ -430,7 +430,8 @@ private fun SavedDownloadItem(row: DownloadRow,
         }
         play(MediaItem(id = file.mediaId, title = file.title, posterUrl = file.posterUrl,
             mediaType = runCatching { MediaType.valueOf(file.mediaType) }.getOrDefault(MediaType.MOVIE)),
-            StreamSource(quality = file.quality, format = format, url = path, label = file.quality, provider = "offline"))
+            StreamSource(quality = file.quality, format = format, url = path, label = file.quality, provider = "offline"),
+            file.seasonNumber, file.episodeNumber)
     }
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (apk) "Install" else "Play", onClick = ::open)
         .padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {

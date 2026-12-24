@@ -79,7 +79,7 @@ data class ReAnimeDetailsUiState(
         }
 
     val totalEpisodesCount: Int
-        get() = details?.episodes?.size ?: details?.episodesTotal ?: 0
+        get() = details?.episodes?.size?.takeIf { it > 0 } ?: details?.episodesTotal ?: 0
 
     val previousEpisode: ReAnimeEpisode?
         get() = orderedEpisodes.lastOrNull { it.episodeNumber < currentlyPlayingEpisode }
@@ -192,6 +192,9 @@ class ReAnimeDetailsViewModel(
     private var nextEpisodePrefetchKey: String? = null
     private var nextEpisodePrefetchDeferred: Deferred<ReAnimePlaybackInfo?>? = null
     private var nextEpisodePrefetchTimestampMs: Long = 0L
+    private val trackerSession by lazy {
+        com.sumanonline.sumanmovies.SumanMoviesApp.get().playbackTrackingCoordinator.PlayerSession()
+    }
 
     init {
         loadDetails(initialMediaId)
@@ -1153,9 +1156,18 @@ class ReAnimeDetailsViewModel(
         }
     }
 
-    fun updatePlaybackProgress(positionMs: Long, durationMs: Long) {
+    fun updatePlaybackProgress(positionMs: Long, durationMs: Long, playing: Boolean) {
         val state = _uiState.value
         if (state.isLoadingPlayback || state.isWebEmbedMode || state.selectedStream == null) return
+        state.details?.let { info ->
+            val slug = info.slug.ifBlank { info.id.ifBlank { initialMediaId } }
+            trackerSession.sample(
+                com.sumanonline.sumanmovies.data.tracker.PlaybackTrackingCoordinator.Source(
+                    "reanime", "reanime:$slug", info.displayTitle, MediaType.ANIME, null,
+                    info.anilistId?.takeIf { it > 0 }, 1, state.currentlyPlayingEpisode, false, info.posterUrl
+                ), positionMs, durationMs, playing
+            )
+        }
 
         currentTrackedPositionMs = positionMs
         currentTrackedDurationMs = durationMs
@@ -1184,7 +1196,7 @@ class ReAnimeDetailsViewModel(
         val now = System.currentTimeMillis()
         if ((now - lastSavedTimestamp >= 4000L || (durationMs > 0L && positionMs >= durationMs - 1000L)) && positionMs > 1000L && durationMs > 0L) {
             lastSavedTimestamp = now
-            saveCurrentProgress()
+            saveWatchProgressSnapshot(state.details, state.currentlyPlayingEpisode, positionMs, durationMs)
         }
 
         if (durationMs > 0L && state.hasNextEpisode) {
@@ -1196,6 +1208,7 @@ class ReAnimeDetailsViewModel(
     }
 
     fun saveCurrentProgress() {
+        trackerSession.pause()
         val details = _uiState.value.details ?: return
         val epNum = _uiState.value.currentlyPlayingEpisode
         saveWatchProgressSnapshot(details, epNum, currentTrackedPositionMs, currentTrackedDurationMs)
@@ -1261,6 +1274,7 @@ class ReAnimeDetailsViewModel(
     }
 
     override fun onCleared() {
+        trackerSession.finish()
         super.onCleared()
         nextEpisodePrefetchDeferred?.cancel()
         saveCurrentProgress()

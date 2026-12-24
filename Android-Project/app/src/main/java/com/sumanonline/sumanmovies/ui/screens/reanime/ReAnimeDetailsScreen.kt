@@ -152,7 +152,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -234,7 +233,6 @@ import com.sumanonline.sumanmovies.ui.theme.CardDark
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.statusBarsPadding
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
@@ -503,7 +501,6 @@ fun ReAnimeDetailsScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -812,6 +809,7 @@ fun ReAnimeDetailsScreen(
             }
         } else {
             val details = state.details ?: return@Box
+            val tracking = rememberAnimeTracking(details)
 
             Column(
                 modifier = Modifier
@@ -873,8 +871,8 @@ fun ReAnimeDetailsScreen(
                     onPrepareDownloadOptions = {
                         viewModel.loadDownloadOptionsForCurrentEpisode()
                     },
-                    onUpdateProgress = { pos, dur ->
-                        viewModel.updatePlaybackProgress(pos, dur)
+                    onUpdateProgress = { pos, dur, playing ->
+                        viewModel.updatePlaybackProgress(pos, dur, playing)
                     },
                     onDismissSkipSegment = {
                         viewModel.dismissSkipSegment()
@@ -902,7 +900,7 @@ fun ReAnimeDetailsScreen(
                         contentPadding = PaddingValues(bottom = 60.dp)
                     ) {
                         item {
-                            AnimeDetailsHeader(details = details, accent = accent)
+                            AnimeDetailsHeader(details = details, tracking = tracking)
                         }
 
                         if (details.seasons.isNotEmpty()) {
@@ -957,6 +955,7 @@ fun ReAnimeDetailsScreen(
                             item {
                                 EpisodesGridSection(
                                     episodes = eps,
+                                    watched = tracking.watched,
                                     currentPlayingEp = state.currentlyPlayingEpisode,
                                     onEpisodeClick = { ep ->
                                         viewModel.playEpisode(ep)
@@ -967,6 +966,7 @@ fun ReAnimeDetailsScreen(
                             items(eps, key = { it.episodeNumber }) { ep ->
                                 EpisodeListItem(
                                     episode = ep,
+                                    watched = ep.episodeNumber in tracking.watched,
                                     isPlaying = state.currentlyPlayingEpisode == ep.episodeNumber,
                                     accent = LimeActive,
                                     onClick = {
@@ -1075,6 +1075,185 @@ private fun BreadcrumbNavHeader(
     }
 }
 
+// Keep the episode reset effect small. Capturing each delegate separately in the
+// player previously produced invalid DEX register assignments on debug builds.
+private class EpisodePlaybackState(exoPlayer: ExoPlayer) {
+    var currentPositionMs by mutableStateOf(maxOf(0L, exoPlayer.currentPosition))
+    var durationMs by mutableStateOf(maxOf(0L, exoPlayer.duration))
+    var bufferedPositionMs by mutableStateOf(maxOf(0L, exoPlayer.bufferedPosition))
+    var isDraggingSlider by mutableStateOf(false)
+    var sliderDragPosition by mutableStateOf(0L)
+    var selectedAudioTrackId by mutableStateOf<String?>(null)
+    var selectedSubtitleTrackId by mutableStateOf<String?>(null)
+
+    fun reset() {
+        currentPositionMs = 0L
+        durationMs = 0L
+        bufferedPositionMs = 0L
+        isDraggingSlider = false
+        sliderDragPosition = 0L
+        selectedAudioTrackId = null
+        selectedSubtitleTrackId = null
+    }
+}
+
+@Composable
+private fun EpisodeLoadEffect(
+    state: ReAnimeDetailsUiState,
+    playback: EpisodePlaybackState,
+    endHandled: androidx.compose.runtime.MutableState<Boolean>
+) {
+    LaunchedEffect(playback, state.selectedSeasonId, state.currentlyPlayingEpisode, state.isLoadingPlayback) {
+        if (state.isLoadingPlayback) {
+            playback.reset()
+            endHandled.value = false
+        } else if (state.resumePositionMs > 0L && playback.currentPositionMs == 0L) {
+            playback.currentPositionMs = state.resumePositionMs
+        }
+    }
+}
+
+private fun buildReAnimeAudioTracks(
+    currentTracks: Tracks,
+    state: ReAnimeDetailsUiState
+): List<ReAnimeAudioTrackItem> {
+    val raw = mutableListOf<ReAnimeRawAudio>()
+    for ((gIdx, g) in currentTracks.groups.withIndex()) {
+        if (g.type == C.TRACK_TYPE_AUDIO) {
+            for (i in 0 until g.length) {
+                val fmt = g.getTrackFormat(i)
+                val resolvedLang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
+                val isGeneric = resolvedLang.isBlank() ||
+                    resolvedLang.startsWith("Track ", ignoreCase = true) ||
+                    resolvedLang.equals("und", ignoreCase = true) ||
+                    resolvedLang.equals("unknown", ignoreCase = true)
+                val isDubServer = state.selectedServer?.dataType.equals("dub", ignoreCase = true)
+                val isSubServer = state.selectedServer?.dataType.equals("sub", ignoreCase = true)
+                val streamAudioHint = state.selectedStream?.audioLangs?.trim()?.takeIf { it.isNotBlank() }
+                val lang = if (isGeneric) {
+                    when {
+                        streamAudioHint != null -> streamAudioHint
+                        isDubServer -> "English"
+                        isSubServer -> "Japanese"
+                        else -> "Japanese"
+                    }
+                } else {
+                    resolvedLang
+                }
+                val qualifier = extractTrackQualifier(fmt.label, lang) ?: if (isGeneric) {
+                    when {
+                        isDubServer -> "Dub"
+                        isSubServer -> "Sub"
+                        else -> null
+                    }
+                } else {
+                    null
+                }
+                val channels = when (fmt.channelCount) {
+                    1 -> "Mono"
+                    2 -> "Stereo"
+                    6 -> "5.1"
+                    8 -> "7.1"
+                    else -> null
+                }
+                raw.add(
+                    ReAnimeRawAudio(
+                        id = "aud_${gIdx}_$i",
+                        group = g,
+                        idx = i,
+                        lang = lang,
+                        qualifier = qualifier,
+                        channelTag = channels,
+                        selected = g.isTrackSelected(i)
+                    )
+                )
+            }
+        }
+    }
+    val countsByLang = raw.groupingBy { it.lang }.eachCount()
+    val seenByLang = mutableMapOf<String, Int>()
+    return raw.map { entry ->
+        val ord = (seenByLang[entry.lang] ?: 0) + 1
+        seenByLang[entry.lang] = ord
+        val multiSameLang = (countsByLang[entry.lang] ?: 0) > 1
+        val detail = listOfNotNull(
+            entry.qualifier,
+            if (multiSameLang && entry.qualifier == null) "Track $ord" else null,
+            entry.channelTag
+        ).joinToString(" · ").ifBlank { null }
+        ReAnimeAudioTrackItem(
+            id = entry.id,
+            group = entry.group,
+            trackIndex = entry.idx,
+            languageName = entry.lang,
+            detailTag = detail,
+            isSelectedInPlayer = entry.selected
+        )
+    }
+}
+
+private fun buildReAnimeSubtitleTracks(currentTracks: Tracks): List<ReAnimeSubtitleTrackItem> {
+    val raw = mutableListOf<ReAnimeRawSub>()
+    for ((gIdx, g) in currentTracks.groups.withIndex()) {
+        if (g.type == C.TRACK_TYPE_TEXT) {
+            for (i in 0 until g.length) {
+                val fmt = g.getTrackFormat(i)
+                val lang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
+                val qualifier = extractTrackQualifier(fmt.label, lang)
+                raw.add(
+                    ReAnimeRawSub(
+                        id = "sub_${gIdx}_$i",
+                        group = g,
+                        idx = i,
+                        lang = lang,
+                        qualifier = qualifier,
+                        isForced = (fmt.selectionFlags and C.SELECTION_FLAG_FORCED) != 0,
+                        isDefault = (fmt.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0,
+                        isSdh = (fmt.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0 ||
+                            (fmt.roleFlags and C.ROLE_FLAG_CAPTION) != 0,
+                        isCommentary = (fmt.roleFlags and C.ROLE_FLAG_COMMENTARY) != 0,
+                        selected = g.isTrackSelected(i)
+                    )
+                )
+            }
+        }
+    }
+    val countsByLang = raw.groupingBy { it.lang }.eachCount()
+    val seenByLang = mutableMapOf<String, Int>()
+    return raw.map { entry ->
+        val ord = (seenByLang[entry.lang] ?: 0) + 1
+        seenByLang[entry.lang] = ord
+        val multiSameLang = (countsByLang[entry.lang] ?: 0) > 1
+        val roleTag = when {
+            entry.isForced -> "Forced"
+            entry.isSdh -> "CC"
+            entry.isCommentary -> "Commentary"
+            else -> null
+        }
+        val badge = when {
+            roleTag != null -> roleTag
+            entry.isDefault -> "Default"
+            else -> null
+        }
+        val note = when {
+            entry.qualifier != null && multiSameLang -> "${entry.qualifier} · Option $ord"
+            entry.qualifier != null -> entry.qualifier
+            multiSameLang && entry.isDefault -> "Option $ord · Main subtitles"
+            multiSameLang -> "Option $ord"
+            else -> null
+        }
+        ReAnimeSubtitleTrackItem(
+            id = entry.id,
+            group = entry.group,
+            trackIndex = entry.idx,
+            languageName = entry.lang,
+            subtitleNote = note,
+            badgeText = badge,
+            isSelectedInPlayer = entry.selected
+        )
+    }
+}
+
 @Composable
 private fun EmbeddedAnimePlayer(
     exoPlayer: ExoPlayer,
@@ -1095,7 +1274,7 @@ private fun EmbeddedAnimePlayer(
     onNextEpisode: () -> Unit,
     onDownloadEpisode: (ReAnimeEpisode, StreamSource) -> Unit,
     onPrepareDownloadOptions: () -> Unit,
-    onUpdateProgress: (positionMs: Long, durationMs: Long) -> Unit,
+    onUpdateProgress: (positionMs: Long, durationMs: Long, playing: Boolean) -> Unit,
     onDismissSkipSegment: () -> Unit,
     onShowAutoSkipNotice: (String) -> Unit,
     onDismissAutoSkipNotice: () -> Unit,
@@ -1108,20 +1287,14 @@ private fun EmbeddedAnimePlayer(
     val coroutineScope = rememberCoroutineScope()
     val mobileUserAgent = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
+    val playback = remember(exoPlayer) { EpisodePlaybackState(exoPlayer) }
     var isPlaying by remember(exoPlayer) { mutableStateOf(exoPlayer.isPlaying) }
-    var currentPositionMs by remember(exoPlayer) { mutableLongStateOf(maxOf(0L, exoPlayer.currentPosition)) }
-    var durationMs by remember(exoPlayer) { mutableLongStateOf(maxOf(0L, exoPlayer.duration)) }
-    var bufferedPositionMs by remember(exoPlayer) { mutableLongStateOf(maxOf(0L, exoPlayer.bufferedPosition)) }
     var isBuffering by remember(exoPlayer) { mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING) }
     var currentTracks by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks) }
 
     var showControls by remember { mutableStateOf(true) }
-    var isDraggingSlider by remember { mutableStateOf(false) }
-    var sliderDragPosition by remember { mutableLongStateOf(0L) }
     var isMuted by remember(exoPlayer) { mutableStateOf(exoPlayer.volume == 0f) }
     var isSubtitlesEnabled by remember { mutableStateOf(true) }
-    var selectedSubtitleTrackId by remember { mutableStateOf<String?>(null) }
-    var selectedAudioTrackId by remember { mutableStateOf<String?>(null) }
     var playbackSpeed by remember(exoPlayer) { mutableFloatStateOf(exoPlayer.playbackParameters.speed) }
 
     val appPrefs = remember(context) { SumanMoviesApp.get().preferencesManager }
@@ -1162,12 +1335,13 @@ private fun EmbeddedAnimePlayer(
     var forwardSeekSeconds by remember { mutableIntStateOf(0) }
     var showRewindIndicator by remember { mutableStateOf(false) }
     var rewindSeekSeconds by remember { mutableIntStateOf(0) }
-    var lastForwardTime by remember { mutableLongStateOf(0L) }
-    var lastRewindTime by remember { mutableLongStateOf(0L) }
-    var hasHandledPlaybackEnd by remember(state.currentlyPlayingEpisode, state.selectedStream?.url) { mutableStateOf(false) }
+    var lastForwardTime by remember { mutableStateOf(0L) }
+    var lastRewindTime by remember { mutableStateOf(0L) }
+    val endHandled = remember(state.currentlyPlayingEpisode, state.selectedStream?.url) { mutableStateOf(false) }
+    var hasHandledPlaybackEnd by endHandled
     var hasStartedPlaying by remember(state.currentlyPlayingEpisode, state.selectedStream?.url) { mutableStateOf(false) }
-    LaunchedEffect(state.selectedStream?.url, isBuffering, isPlaying, durationMs, currentPositionMs) {
-        if (state.selectedStream != null && !isBuffering && (isPlaying || durationMs > 0L || currentPositionMs > 0L)) {
+    LaunchedEffect(state.selectedStream?.url, isBuffering, isPlaying, playback.durationMs, playback.currentPositionMs) {
+        if (state.selectedStream != null && !isBuffering && (isPlaying || playback.durationMs > 0L || playback.currentPositionMs > 0L)) {
             hasStartedPlaying = true
         }
     }
@@ -1217,14 +1391,14 @@ private fun EmbeddedAnimePlayer(
         if (!castState.isCasting) return@LaunchedEffect
         val st = latestState
         if (castState.remotePositionMs > 0L && castState.remoteDurationMs > 0L) {
-            latestOnUpdateProgress(castState.remotePositionMs, castState.remoteDurationMs)
+            latestOnUpdateProgress(castState.remotePositionMs, castState.remoteDurationMs, castState.remoteIsPlaying)
         }
         if (castState.remoteIsEnded && !hasHandledPlaybackEnd && !st.isLoadingPlayback && !st.isWebEmbedMode && st.selectedStream != null) {
             hasHandledPlaybackEnd = true
             castManager.clearEndedFlag()
             val finalDur = if (castState.remoteDurationMs > 0L) castState.remoteDurationMs else castState.remotePositionMs
             if (finalDur > 0L) {
-                latestOnUpdateProgress(finalDur, finalDur)
+                latestOnUpdateProgress(finalDur, finalDur, false)
             }
             if (st.autoPlayNextEpisode && st.hasNextEpisode) {
                 val nextLabel = st.nextEpisodeLabel ?: "Next Episode"
@@ -1256,20 +1430,7 @@ private fun EmbeddedAnimePlayer(
             !details.format.equals("MOVIE", ignoreCase = true)
     }
 
-    LaunchedEffect(state.selectedSeasonId, state.currentlyPlayingEpisode, state.isLoadingPlayback) {
-        if (state.isLoadingPlayback) {
-            currentPositionMs = 0L
-            durationMs = 0L
-            bufferedPositionMs = 0L
-            isDraggingSlider = false
-            sliderDragPosition = 0L
-            hasHandledPlaybackEnd = false
-            selectedAudioTrackId = null
-            selectedSubtitleTrackId = null
-        } else if (state.resumePositionMs > 0L && currentPositionMs == 0L) {
-            currentPositionMs = state.resumePositionMs
-        }
-    }
+    EpisodeLoadEffect(state, playback, endHandled)
 
     LaunchedEffect(showEpisodesDrawer, state.currentlyPlayingEpisode) {
         if (showEpisodesDrawer) {
@@ -1294,13 +1455,13 @@ private fun EmbeddedAnimePlayer(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 isBuffering = (playbackState == Player.STATE_BUFFERING)
                 val liveDuration = maxOf(0L, exoPlayer.duration)
-                durationMs = liveDuration
+                playback.durationMs = liveDuration
                 if (playbackState == Player.STATE_ENDED && !hasHandledPlaybackEnd) {
                     val st = latestState
-                    if (!st.isLoadingPlayback && !st.isWebEmbedMode && st.selectedStream != null && (liveDuration > 0L || currentPositionMs > 0L)) {
+                    if (!st.isLoadingPlayback && !st.isWebEmbedMode && st.selectedStream != null && (liveDuration > 0L || playback.currentPositionMs > 0L)) {
                         hasHandledPlaybackEnd = true
-                        val finalDur = if (liveDuration > 0L) liveDuration else currentPositionMs
-                        latestOnUpdateProgress(finalDur, finalDur)
+                        val finalDur = if (liveDuration > 0L) liveDuration else playback.currentPositionMs
+                        latestOnUpdateProgress(finalDur, finalDur, false)
                         if (st.autoPlayNextEpisode && st.hasNextEpisode) {
                             val nextLabel = st.nextEpisodeLabel ?: "Next Episode"
                             latestOnShowAutoSkipNotice("Playing $nextLabel")
@@ -1339,14 +1500,17 @@ private fun EmbeddedAnimePlayer(
         exoPlayer.setPlaybackSpeed(playbackSpeed)
     }
 
-    LaunchedEffect(isPlaying, isDraggingSlider) {
-        while (isPlaying && !isDraggingSlider) {
+    LaunchedEffect(isPlaying, playback.isDraggingSlider) {
+        if (!isPlaying && !castState.isCasting && playback.durationMs > 0L) {
+            latestOnUpdateProgress(playback.currentPositionMs, playback.durationMs, false)
+        }
+        while (isPlaying && !playback.isDraggingSlider) {
             val pos = maxOf(0L, exoPlayer.currentPosition)
             val dur = maxOf(0L, exoPlayer.duration)
-            currentPositionMs = pos
-            durationMs = dur
-            bufferedPositionMs = maxOf(0L, exoPlayer.bufferedPosition)
-            onUpdateProgress(pos, dur)
+            playback.currentPositionMs = pos
+            playback.durationMs = dur
+            playback.bufferedPositionMs = maxOf(0L, exoPlayer.bufferedPosition)
+            latestOnUpdateProgress(pos, dur, exoPlayer.isPlaying)
             delay(250L)
         }
     }
@@ -1356,11 +1520,11 @@ private fun EmbeddedAnimePlayer(
         state.autoSkipIntro,
         state.autoSkipCredits,
         state.autoPlayNextEpisode,
-        durationMs > 0L
+        playback.durationMs > 0L
     ) {
         val seg = state.currentSkipSegment ?: return@LaunchedEffect
         if (seg.isEstimated) return@LaunchedEffect
-        val liveDuration = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: durationMs
+        val liveDuration = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: playback.durationMs
         val livePosition = maxOf(0L, exoPlayer.currentPosition)
         if (liveDuration <= 0L) return@LaunchedEffect
 
@@ -1374,7 +1538,7 @@ private fun EmbeddedAnimePlayer(
         if (seg.type == MediaSegmentType.CREDITS && state.hasNextEpisode && seg.endMs == null) {
             if (state.autoPlayNextEpisode) {
                 hasHandledPlaybackEnd = true
-                onUpdateProgress(liveDuration, liveDuration)
+                onUpdateProgress(liveDuration, liveDuration, false)
                 onDismissSkipSegment()
                 onShowAutoSkipNotice("Playing ${state.nextEpisodeLabel ?: "Next Episode"}")
                 onNextEpisode()
@@ -1382,7 +1546,7 @@ private fun EmbeddedAnimePlayer(
                 val endTarget = (liveDuration - 1000L).coerceAtLeast(livePosition)
                 if (endTarget > livePosition && exoPlayer.isCurrentMediaItemSeekable) {
                     exoPlayer.seekTo(endTarget)
-                    currentPositionMs = endTarget
+                    playback.currentPositionMs = endTarget
                     onShowAutoSkipNotice("Auto-skipped Outro")
                 }
                 onDismissSkipSegment()
@@ -1393,7 +1557,7 @@ private fun EmbeddedAnimePlayer(
         val target = seg.targetPosition(liveDuration)
         if (target > livePosition && exoPlayer.isCurrentMediaItemSeekable) {
             exoPlayer.seekTo(target)
-            currentPositionMs = target
+            playback.currentPositionMs = target
             val msg = when (seg.type) {
                 MediaSegmentType.INTRO -> "Auto-skipped Intro"
                 MediaSegmentType.RECAP -> "Auto-skipped Recap"
@@ -1429,145 +1593,14 @@ private fun EmbeddedAnimePlayer(
     }
 
     val audioTrackOptions = remember(currentTracks, state.selectedServer, state.selectedStream) {
-        val raw = mutableListOf<ReAnimeRawAudio>()
-        for ((gIdx, g) in currentTracks.groups.withIndex()) {
-            if (g.type == C.TRACK_TYPE_AUDIO) {
-                for (i in 0 until g.length) {
-                    val fmt = g.getTrackFormat(i)
-                    val resolvedLang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
-                    val isGeneric = resolvedLang.isBlank() ||
-                        resolvedLang.startsWith("Track ", ignoreCase = true) ||
-                        resolvedLang.equals("und", ignoreCase = true) ||
-                        resolvedLang.equals("unknown", ignoreCase = true)
-                    val isDubServer = state.selectedServer?.dataType.equals("dub", ignoreCase = true)
-                    val isSubServer = state.selectedServer?.dataType.equals("sub", ignoreCase = true)
-                    val streamAudioHint = state.selectedStream?.audioLangs?.trim()?.takeIf { it.isNotBlank() }
-                    val lang = if (isGeneric) {
-                        when {
-                            streamAudioHint != null -> streamAudioHint
-                            isDubServer -> "English"
-                            isSubServer -> "Japanese"
-                            else -> "Japanese"
-                        }
-                    } else {
-                        resolvedLang
-                    }
-                    val qualifier = extractTrackQualifier(fmt.label, lang) ?: if (isGeneric) {
-                        when {
-                            isDubServer -> "Dub"
-                            isSubServer -> "Sub"
-                            else -> null
-                        }
-                    } else {
-                        null
-                    }
-                    val channels = when (fmt.channelCount) {
-                        1 -> "Mono"
-                        2 -> "Stereo"
-                        6 -> "5.1"
-                        8 -> "7.1"
-                        else -> null
-                    }
-                    raw.add(
-                        ReAnimeRawAudio(
-                            id = "aud_${gIdx}_$i",
-                            group = g,
-                            idx = i,
-                            lang = lang,
-                            qualifier = qualifier,
-                            channelTag = channels,
-                            selected = g.isTrackSelected(i)
-                        )
-                    )
-                }
-            }
-        }
-        val countsByLang = raw.groupingBy { it.lang }.eachCount()
-        val seenByLang = mutableMapOf<String, Int>()
-        raw.map { entry ->
-            val ord = (seenByLang[entry.lang] ?: 0) + 1
-            seenByLang[entry.lang] = ord
-            val multiSameLang = (countsByLang[entry.lang] ?: 0) > 1
-            val detail = listOfNotNull(
-                entry.qualifier,
-                if (multiSameLang && entry.qualifier == null) "Track $ord" else null,
-                entry.channelTag
-            ).joinToString(" · ").ifBlank { null }
-            ReAnimeAudioTrackItem(
-                id = entry.id,
-                group = entry.group,
-                trackIndex = entry.idx,
-                languageName = entry.lang,
-                detailTag = detail,
-                isSelectedInPlayer = entry.selected
-            )
-        }
+        buildReAnimeAudioTracks(currentTracks, state)
     }
-
     val textTrackOptions = remember(currentTracks) {
-        val raw = mutableListOf<ReAnimeRawSub>()
-        for ((gIdx, g) in currentTracks.groups.withIndex()) {
-            if (g.type == C.TRACK_TYPE_TEXT) {
-                for (i in 0 until g.length) {
-                    val fmt = g.getTrackFormat(i)
-                    val lang = resolveTrackDisplayLanguage(fmt.language, fmt.label, raw.size + 1)
-                    val qualifier = extractTrackQualifier(fmt.label, lang)
-                    raw.add(
-                        ReAnimeRawSub(
-                            id = "sub_${gIdx}_$i",
-                            group = g,
-                            idx = i,
-                            lang = lang,
-                            qualifier = qualifier,
-                            isForced = (fmt.selectionFlags and C.SELECTION_FLAG_FORCED) != 0,
-                            isDefault = (fmt.selectionFlags and C.SELECTION_FLAG_DEFAULT) != 0,
-                            isSdh = (fmt.roleFlags and C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0 ||
-                                (fmt.roleFlags and C.ROLE_FLAG_CAPTION) != 0,
-                            isCommentary = (fmt.roleFlags and C.ROLE_FLAG_COMMENTARY) != 0,
-                            selected = g.isTrackSelected(i)
-                        )
-                    )
-                }
-            }
-        }
-        val countsByLang = raw.groupingBy { it.lang }.eachCount()
-        val seenByLang = mutableMapOf<String, Int>()
-        raw.map { entry ->
-            val ord = (seenByLang[entry.lang] ?: 0) + 1
-            seenByLang[entry.lang] = ord
-            val multiSameLang = (countsByLang[entry.lang] ?: 0) > 1
-            val roleTag = when {
-                entry.isForced -> "Forced"
-                entry.isSdh -> "CC"
-                entry.isCommentary -> "Commentary"
-                else -> null
-            }
-            val badge = when {
-                roleTag != null -> roleTag
-                entry.isDefault -> "Default"
-                else -> null
-            }
-            val note = when {
-                entry.qualifier != null && multiSameLang -> "${entry.qualifier} · Option $ord"
-                entry.qualifier != null -> entry.qualifier
-                multiSameLang && entry.isDefault -> "Option $ord · Main subtitles"
-                multiSameLang -> "Option $ord"
-                else -> null
-            }
-            ReAnimeSubtitleTrackItem(
-                id = entry.id,
-                group = entry.group,
-                trackIndex = entry.idx,
-                languageName = entry.lang,
-                subtitleNote = note,
-                badgeText = badge,
-                isSelectedInPlayer = entry.selected
-            )
-        }
+        buildReAnimeSubtitleTracks(currentTracks)
     }
 
-    val activeAudioTrackInfo = remember(audioTrackOptions, selectedAudioTrackId) {
-        audioTrackOptions.firstOrNull { selectedAudioTrackId != null && it.id == selectedAudioTrackId }
+    val activeAudioTrackInfo = remember(audioTrackOptions, playback.selectedAudioTrackId) {
+        audioTrackOptions.firstOrNull { playback.selectedAudioTrackId != null && it.id == playback.selectedAudioTrackId }
             ?: audioTrackOptions.firstOrNull { it.isSelectedInPlayer }
             ?: audioTrackOptions.firstOrNull()
     }
@@ -1602,10 +1635,10 @@ private fun EmbeddedAnimePlayer(
         }
     }
 
-    val activeSubTrackInfo = remember(textTrackOptions, selectedSubtitleTrackId, isSubtitlesEnabled) {
+    val activeSubTrackInfo = remember(textTrackOptions, playback.selectedSubtitleTrackId, isSubtitlesEnabled) {
         if (!isSubtitlesEnabled) null
         else {
-            textTrackOptions.firstOrNull { selectedSubtitleTrackId != null && it.id == selectedSubtitleTrackId }
+            textTrackOptions.firstOrNull { playback.selectedSubtitleTrackId != null && it.id == playback.selectedSubtitleTrackId }
                 ?: textTrackOptions.firstOrNull { it.isSelectedInPlayer }
                 ?: textTrackOptions.firstOrNull()
         }
@@ -1670,7 +1703,7 @@ private fun EmbeddedAnimePlayer(
                         val maxDur = maxOf(0L, exoPlayer.duration)
                         val target = if (maxDur > 0L) minOf(maxDur, exoPlayer.currentPosition + step * 1000L) else exoPlayer.currentPosition + step * 1000L
                         exoPlayer.seekTo(target)
-                        currentPositionMs = target
+                        playback.currentPositionMs = target
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastForwardTime >= 700L) {
@@ -1686,7 +1719,7 @@ private fun EmbeddedAnimePlayer(
                         showForwardIndicator = false
                         val target = maxOf(0L, exoPlayer.currentPosition - step * 1000L)
                         exoPlayer.seekTo(target)
-                        currentPositionMs = target
+                        playback.currentPositionMs = target
                         coroutineScope.launch {
                             delay(750L)
                             if (System.currentTimeMillis() - lastRewindTime >= 700L) {
@@ -1906,7 +1939,7 @@ private fun EmbeddedAnimePlayer(
             )
         }
 
-        if (showPlayerBackdrop && !isPlaying && !isBuffering && currentPositionMs == 0L && !state.isLoadingPlayback && state.playbackError == null && !state.isWebEmbedMode) {
+        if (showPlayerBackdrop && !isPlaying && !isBuffering && playback.currentPositionMs == 0L && !state.isLoadingPlayback && state.playbackError == null && !state.isWebEmbedMode) {
             val previewPoster = state.currentPlayingEpisodeObj?.thumbnailUrl ?: details.bannerUrl ?: details.posterUrl
             if (!previewPoster.isNullOrBlank()) {
                 AsyncImage(
@@ -2180,24 +2213,24 @@ private fun EmbeddedAnimePlayer(
                 onToggleMute = { isMuted = !isMuted },
                 isSubtitlesEnabled = isSubtitlesEnabled,
                 playbackSpeed = playbackSpeed,
-                currentPositionMs = if (castState.isCasting) castState.remotePositionMs else currentPositionMs,
-                durationMs = if (castState.isCasting) castState.remoteDurationMs else durationMs,
-                bufferedPositionMs = if (castState.isCasting) 0L else bufferedPositionMs,
-                isDraggingSlider = isDraggingSlider,
-                sliderDragPosition = sliderDragPosition,
+                currentPositionMs = if (castState.isCasting) castState.remotePositionMs else playback.currentPositionMs,
+                durationMs = if (castState.isCasting) castState.remoteDurationMs else playback.durationMs,
+                bufferedPositionMs = if (castState.isCasting) 0L else playback.bufferedPositionMs,
+                isDraggingSlider = playback.isDraggingSlider,
+                sliderDragPosition = playback.sliderDragPosition,
                 onSliderDragChange = { pos ->
-                    isDraggingSlider = true
-                    sliderDragPosition = pos
+                    playback.isDraggingSlider = true
+                    playback.sliderDragPosition = pos
                 },
                 onSliderDragFinished = {
                     if (castState.isCasting) {
-                        castManager.seekTo(sliderDragPosition)
+                        castManager.seekTo(playback.sliderDragPosition)
                     } else {
-                        exoPlayer.seekTo(sliderDragPosition)
-                        currentPositionMs = sliderDragPosition
+                        exoPlayer.seekTo(playback.sliderDragPosition)
+                        playback.currentPositionMs = playback.sliderDragPosition
                     }
-                    isDraggingSlider = false
-                    onUpdateProgress(sliderDragPosition, if (castState.isCasting) castState.remoteDurationMs else durationMs)
+                    playback.isDraggingSlider = false
+                    onUpdateProgress(playback.sliderDragPosition, if (castState.isCasting) castState.remoteDurationMs else playback.durationMs, false)
                 },
                 epPadded = epPadded,
                 currentEpTitle = currentEpTitle,
@@ -2392,10 +2425,10 @@ private fun EmbeddedAnimePlayer(
             option = resizeOptions[resizeModeIndex % resizeOptions.size]
         )
 
-        val livePosForNext = if (isDraggingSlider) sliderDragPosition else currentPositionMs
-        val isNearEpisodeEnd = durationMs > 0L && (
-            (durationMs - livePosForNext) <= 45_000L ||
-            (durationMs > 60_000L && livePosForNext >= (durationMs * 0.95f).toLong())
+        val livePosForNext = if (playback.isDraggingSlider) playback.sliderDragPosition else playback.currentPositionMs
+        val isNearEpisodeEnd = playback.durationMs > 0L && (
+            (playback.durationMs - livePosForNext) <= 45_000L ||
+            (playback.durationMs > 60_000L && livePosForNext >= (playback.durationMs * 0.95f).toLong())
         )
         val showUpNextPill = !state.isWebEmbedMode &&
             !state.isLoadingPlayback &&
@@ -2466,16 +2499,16 @@ private fun EmbeddedAnimePlayer(
                     onSkip = {
                         if (seg.type == MediaSegmentType.CREDITS && state.hasNextEpisode && seg.endMs == null) {
                             hasHandledPlaybackEnd = true
-                            val finalDur = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: durationMs
-                            if (finalDur > 0L) onUpdateProgress(finalDur, finalDur)
+                            val finalDur = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: playback.durationMs
+                            if (finalDur > 0L) onUpdateProgress(finalDur, finalDur, false)
                             onDismissSkipSegment()
                             onNextEpisode()
                         } else {
-                            val liveDuration = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: durationMs
+                            val liveDuration = maxOf(0L, exoPlayer.duration).takeIf { it > 0L } ?: playback.durationMs
                             val target = seg.targetPosition(liveDuration)
                             exoPlayer.seekTo(target)
-                            currentPositionMs = target
-                            onUpdateProgress(target, liveDuration)
+                            playback.currentPositionMs = target
+                            onUpdateProgress(target, liveDuration, false)
                             onDismissSkipSegment()
                         }
                     },
@@ -2521,7 +2554,7 @@ private fun EmbeddedAnimePlayer(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
                             exoPlayer.seekTo(0L)
-                            currentPositionMs = 0L
+                            playback.currentPositionMs = 0L
                             onClearResumeNotice()
                         }
                     )
@@ -2584,7 +2617,7 @@ private fun EmbeddedAnimePlayer(
                     appPrefs.setPreferredSubtitleLanguage(lang)
                     if (lang.equals("None", ignoreCase = true)) {
                         isSubtitlesEnabled = false
-                        selectedSubtitleTrackId = null
+                        playback.selectedSubtitleTrackId = null
                     }
                 }
             )
@@ -2629,7 +2662,7 @@ private fun EmbeddedAnimePlayer(
                 audioTrackOptions = audioTrackOptions,
                 activeAudioTrackInfo = activeAudioTrackInfo,
                 isDualAudioStream = isDualAudioStream,
-                onSelectAudioTrack = { selectedAudioTrackId = it.id },
+                onSelectAudioTrack = { playback.selectedAudioTrackId = it.id },
                 onSwitchServer = onSwitchServer,
                 onDismiss = { showAudioDrawer = false }
             )
@@ -2643,11 +2676,11 @@ private fun EmbeddedAnimePlayer(
                 activeSubTrackInfo = activeSubTrackInfo,
                 onDisableSubtitles = {
                     isSubtitlesEnabled = false
-                    selectedSubtitleTrackId = "off"
+                    playback.selectedSubtitleTrackId = "off"
                 },
                 onSelectSubtitleTrack = { item ->
                     isSubtitlesEnabled = true
-                    selectedSubtitleTrackId = item.id
+                    playback.selectedSubtitleTrackId = item.id
                 },
                 onEnableDefaultSubtitle = { isSubtitlesEnabled = true },
                 onDismiss = { showSubtitleDrawer = false }
@@ -2690,7 +2723,7 @@ private fun EmbeddedAnimePlayer(
             audioTrackOptions = audioTrackOptions,
             activeAudioTrackInfo = activeAudioTrackInfo,
             isDualAudioStream = isDualAudioStream,
-            onSelectAudioTrack = { selectedAudioTrackId = it.id },
+            onSelectAudioTrack = { playback.selectedAudioTrackId = it.id },
             onSwitchServer = onSwitchServer,
             onDismiss = { showAudioDrawer = false }
         )
@@ -2704,11 +2737,11 @@ private fun EmbeddedAnimePlayer(
             activeSubTrackInfo = activeSubTrackInfo,
             onDisableSubtitles = {
                 isSubtitlesEnabled = false
-                selectedSubtitleTrackId = "off"
+                playback.selectedSubtitleTrackId = "off"
             },
             onSelectSubtitleTrack = { item ->
                 isSubtitlesEnabled = true
-                selectedSubtitleTrackId = item.id
+                playback.selectedSubtitleTrackId = item.id
             },
             onEnableDefaultSubtitle = { isSubtitlesEnabled = true },
             onDismiss = { showSubtitleDrawer = false }
@@ -3204,10 +3237,11 @@ private fun ReAnimeDetailsSkeleton(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun AnimeDetailsHeader(
     details: ReAnimeAnimeDetails,
-    accent: Color
+    tracking: AnimeTracking
 ) {
     var expandedOverview by remember { mutableStateOf(false) }
 
@@ -3264,13 +3298,15 @@ private fun AnimeDetailsHeader(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (details.score != null && details.score > 0) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.CenterVertically)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(LimeActive.copy(alpha = 0.2f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -3284,29 +3320,17 @@ private fun AnimeDetailsHeader(
                         }
                     }
 
-                    if (!details.year.isNullOrBlank()) {
-                        Text(
-                            text = details.year,
-                            color = TextSecondary,
-                            fontSize = 11.sp
-                        )
-                        Text(text = "•", color = TextMuted, fontSize = 10.sp)
-                    }
-
                     Text(
-                        text = details.format,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    Text(text = "•", color = TextMuted, fontSize = 10.sp)
-
-                    Text(
-                        text = "${details.episodesTotal} Eps",
+                        text = listOfNotNull(
+                            details.year?.takeIf { it.isNotBlank() },
+                            details.format.takeIf { it.isNotBlank() },
+                            "${details.episodesTotal} Eps"
+                        ).joinToString("  ·  "),
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         color = TextSecondary,
                         fontSize = 11.sp
                     )
+                    AnimeTrackerBadge(tracking, LimeActive)
                 }
 
                 if (details.genres.isNotEmpty()) {
@@ -3428,6 +3452,7 @@ private fun AnimeSeasonsRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun EpisodesHeaderAndControls(
     state: ReAnimeDetailsUiState,
@@ -3444,15 +3469,15 @@ private fun EpisodesHeaderAndControls(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.align(Alignment.CenterVertically),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "Episodes",
@@ -3739,6 +3764,7 @@ private fun EpisodeSearchBar(
 @Composable
 private fun EpisodesGridSection(
     episodes: List<ReAnimeEpisode>,
+    watched: Set<Int>,
     currentPlayingEp: Int?,
     onEpisodeClick: (ReAnimeEpisode) -> Unit
 ) {
@@ -3789,6 +3815,13 @@ private fun EpisodesGridSection(
                     fontSize = 11.5.sp,
                     fontWeight = if (isPlaying || isFiller) FontWeight.Bold else FontWeight.Medium
                 )
+                if (ep.episodeNumber in watched) {
+                    Icon(
+                        Icons.Default.Check, "Watched",
+                        Modifier.align(Alignment.TopEnd).padding(1.dp).size(11.dp),
+                        tint = if (isPlaying) Color.Black else LimeActive
+                    )
+                }
             }
         }
     }
@@ -3797,6 +3830,7 @@ private fun EpisodesGridSection(
 @Composable
 private fun EpisodeListItem(
     episode: ReAnimeEpisode,
+    watched: Boolean,
     isPlaying: Boolean,
     accent: Color,
     onClick: () -> Unit
@@ -3859,6 +3893,15 @@ private fun EpisodeListItem(
                     color = Color.White,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
+                )
+            }
+            if (watched) {
+                Icon(
+                    Icons.Default.Check, "Watched",
+                    Modifier.align(Alignment.TopEnd).padding(3.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(50))
+                        .padding(2.dp).size(14.dp),
+                    tint = LimeActive
                 )
             }
         }

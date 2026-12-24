@@ -23,9 +23,15 @@ import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
 import com.sumanonline.sumanmovies.data.remote.vegamoviez.VegaMoviezMobileClient
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
+import com.sumanonline.sumanmovies.data.remote.anilist.AniListAuthManager
+import com.sumanonline.sumanmovies.data.remote.anilist.AniListTrackerApi
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import com.sumanonline.sumanmovies.data.repository.PlaybackResolver
 import com.sumanonline.sumanmovies.data.repository.ServerSelectionManager
+import com.sumanonline.sumanmovies.data.tracker.FirestoreTrackerSyncManager
+import com.sumanonline.sumanmovies.data.tracker.PlaybackTrackingCoordinator
+import com.sumanonline.sumanmovies.data.tracker.TrackerPreferencesManager
+import com.sumanonline.sumanmovies.data.tracker.TrackerRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -89,6 +95,24 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
         private set
 
     lateinit var mediaRepository: MediaRepository
+        private set
+
+    lateinit var trackerPreferencesManager: TrackerPreferencesManager
+        private set
+
+    lateinit var aniListAuthManager: AniListAuthManager
+        private set
+
+    lateinit var aniListTrackerApi: AniListTrackerApi
+        private set
+
+    lateinit var trackerRepository: TrackerRepository
+        private set
+
+    lateinit var firestoreTrackerSyncManager: FirestoreTrackerSyncManager
+        private set
+
+    lateinit var playbackTrackingCoordinator: PlaybackTrackingCoordinator
         private set
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -182,6 +206,32 @@ class SumanMoviesApp : Application(), ImageLoaderFactory {
             userSyncManager = userSyncManager,
             preferencesManager = preferencesManager
         )
+        trackerPreferencesManager = TrackerPreferencesManager(this)
+        aniListAuthManager = AniListAuthManager(this)
+        appScope.launch(Dispatchers.IO) {
+            aniListAuthManager.fetchClientIdFromBackend()
+        }
+        aniListTrackerApi = AniListTrackerApi()
+        firestoreTrackerSyncManager = FirestoreTrackerSyncManager(
+            trackerDao = database.trackerDao(),
+            googleAuthManager = googleAuthManager
+        )
+        trackerRepository = TrackerRepository(
+            trackerDao = database.trackerDao(),
+            watchHistoryDao = database.watchHistoryDao(),
+            tmdbRepository = tmdbRepository,
+            aniListApi = aniListTrackerApi,
+            aniListAuthManager = aniListAuthManager,
+            googleAuthManager = googleAuthManager,
+            preferencesManager = trackerPreferencesManager,
+            cloudSync = firestoreTrackerSyncManager
+        )
+        playbackTrackingCoordinator = PlaybackTrackingCoordinator(trackerRepository)
+        appScope.launch {
+            trackerPreferencesManager.state.collectLatest {
+                com.sumanonline.sumanmovies.data.tracker.TrackerReleaseJob.schedule(this@SumanMoviesApp)
+            }
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

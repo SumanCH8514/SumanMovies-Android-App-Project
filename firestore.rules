@@ -225,6 +225,78 @@ service cloud.firestore {
                 && request.resource.data.status in ['active', 'revoked']));
     }
 
+    function isValidTrackerEntry(userId) {
+      return uidMatches(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'id', 'canonicalKey', 'category', 'mediaFormat',
+          'tmdbId', 'anilistId', 'malId', 'imdbId',
+          'title', 'originalTitle', 'posterUrl', 'backdropUrl', 'overview',
+          'genresCsv', 'releaseYear', 'releaseDate', 'airingStatus', 'runtimeMinutes',
+          'status', 'inWatchlist', 'totalSeasons', 'totalEpisodes', 'releasedEpisodes',
+          'watchedEpisodes', 'currentSeason', 'currentEpisode', 'progressPercent',
+          'watchedDurationMs', 'totalDurationMs', 'personalRating', 'notes',
+          'startDateMs', 'completedDateMs', 'lastWatchedAtMs', 'rewatchCount',
+          'anilistEntryId', 'syncStatus', 'nextAiringEpisode', 'nextAiringAtMs',
+          'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'id', 'canonicalKey', 'category', 'title',
+          'status', 'inWatchlist', 'updatedAt'
+        ])
+        && validStr('id', 1, 200)
+        && validStr('canonicalKey', 1, 300)
+        && request.resource.data.category is string
+        && request.resource.data.category in ['MOVIE', 'SERIES', 'ANIME']
+        && validOptStr('mediaFormat', 40)
+        && (!('tmdbId' in request.resource.data) || validNonNegNum('tmdbId'))
+        && (!('anilistId' in request.resource.data) || validNonNegNum('anilistId'))
+        && (!('malId' in request.resource.data) || validNonNegNum('malId'))
+        && validOptStr('imdbId', 40)
+        && validStr('title', 1, 300)
+        && validOptStr('originalTitle', 300)
+        && validOptStr('posterUrl', 1000)
+        && validOptStr('backdropUrl', 1000)
+        && validOptStr('overview', 4000)
+        && validOptStr('genresCsv', 400)
+        && validOptStr('releaseYear', 16)
+        && validOptStr('releaseDate', 40)
+        && validOptStr('airingStatus', 40)
+        && (!('runtimeMinutes' in request.resource.data) || validNonNegNum('runtimeMinutes'))
+        && request.resource.data.status is string
+        && request.resource.data.status in [
+          'WATCHLIST', 'PLANNING', 'WATCHING', 'CAUGHT_UP',
+          'COMPLETED', 'ON_HOLD', 'PAUSED', 'DROPPED', 'REWATCHING'
+        ]
+        && request.resource.data.inWatchlist is bool
+        && (!('totalSeasons' in request.resource.data) || validNonNegNum('totalSeasons'))
+        && (!('totalEpisodes' in request.resource.data) || validNonNegNum('totalEpisodes'))
+        && (!('releasedEpisodes' in request.resource.data) || validNonNegNum('releasedEpisodes'))
+        && (!('watchedEpisodes' in request.resource.data) || validNonNegNum('watchedEpisodes'))
+        && (!('currentSeason' in request.resource.data) || validNonNegNum('currentSeason'))
+        && (!('currentEpisode' in request.resource.data) || validNonNegNum('currentEpisode'))
+        && (!('progressPercent' in request.resource.data)
+            || (request.resource.data.progressPercent is number
+                && request.resource.data.progressPercent >= 0
+                && request.resource.data.progressPercent <= 100))
+        && (!('watchedDurationMs' in request.resource.data) || validNonNegNum('watchedDurationMs'))
+        && (!('totalDurationMs' in request.resource.data) || validNonNegNum('totalDurationMs'))
+        && (!('personalRating' in request.resource.data)
+            || (request.resource.data.personalRating is number
+                && request.resource.data.personalRating >= 0
+                && request.resource.data.personalRating <= 10))
+        && validOptStr('notes', 4000)
+        && (!('startDateMs' in request.resource.data) || validNonNegNum('startDateMs'))
+        && (!('completedDateMs' in request.resource.data) || validNonNegNum('completedDateMs'))
+        && (!('lastWatchedAtMs' in request.resource.data) || validNonNegNum('lastWatchedAtMs'))
+        && (!('rewatchCount' in request.resource.data) || validNonNegNum('rewatchCount'))
+        && (!('anilistEntryId' in request.resource.data) || validNonNegNum('anilistEntryId'))
+        && validOptStr('syncStatus', 24)
+        && (!('nextAiringEpisode' in request.resource.data) || validNonNegNum('nextAiringEpisode'))
+        && (!('nextAiringAtMs' in request.resource.data) || validNonNegNum('nextAiringAtMs'))
+        && (!('createdAt' in request.resource.data) || validNonNegNum('createdAt'))
+        && validNonNegNum('updatedAt');
+    }
+
     function isValidTvLoginSessionCreate(sessionId) {
       return request.resource.data.keys().hasOnly([
           'sessionId', 'code', 'status', 'deviceName', 'createdAt', 'expiresAtMs'
@@ -332,6 +404,13 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidLinkedDevice(userId);
         allow update: if isOwner(userId) && uidImmutable() && isValidLinkedDevice(userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /tracker_entries/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidTrackerEntry(userId);
+        allow update: if isOwner(userId) && uidImmutable() && isValidTrackerEntry(userId);
         allow delete: if isOwner(userId);
       }
     }

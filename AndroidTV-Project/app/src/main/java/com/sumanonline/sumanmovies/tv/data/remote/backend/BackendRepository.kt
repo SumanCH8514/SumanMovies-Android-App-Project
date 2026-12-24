@@ -14,7 +14,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
-class BackendRepository(baseUrl: String = "https://api.moviebox.sumanonline.com/") {
+class BackendRepository(baseUrl: String = "https://api.sumanmovies.sumanonline.com/") {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

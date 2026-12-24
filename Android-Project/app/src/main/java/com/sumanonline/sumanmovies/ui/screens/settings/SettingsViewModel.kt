@@ -12,13 +12,21 @@ import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateInfo
 import com.sumanonline.sumanmovies.data.remote.update.AppUpdateManager
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+
+enum class CleanupAction { CACHE, SEARCH, WATCH }
+enum class CleanupPhase { RUNNING, DONE, FAILED }
+data class CleanupStatus(val action: CleanupAction, val phase: CleanupPhase)
 
 data class SettingsUiState(
     val autoPlayNextEpisode: Boolean = true,
@@ -38,8 +46,8 @@ data class SettingsUiState(
     val directPlayerProvider: StreamingServer? = null,
     val directDownloadProvider: StreamingServer? = null,
     val downloadsFolder: String = "Movies/SumanMovies",
-    val downloadStorage: String = "0 B",
-    val cacheSize: String = "0 B",
+    val downloadStorage: String = "…",
+    val cacheSize: String = "…",
     val isCheckingForUpdates: Boolean = false,
     val updateInfo: AppUpdateInfo? = null,
     val updateDownloadEntityId: String? = null,
@@ -51,8 +59,7 @@ data class SettingsUiState(
     val showAudioLanguageDialog: Boolean = false,
     val showPlaybackSpeedDialog: Boolean = false,
     val showSeekDurationDialog: Boolean = false,
-    val showClearSearchHistoryDialog: Boolean = false,
-    val showClearWatchHistoryDialog: Boolean = false,
+    val cleanup: CleanupStatus? = null,
     val showDownloadQualityDialog: Boolean = false,
     val userToastMessage: String? = null
 )
@@ -80,9 +87,7 @@ class SettingsViewModel(
             autoDeleteWatchedDownloads = preferencesManager.autoDeleteWatchedDownloads.value,
             wifiOnly = preferencesManager.wifiOnly.value,
             directPlayerProvider = preferencesManager.directPlayerProvider.value,
-            directDownloadProvider = preferencesManager.directDownloadProvider.value,
-            cacheSize = preferencesManager.formatBytes(preferencesManager.calculateCacheSizeBytes()),
-            downloadStorage = preferencesManager.formatBytes(preferencesManager.calculateDownloadStorageBytes())
+            directDownloadProvider = preferencesManager.directDownloadProvider.value
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -93,16 +98,19 @@ class SettingsViewModel(
                 _uiState.value = _uiState.value.copy(autoDeleteWatchedDownloads = enabled)
             }
         }
-        refreshStorageMetrics()
     }
 
+    private var metricsJob: Job? = null
+
     fun refreshStorageMetrics() {
-        val cache = preferencesManager.formatBytes(preferencesManager.calculateCacheSizeBytes())
-        val downloads = preferencesManager.formatBytes(preferencesManager.calculateDownloadStorageBytes())
-        _uiState.value = _uiState.value.copy(
-            cacheSize = cache,
-            downloadStorage = downloads
-        )
+        metricsJob?.cancel()
+        metricsJob = viewModelScope.launch {
+            val (cache, downloads) = withContext(Dispatchers.IO) {
+                preferencesManager.formatBytes(preferencesManager.calculateCacheSizeBytes()) to
+                    preferencesManager.formatBytes(preferencesManager.calculateDownloadStorageBytes())
+            }
+            _uiState.value = _uiState.value.copy(cacheSize = cache, downloadStorage = downloads)
+        }
     }
 
     fun toggleAutoPlay() {
@@ -215,14 +223,6 @@ class SettingsViewModel(
         _uiState.value = _uiState.value.copy(showSeekDurationDialog = show)
     }
 
-    fun setShowClearSearchHistoryDialog(show: Boolean) {
-        _uiState.value = _uiState.value.copy(showClearSearchHistoryDialog = show)
-    }
-
-    fun setShowClearWatchHistoryDialog(show: Boolean) {
-        _uiState.value = _uiState.value.copy(showClearWatchHistoryDialog = show)
-    }
-
     fun setShowDownloadQualityDialog(show: Boolean) {
         _uiState.value = _uiState.value.copy(showDownloadQualityDialog = show)
     }
@@ -237,29 +237,37 @@ class SettingsViewModel(
         _uiState.value = _uiState.value.copy(directDownloadProvider = provider)
     }
 
-    fun clearImageCache() {
-        preferencesManager.clearCache()
-        refreshStorageMetrics()
-        _uiState.value = _uiState.value.copy(
-            userToastMessage = "Cache cleaned successfully"
-        )
-    }
+    private var cleanupJob: Job? = null
 
-    fun confirmClearSearchHistory() {
-        repository.clearSearchHistory()
-        _uiState.value = _uiState.value.copy(
-            showClearSearchHistoryDialog = false,
-            userToastMessage = "Search history cleared"
-        )
-    }
-
-    fun confirmClearWatchHistory() {
-        viewModelScope.launch {
-            repository.clearHistory()
-            _uiState.value = _uiState.value.copy(
-                showClearWatchHistoryDialog = false,
-                userToastMessage = "Watch history cleared"
-            )
+    fun clearData(action: CleanupAction) {
+        if (_uiState.value.cleanup?.phase == CleanupPhase.RUNNING) return
+        cleanupJob?.cancel()
+        _uiState.value = _uiState.value.copy(cleanup = CleanupStatus(action, CleanupPhase.RUNNING))
+        cleanupJob = viewModelScope.launch {
+            val success = try {
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        CleanupAction.CACHE -> preferencesManager.clearCache()
+                        CleanupAction.SEARCH -> {
+                            repository.clearSearchHistory()
+                            true
+                        }
+                        CleanupAction.WATCH -> {
+                            repository.clearHistory()
+                            true
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (action == CleanupAction.CACHE) refreshStorageMetrics()
+            val phase = if (success) CleanupPhase.DONE else CleanupPhase.FAILED
+            _uiState.value = _uiState.value.copy(cleanup = CleanupStatus(action, phase))
+            delay(if (success) 2500L else 5000L)
+            _uiState.value = _uiState.value.copy(cleanup = null)
         }
     }
 

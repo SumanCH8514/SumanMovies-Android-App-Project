@@ -143,6 +143,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val isCastPickerOpen: StateFlow<Boolean> = _isCastPickerOpen.asStateFlow()
     private val app = application as SumanMoviesApp
     private val repository = app.mediaRepository
+    private val trackerSession = app.playbackTrackingCoordinator.PlayerSession()
     private val connectivityObserver = NetworkConnectivityObserver(application)
     val thumbnailRepository = ThumbnailRepository(application)
     val thumbnailPreviewManager = ThumbnailPreviewManager(viewModelScope, thumbnailRepository)
@@ -811,6 +812,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             var lastHandledStreamKey: String? = null
 
             playerManager.playbackState.collectLatest { state ->
+                val video = _uiState.value
+                val source = video.currentStream
+                if (source != null) {
+                    val offline = source.provider.equals("offline", true) || source.url.startsWith("/") ||
+                        source.url.startsWith("file:") || source.url.startsWith("content:")
+                    trackerSession.sample(
+                        com.sumanonline.sumanmovies.data.tracker.PlaybackTrackingCoordinator.Source(
+                            video.selectedServer.name, video.mediaId, video.mediaTitle, video.mediaType,
+                            video.tmdbId?.takeIf { it > 0 && video.mediaType != MediaType.ANIME },
+                            if (video.mediaType != MediaType.ANIME) null else when {
+                                video.mediaId.startsWith("anilist:") -> video.mediaId.substringAfter(':').toIntOrNull()
+                                video.mediaId.startsWith("reanime:") -> video.mediaId.substringAfter(':')
+                                    .substringBefore(':', "").toIntOrNull()
+                                else -> null
+                            }?.takeIf { it > 0 },
+                            video.seasonNumber, video.episodeNumber, offline, video.posterUrl
+                        ), state.currentPositionMs, state.durationMs, state.isPlaying && !state.isBuffering
+                    )
+                }
                 if ((state.isPlaying || state.durationMs > 0) && !state.isBuffering && _uiState.value.loadingStageText != null) {
                     _uiState.value = _uiState.value.copy(loadingStageText = null)
                 }
@@ -3124,6 +3144,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        trackerSession.finish()
         super.onCleared()
         nextEpisodePrefetchDeferred?.cancel()
         prefetchJob?.cancel()

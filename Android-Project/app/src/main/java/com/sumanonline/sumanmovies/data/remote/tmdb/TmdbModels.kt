@@ -96,6 +96,7 @@ data class TmdbImagesDto(
 
 data class TmdbMovieDetailsDto(
     val id: Int,
+    @SerializedName("last_episode_to_air") val lastEpisodeToAir: TmdbEpisodeDto? = null,
     val title: String?,
     val name: String?,
     @SerializedName("original_title") val originalTitle: String? = null,
