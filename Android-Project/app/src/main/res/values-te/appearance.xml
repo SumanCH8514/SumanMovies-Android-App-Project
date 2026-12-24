@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">రూపం మరియు థీమ్‌లు</string>
+    <string name="ap_back">వెనుకకు</string>
+    <string name="ap_preview">ప్రత్యక్ష ప్రివ్యూ</string>
+    <string name="ap_stream">స్ట్రీమ్ లింక్‌లు</string>
+    <string name="ap_palette">థీమ్ రంగులు</string>
+    <string name="ap_display">డిస్‌ప్లే</string>
+    <string name="ap_amoled">AMOLED నలుపు</string>
+    <string name="ap_black_hint">పూర్తి నలుపు నేపథ్యాన్ని వాడండి</string>
+    <string name="ap_language">యాప్ భాష</string>
+    <string name="ap_bottom">కింది బార్ శైలి</string>
+    <string name="ap_labels">లేబుల్‌లు చూపు</string>
+    <string name="ap_visual">దృశ్య ప్రభావాలు</string>
+    <string name="ap_glass">మసక మరియు గాజు</string>
+    <string name="ap_glass_hint">మసక నేపథ్యం మరియు గాజు బార్‌లు</string>
+    <string name="ap_depth">కార్డ్ 3D లోతు</string>
+    <string name="ap_depth_hint">పోస్టర్‌లపై 3D నీడ మరియు మెరుపు</string>
+    <string name="ap_aurora">అరోరా నేపథ్యం</string>
+    <string name="ap_aurora_hint">నేపథ్యంలో కదిలే రంగుల కాంతి</string>
+    <string name="ap_motion">చలనం మరియు థీమ్</string>
+    <string name="ap_speed">యానిమేషన్ వేగం</string>
+    <string name="ap_off">ఆఫ్</string>
+    <string name="ap_fast">వేగం</string>
+    <string name="ap_normal">సాధారణం</string>
+    <string name="ap_smooth">మృదువు</string>
+    <string name="ap_theme">AMOLED ఆఫ్‌లో ఉన్నప్పుడు థీమ్</string>
+    <string name="ap_system">సిస్టమ్</string>
+    <string name="ap_dark">చీకటి</string>
+    <string name="ap_light">వెలుగు</string>
+    <string name="ap_default">సిస్టమ్ డిఫాల్ట్</string>
+    <string name="ap_classic">క్లాసిక్</string>
+    <string name="ap_floating">తేలియాడే</string>
+    <string name="ap_glow_on">కాంతి ఆన్</string>
+    <string name="ap_glow_off">కాంతి ఆఫ్</string>
+    <string name="ap_close">మూసివేయి</string>
+    <string name="ap_apply">వర్తించు</string>
+</resources>

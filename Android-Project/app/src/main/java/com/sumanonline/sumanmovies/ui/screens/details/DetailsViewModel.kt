@@ -1,7 +1,5 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -26,6 +24,8 @@ import com.sumanonline.sumanmovies.data.remote.nxsha.NxshaLinkExtractor
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -391,6 +391,8 @@ class DetailsViewModel(
     }
 
     fun selectDownloadServer(server: StreamingServer) {
+        qualityJob?.cancel()
+        _uiState.update { it.copy(isQualityModalLoading = false) }
         _uiState.value = _uiState.value.copy(
             qualityModalServer = server
         )
@@ -415,59 +417,92 @@ class DetailsViewModel(
         }
     }
 
+    private var qualityJob: Job? = null
+    private var streamPlayJob: Job? = null
+
     fun closeQualityModal() {
-        _uiState.value = _uiState.value.copy(showQualityModal = false)
+        qualityJob?.cancel()
+        streamPlayJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showQualityModal = false,
+                showNxshaVerification = false,
+                isQualityModalLoading = false,
+                resolvingStreamUrl = if (it.qualityModalMode == QualityModalMode.STREAM) null else it.resolvingStreamUrl
+            )
+        }
     }
 
     fun fetchRealtimeQualities(server: StreamingServer, forceRefresh: Boolean = false) {
-        val d = _uiState.value.details ?: return
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isQualityModalLoading = true)
-            val isMovie = d.mediaType == MediaType.MOVIE
-            val actualSeason = if (isMovie) 0 else _uiState.value.selectedSeason
-            val actualEpisode = if (isMovie) 0 else _uiState.value.episodes.firstOrNull()?.episodeNumber ?: 1
-            val yr = d.year ?: d.releaseDate?.take(4)
-
-            if (server == StreamingServer.NXSHA) {
-                val tmdbId = d.tmdbId ?: repository.resolveTmdbId(mediaId, d.title, d.mediaType, yr)
-                if (tmdbId == null) {
-                    _uiState.update { state ->
-                        val updated = state.serverStates.toMutableMap()
-                        updated[StreamingServer.NXSHA] = ServerState(
-                            server = StreamingServer.NXSHA,
-                            status = ServerAvailability.NOT_FOUND,
-                            errorMessage = "TMDB ID not available for Nxsha."
-                        )
-                        state.copy(serverStates = updated, isQualityModalLoading = false)
-                    }
-                } else {
-                    val url = NxshaLinkExtractor.buildUrl(tmdbId, d.mediaType, actualSeason, actualEpisode)
-                    _uiState.update {
-                        it.copy(
-                            showNxshaVerification = true,
-                            nxshaTargetUrl = url,
-                            isQualityModalLoading = false
-                        )
-                    }
+        val details = _uiState.value.details ?: return
+        qualityJob?.cancel()
+        _uiState.update { it.copy(isQualityModalLoading = true) }
+        qualityJob = viewModelScope.launch {
+            try {
+                loadQualities(details, server, forceRefresh)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                _uiState.update { state ->
+                    val failure = ServerState(server, ServerAvailability.OFFLINE,
+                        errorMessage = "Couldn’t load links from ${server.displayName}. Please retry.")
+                    state.copy(
+                        serverStates = state.serverStates + (server to failure),
+                        isQualityModalLoading = false
+                    )
                 }
-                return@launch
             }
+        }
+    }
 
-            val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
-            val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, forceRefresh, absEp)
-            _uiState.update { state ->
-                val updated = state.serverStates.toMutableMap()
-                updated[server] = resolved
-                state.copy(
-                    serverStates = updated,
-                    availableStreams = if (state.selectedServer == server && resolved.status == ServerAvailability.AVAILABLE) {
-                        resolved.streams
-                    } else {
-                        state.availableStreams
-                    },
-                    isQualityModalLoading = false
-                )
+    private suspend fun loadQualities(d: MediaDetails, server: StreamingServer, forceRefresh: Boolean) {
+        val isMovie = d.mediaType == MediaType.MOVIE
+        val actualSeason = if (isMovie) 0 else _uiState.value.selectedSeason
+        val actualEpisode = if (isMovie) 0 else _uiState.value.episodes.firstOrNull()?.episodeNumber ?: 1
+        val yr = d.year ?: d.releaseDate?.take(4)
+
+        if (server == StreamingServer.NXSHA) {
+            val tmdbId = d.tmdbId ?: repository.resolveTmdbId(mediaId, d.title, d.mediaType, yr)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (tmdbId == null) {
+                _uiState.update { state ->
+                    val updated = state.serverStates.toMutableMap()
+                    updated[StreamingServer.NXSHA] = ServerState(
+                        server = StreamingServer.NXSHA,
+                        status = ServerAvailability.NOT_FOUND,
+                        errorMessage = "TMDB ID not available for Nxsha."
+                    )
+                    state.copy(serverStates = updated, isQualityModalLoading = false)
+                }
+            } else {
+                val url = NxshaLinkExtractor.buildUrl(tmdbId, d.mediaType, actualSeason, actualEpisode)
+                _uiState.update {
+                    it.copy(
+                        showNxshaVerification = true,
+                        nxshaTargetUrl = url,
+                        isQualityModalLoading = false
+                    )
+                }
             }
+            return
+        }
+
+        val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
+        val resolved = repository.resolveServer(server, d.title, actualSeason, actualEpisode, mediaId, yr, forceRefresh, absEp)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        _uiState.update { state ->
+            val updated = state.serverStates.toMutableMap()
+            updated[server] = resolved
+            state.copy(
+                serverStates = updated,
+                availableStreams = if (state.selectedServer == server && resolved.status == ServerAvailability.AVAILABLE) {
+                    resolved.streams
+                } else {
+                    state.availableStreams
+                },
+                isQualityModalLoading = false
+            )
         }
     }
 
@@ -478,12 +513,13 @@ class DetailsViewModel(
                 isQualityModalLoading = true
             )
         }
-        viewModelScope.launch {
+        qualityJob = viewModelScope.launch {
             val verifiedStreams = try {
                 repository.filterValidPixelDrainStreams(streams)
             } catch (_: Exception) {
                 streams
             }
+            ensureActive()
             _uiState.update { state ->
                 val updated = state.serverStates.toMutableMap()
                 updated[StreamingServer.NXSHA] = ServerState(
@@ -562,6 +598,7 @@ class DetailsViewModel(
         mirror: StreamMirror? = null,
         onLaunchPlayer: (MediaItem, StreamSource, StreamingServer) -> Unit
     ) {
+        if (!_uiState.value.showQualityModal || _uiState.value.resolvingStreamUrl != null) return
         val d = _uiState.value.details ?: return
         val server = _uiState.value.qualityModalServer ?: _uiState.value.selectedServer
         val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
@@ -579,9 +616,16 @@ class DetailsViewModel(
         val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
 
         if (isLocker) {
-            viewModelScope.launch {
+            streamPlayJob = viewModelScope.launch {
                 _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
-                val resolved = repository.resolveLockerUrl(targetStream.url)
+                val resolved = try {
+                    repository.resolveLockerUrl(targetStream.url)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                ensureActive()
                 _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
 
                 if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
@@ -691,66 +735,7 @@ class DetailsViewModel(
         )
     }
 
-    fun copyDirectStreamLink(
-        context: Context,
-        stream: StreamSource,
-        mirror: StreamMirror? = null
-    ) {
-        val server = _uiState.value.qualityModalServer ?: _uiState.value.selectedServer
-        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
-            stream.copy(
-                url = mirror.url,
-                mirrorName = mirror.name,
-                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
-            )
-        } else {
-            stream.copy(
-                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
-            )
-        }
-
-        fun copyToClipboard(url: String, isDirect: Boolean) {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Direct Video Link", url)
-                clipboard.setPrimaryClip(clip)
-                val msg = if (isDirect) "Direct link copied to clipboard" else "Link copied to clipboard"
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
-        if (!isLocker && targetStream.url.isNotBlank()) {
-            copyToClipboard(targetStream.url, isDirect = true)
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
-            try {
-                val resolved = repository.resolveLockerUrl(targetStream.url)
-                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
-                    val finalStream = targetStream.copy(
-                        url = resolved.url,
-                        headers = resolved.headers,
-                        format = resolved.format,
-                        codec = resolved.codec,
-                        isLockerUrl = false
-                    )
-                    updateStreamInState(server, targetStream.url, finalStream)
-                    copyToClipboard(resolved.url, isDirect = true)
-                } else {
-                    copyToClipboard(targetStream.url, isDirect = false)
-                }
-            } catch (_: Exception) {
-                copyToClipboard(targetStream.url, isDirect = false)
-            } finally {
-                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
-            }
-        }
-    }
+    suspend fun resolveDownload(source: StreamSource): StreamSource? = repository.resolveDownload(source)
 
     fun downloadStream(context: Context, stream: StreamSource) {
         val d = _uiState.value.details ?: return

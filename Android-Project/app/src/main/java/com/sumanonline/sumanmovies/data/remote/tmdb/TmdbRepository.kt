@@ -22,7 +22,7 @@ class TmdbRepository(
     private val normalizedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
     private val apiBaseUrl = if (normalizedBaseUrl.endsWith("/3/")) normalizedBaseUrl else "${normalizedBaseUrl}3/"
     private val imageBaseUrl = "${normalizedBaseUrl}t/p/w500"
-    private val backdropBaseUrl = "${normalizedBaseUrl}t/p/original"
+    private val backdropBaseUrl = "${normalizedBaseUrl}t/p/w780"
     private val fastPosterBaseUrl = "${normalizedBaseUrl}t/p/w342"
     private val fastBackdropBaseUrl = "${normalizedBaseUrl}t/p/w780"
     private val logoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -639,6 +639,8 @@ class TmdbRepository(
         }
         val list = try {
             api.searchMulti(query, page, lang).results
+                .flatMap { if (it.mediaType == "person") it.knownFor.orEmpty() else listOf(it) }
+                .distinctBy { it.mediaType to it.id }
                 .filter { it.posterPath != null || it.backdropPath != null }
                 .map { dtoToMediaItem(it) }
         } catch (_: Exception) {
@@ -960,7 +962,8 @@ class TmdbRepository(
             posterUrl = dto.posterPath?.let { "$imageBaseUrl$it" },
             backdropUrl = dto.backdropPath?.let { "$backdropBaseUrl$it" },
             overview = dto.overview,
-            genres = mappedGenres
+            genres = mappedGenres,
+            originalLanguage = dto.originalLanguage
         )
     }
 }

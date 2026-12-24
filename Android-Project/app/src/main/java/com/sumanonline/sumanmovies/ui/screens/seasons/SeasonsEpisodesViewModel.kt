@@ -1,7 +1,5 @@
 package com.sumanonline.sumanmovies.ui.screens.seasons
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -22,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 data class SeasonsEpisodesUiState(
     val mediaTitle: String = "",
@@ -112,16 +111,22 @@ class SeasonsEpisodesViewModel(
         fetchDownloadQualities(_uiState.value.downloadModalServer, episode)
     }
 
+    private var activeDownloadJob: kotlinx.coroutines.Job? = null
+
     fun closeDownloadModal() {
+        activeDownloadJob?.cancel()
         _uiState.value = _uiState.value.copy(
             showDownloadModal = false,
+            showNxshaVerification = false,
+            isDownloadModalLoading = false,
             selectedEpisodeForDownload = null,
             resolvingStreamUrl = null
         )
     }
 
     fun selectDownloadServer(server: StreamingServer) {
-        _uiState.value = _uiState.value.copy(downloadModalServer = server)
+        activeDownloadJob?.cancel()
+        _uiState.update { it.copy(downloadModalServer = server, isDownloadModalLoading = false) }
         val episode = _uiState.value.selectedEpisodeForDownload ?: return
         val currentStreams = _uiState.value.serverStates[server]?.streams
         if (currentStreams.isNullOrEmpty()) {
@@ -176,12 +181,13 @@ class SeasonsEpisodesViewModel(
                 isDownloadModalLoading = true
             )
         }
-        viewModelScope.launch {
+        activeDownloadJob = viewModelScope.launch {
             val verifiedStreams = try {
                 repository.filterValidPixelDrainStreams(streams)
             } catch (_: Exception) {
                 streams
             }
+            ensureActive()
             _uiState.update { state ->
                 val updated = state.serverStates.toMutableMap()
                 updated[StreamingServer.NXSHA] = ServerState(
@@ -250,7 +256,9 @@ class SeasonsEpisodesViewModel(
     }
 
     fun fetchDownloadQualities(server: StreamingServer, episode: Episode, forceRefresh: Boolean = false) {
-        viewModelScope.launch {
+        activeDownloadJob?.cancel()
+        _uiState.update { it.copy(isDownloadModalLoading = true) }
+        activeDownloadJob = viewModelScope.launch {
             if (server == StreamingServer.NXSHA) {
                 val tmdbId = repository.resolveTmdbId(
                     mediaId = _uiState.value.mediaId,
@@ -258,6 +266,7 @@ class SeasonsEpisodesViewModel(
                     mediaType = MediaType.SERIES,
                     year = _uiState.value.releaseYear
                 )
+                ensureActive()
                 if (tmdbId == null) {
                     _uiState.update { state ->
                         val updated = state.serverStates.toMutableMap()
@@ -305,6 +314,7 @@ class SeasonsEpisodesViewModel(
                 forceRefresh = forceRefresh,
                 absoluteEpisode = absEp
             )
+            ensureActive()
             _uiState.update { state ->
                 val updated = state.serverStates.toMutableMap()
                 updated[server] = resolved
@@ -363,57 +373,7 @@ class SeasonsEpisodesViewModel(
         }
     }
 
-    fun copyDirectStreamLink(
-        context: Context,
-        stream: StreamSource,
-        mirror: StreamMirror? = null
-    ) {
-        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
-            stream.copy(
-                url = mirror.url,
-                mirrorName = mirror.name,
-                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
-            )
-        } else {
-            stream.copy(
-                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
-            )
-        }
-
-        fun copyToClipboard(url: String, isDirect: Boolean) {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Direct Video Link", url)
-                clipboard.setPrimaryClip(clip)
-                val msg = if (isDirect) "Direct link copied to clipboard" else "Link copied to clipboard"
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
-        if (!isLocker && targetStream.url.isNotBlank()) {
-            copyToClipboard(targetStream.url, isDirect = true)
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
-            try {
-                val resolved = repository.resolveLockerUrl(targetStream.url)
-                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
-                    copyToClipboard(resolved.url, isDirect = true)
-                } else {
-                    copyToClipboard(targetStream.url, isDirect = false)
-                }
-            } catch (_: Exception) {
-                copyToClipboard(targetStream.url, isDirect = false)
-            } finally {
-                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
-            }
-        }
-    }
+    suspend fun resolveDownload(source: StreamSource): StreamSource? = repository.resolveDownload(source)
 
     private fun startDownloadInternal(
         context: Context,

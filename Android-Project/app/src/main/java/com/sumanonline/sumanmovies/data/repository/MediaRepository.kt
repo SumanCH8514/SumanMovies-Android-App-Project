@@ -47,6 +47,7 @@ import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
 import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
 import com.sumanonline.sumanmovies.data.remote.firebase.FirestoreUserSyncManager
 import android.util.LruCache
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -402,6 +403,24 @@ class MediaRepository(
 
     suspend fun filterValidPixelDrainStreams(streams: List<StreamSource>): List<StreamSource> {
         return playbackResolver.filterValidPixelDrainStreams(streams)
+    }
+
+    // Both buttons and the metadata probe must refer to the same resolved file.
+    suspend fun resolveDownload(source: StreamSource): StreamSource? = withContext(Dispatchers.IO) {
+        val candidate = if (source.isLockerUrl || isLockerUrl(source.url)) {
+            val direct = resolveLockerUrl(source.url) ?: return@withContext null
+            source.copy(
+                url = direct.url, headers = direct.headers, format = direct.format,
+                codec = direct.codec ?: source.codec, directFile = direct.directFile,
+                isLockerUrl = false, isOnline = direct.isOnline,
+                sizeBytes = direct.sizeBytes ?: source.sizeBytes,
+                sizeFormatted = direct.sizeFormatted ?: source.sizeFormatted
+            )
+        } else source
+        candidate.takeIf {
+            it.isOnline && !isLockerUrl(it.url) && it.url.toHttpUrlOrNull() != null &&
+                (it.directFile || it.format.equals("HLS", true) || it.url.substringBefore('?').endsWith(".m3u8", true))
+        }
     }
 
     fun isLockerUrl(url: String): Boolean {

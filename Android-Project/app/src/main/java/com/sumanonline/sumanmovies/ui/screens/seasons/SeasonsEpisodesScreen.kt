@@ -261,7 +261,7 @@ fun SeasonsEpisodesScreen(
         val ep = state.selectedEpisodeForDownload!!
         val epPart = "S${ep.seasonNumber}.E${ep.episodeNumber}"
         val epTitle = if (ep.title.isNotBlank()) " • ${ep.title}" else ""
-        val pageTitle = "${state.mediaTitle} $epPart$epTitle Download Page"
+        val pageTitle = "${state.mediaTitle} $epPart$epTitle"
 
         val activeServer = state.downloadModalServer
         val currentStreams = state.serverStates[activeServer]?.streams ?: emptyList()
@@ -283,9 +283,7 @@ fun SeasonsEpisodesScreen(
                     onNavigateToDownloads()
                 }
             },
-            onCopyLinkStream = { stream, mirror ->
-                viewModel.copyDirectStreamLink(context, stream, mirror)
-            }
+            resolveDownload = viewModel::resolveDownload
         )
 
         if (state.showNxshaVerification && !state.nxshaTargetUrl.isNullOrBlank()) {

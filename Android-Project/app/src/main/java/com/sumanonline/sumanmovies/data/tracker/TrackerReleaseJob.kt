@@ -7,13 +7,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import com.sumanonline.sumanmovies.MainActivity
 import com.sumanonline.sumanmovies.SumanMoviesApp
 import com.sumanonline.sumanmovies.data.local.tracker.TrackerEntryEntity
 import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.TimeUnit
 
 private const val DAY = 86_400_000L
 
@@ -52,6 +57,41 @@ class TrackerReleaseJob : JobService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var running: Job? = null
+    private val imageClient = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .build()
+
+    private fun fetchBitmap(url: String?, maxDimension: Int): Bitmap? {
+        val clean = url?.trim()?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            ?: return null
+        return try {
+            val req = Request.Builder()
+                .url(clean)
+                .header("User-Agent", "SumanMovies/1.3.0 (Android)")
+                .get()
+                .build()
+            imageClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val bytes = resp.body?.bytes() ?: return null
+                if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) return null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+                var sample = 1
+                while ((bounds.outWidth / sample) > maxDimension || (bounds.outHeight / sample) > maxDimension) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     override fun onStartJob(params: JobParameters): Boolean {
         running = scope.launch {
@@ -103,15 +143,41 @@ class TrackerReleaseJob : JobService() {
                 .putExtra("trackerId", entry.id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val tap = PendingIntent.getActivity(this, entry.id.hashCode(), intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val notification = Notification.Builder(this, "tracker_${entry.category}")
+            val posterBmp = fetchBitmap(entry.posterUrl, 320)
+            val heroUrl = entry.backdropUrl?.takeIf { it.isNotBlank() && it != entry.posterUrl }
+            val bigBmp = if (heroUrl != null) fetchBitmap(heroUrl, 1024) ?: posterBmp else posterBmp
+            val subText = when (entry.category) {
+                "ANIME" -> "Anime"
+                "SERIES" -> "Series"
+                "MOVIE" -> "Movie"
+                else -> "Tracker"
+            }
+            val builder = Notification.Builder(this, "tracker_${entry.category}")
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle(entry.title).setContentText(message)
-                .setContentIntent(tap).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build()
-            manager.notify(entry.id, JOB, notification)
+                .setContentTitle(entry.title)
+                .setContentText(message)
+                .setSubText(subText)
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .setShowWhen(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+            if (posterBmp != null) {
+                builder.setLargeIcon(posterBmp)
+            }
+            if (bigBmp != null) {
+                val style = Notification.BigPictureStyle()
+                    .bigPicture(bigBmp)
+                    .setBigContentTitle(entry.title)
+                    .setSummaryText(message)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    style.bigLargeIcon(null as Bitmap?)
+                }
+                builder.setStyle(style)
+            }
+            manager.notify(entry.id, JOB, builder.build())
             store.edit().putString(key, event).apply()
         }
 
-        // Bound requests per run and rotate through larger libraries.
         suspend fun <T> scan(items: List<T>, key: String, limit: Int, action: suspend (T) -> Unit) {
             if (items.isEmpty()) return
             val cursor = "$user:cursor:$key"

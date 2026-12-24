@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">தோற்றமும் தீம்களும்</string>
+    <string name="ap_back">பின் செல்</string>
+    <string name="ap_preview">நேரடி முன்னோட்டம்</string>
+    <string name="ap_stream">ஸ்ட்ரீம் இணைப்புகள்</string>
+    <string name="ap_palette">தீம் நிறங்கள்</string>
+    <string name="ap_display">திரை</string>
+    <string name="ap_amoled">AMOLED கருப்பு</string>
+    <string name="ap_black_hint">முழுக் கருப்பு பின்னணியைப் பயன்படுத்து</string>
+    <string name="ap_language">செயலி மொழி</string>
+    <string name="ap_bottom">கீழ்ப்பட்டியின் பாணி</string>
+    <string name="ap_labels">பெயர்களைக் காட்டு</string>
+    <string name="ap_visual">காட்சி விளைவுகள்</string>
+    <string name="ap_glass">மங்கல் மற்றும் கண்ணாடி</string>
+    <string name="ap_glass_hint">மங்கிய பின்னணியும் கண்ணாடிப் பட்டிகளும்</string>
+    <string name="ap_depth">அட்டையின் 3D ஆழம்</string>
+    <string name="ap_depth_hint">போஸ்டர்களில் 3D நிழலும் ஒளியும்</string>
+    <string name="ap_aurora">அரோரா பின்னணி</string>
+    <string name="ap_aurora_hint">பின்னணியில் நகரும் வண்ண ஒளி</string>
+    <string name="ap_motion">இயக்கமும் தீமும்</string>
+    <string name="ap_speed">அசைவூட்ட வேகம்</string>
+    <string name="ap_off">முடக்கு</string>
+    <string name="ap_fast">வேகம்</string>
+    <string name="ap_normal">இயல்பு</string>
+    <string name="ap_smooth">மென்மை</string>
+    <string name="ap_theme">AMOLED முடக்கப்பட்டால் தீம்</string>
+    <string name="ap_system">சிஸ்டம்</string>
+    <string name="ap_dark">இருள்</string>
+    <string name="ap_light">ஒளி</string>
+    <string name="ap_default">சாதன இயல்புநிலை</string>
+    <string name="ap_classic">வழக்கமானது</string>
+    <string name="ap_floating">மிதக்கும்</string>
+    <string name="ap_glow_on">ஒளி உண்டு</string>
+    <string name="ap_glow_off">ஒளி இல்லை</string>
+    <string name="ap_close">மூடு</string>
+    <string name="ap_apply">பயன்படுத்து</string>
+</resources>

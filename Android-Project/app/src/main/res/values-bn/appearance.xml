@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">চেহারা ও থিম</string>
+    <string name="ap_back">ফিরে যান</string>
+    <string name="ap_preview">সরাসরি প্রিভিউ</string>
+    <string name="ap_stream">স্ট্রিম লিংক</string>
+    <string name="ap_palette">থিমের রং</string>
+    <string name="ap_display">ডিসপ্লে</string>
+    <string name="ap_amoled">AMOLED কালো</string>
+    <string name="ap_black_hint">সম্পূর্ণ কালো পটভূমি ব্যবহার করুন</string>
+    <string name="ap_language">অ্যাপের ভাষা</string>
+    <string name="ap_bottom">নিচের বারের ধরন</string>
+    <string name="ap_labels">লেবেল দেখান</string>
+    <string name="ap_visual">দৃশ্যগত প্রভাব</string>
+    <string name="ap_glass">ঝাপসা ও কাচ</string>
+    <string name="ap_glass_hint">ঝাপসা পটভূমি ও কাচের মতো বার</string>
+    <string name="ap_depth">কার্ডে 3D গভীরতা</string>
+    <string name="ap_depth_hint">পোস্টারে 3D ছায়া ও উজ্জ্বলতা</string>
+    <string name="ap_aurora">অরোরা পটভূমি</string>
+    <string name="ap_aurora_hint">পটভূমিতে চলমান রঙিন আভা</string>
+    <string name="ap_motion">গতি ও থিম</string>
+    <string name="ap_speed">অ্যানিমেশনের গতি</string>
+    <string name="ap_off">বন্ধ</string>
+    <string name="ap_fast">দ্রুত</string>
+    <string name="ap_normal">স্বাভাবিক</string>
+    <string name="ap_smooth">মসৃণ</string>
+    <string name="ap_theme">AMOLED বন্ধ থাকলে থিম</string>
+    <string name="ap_system">সিস্টেম</string>
+    <string name="ap_dark">গাঢ়</string>
+    <string name="ap_light">হালকা</string>
+    <string name="ap_default">সিস্টেমের ভাষা</string>
+    <string name="ap_classic">ক্লাসিক</string>
+    <string name="ap_floating">ভাসমান</string>
+    <string name="ap_glow_on">আভা চালু</string>
+    <string name="ap_glow_off">আভা বন্ধ</string>
+    <string name="ap_close">বন্ধ করুন</string>
+    <string name="ap_apply">প্রয়োগ করুন</string>
+</resources>

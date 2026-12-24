@@ -2,354 +2,160 @@ package com.sumanonline.sumanmovies.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.data.models.MediaItem
-import com.sumanonline.sumanmovies.ui.theme.CardElevated
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
-import com.sumanonline.sumanmovies.ui.theme.TextMuted
-import com.sumanonline.sumanmovies.ui.theme.TextPrimary
+import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+internal val homeGold = Color(0xFFFFB51B)
 
 @Composable
-fun HeroBannerCarousel(
+internal fun HeroBannerCarousel(
     items: List<MediaItem>,
     isBookmarked: (MediaItem) -> Boolean,
     onPlayClick: (MediaItem) -> Unit,
     onBookmarkClick: (MediaItem) -> Unit,
     onInfoClick: (MediaItem) -> Unit,
-    modifier: Modifier = Modifier,
-    onActiveImageChanged: (String?) -> Unit = {}
-) {
-    if (items.isEmpty()) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .height(440.dp)
-                .background(MaterialTheme.colorScheme.background)
-        )
-        return
-    }
-
-    val accent = LocalAppAccent.current.color
-    val pagerState = rememberPagerState(
-        initialPage = 0,
-        pageCount = { items.size }
-    )
-    val coroutineScope = rememberCoroutineScope()
-    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
-
-    LaunchedEffect(items) {
-        if (items.isNotEmpty()) {
-            pagerState.scrollToPage(0)
-        }
-    }
-
-    LaunchedEffect(pagerState.currentPage, items) {
-        val current = items.getOrNull(pagerState.currentPage)
-        onActiveImageChanged(current?.backdropUrl ?: current?.posterUrl)
-    }
-
-    LaunchedEffect(items.size, isDragged) {
-        if (items.size > 1 && !isDragged) {
-            while (true) {
-                delay(6000L)
-                if (!pagerState.isScrollInProgress && !isDragged) {
-                    val nextPage = (pagerState.currentPage + 1) % items.size
-                    pagerState.animateScrollToPage(
-                        page = nextPage,
-                        animationSpec = tween(durationMillis = 650)
-                    )
-                }
-            }
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(440.dp)
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            key = { index -> items.getOrNull(index)?.id ?: index.toString() }
-        ) { page ->
-            val item = items.getOrNull(page)
-            if (item != null) {
-                HeroSlide(
-                    item = item,
-                    isBookmarked = isBookmarked(item),
-                    onPlayClick = { onPlayClick(item) },
-                    onBookmarkClick = { onBookmarkClick(item) },
-                    onInfoClick = { onInfoClick(item) }
-                )
-            }
-        }
-
-        if (items.size > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.indices.forEach { index ->
-                    val isSelected = pagerState.currentPage == index
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (isSelected) 18.dp else 5.dp,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "heroDotWidth"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .clickable {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(index)
-                                }
-                            }
-                            .padding(horizontal = 3.dp, vertical = 6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .height(4.dp)
-                                .width(dotWidth)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    if (isSelected) accent else TextMuted.copy(alpha = 0.45f)
-                                )
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun HeroBannerCarousel(
-    item: MediaItem?,
-    isBookmarked: Boolean,
-    onPlayClick: () -> Unit,
-    onBookmarkClick: () -> Unit,
-    onInfoClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    HeroBannerCarousel(
-        items = listOfNotNull(item),
-        isBookmarked = { isBookmarked },
-        onPlayClick = { onPlayClick() },
-        onBookmarkClick = { onBookmarkClick() },
-        onInfoClick = { onInfoClick() },
-        modifier = modifier
-    )
+    if (items.isEmpty()) return
+    val pager = rememberPagerState(pageCount = { items.size })
+    val scope = rememberCoroutineScope()
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    val motion = LocalAnimationSpeedScale.current
+    val duration = (500 * motion).toInt().coerceAtLeast(0)
+
+    // Logo enrichment can replace the items without changing the current page.
+    LaunchedEffect(pager.settledPage, dragging, items.size, motion) {
+        if (items.size > 1 && !dragging && motion > 0f) {
+            delay(6000)
+            if (!pager.isScrollInProgress) {
+                pager.animateScrollToPage((pager.currentPage + 1) % items.size, animationSpec = tween(duration))
+            }
+        }
+    }
+    Box(modifier.background(Color.Black)) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(),
+            key = { index -> items[index].id }) { index ->
+            val item = items[index]
+            HeroSlide(item, isBookmarked(item), { onPlayClick(item) },
+                { onBookmarkClick(item) }, { onInfoClick(item) })
+        }
+        if (items.size > 1) {
+            Row(Modifier.align(Alignment.BottomCenter).height(25.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                items.indices.forEach { index ->
+                    val selectedPage = pager.currentPage == index
+                    val width by animateDpAsState(if (selectedPage) 14.dp else 4.dp,
+                        tween((200 * motion).toInt().coerceAtLeast(0)), label = "Featured page")
+                    Box(Modifier.fillMaxHeight().semantics {
+                        selected = selectedPage
+                        contentDescription = items[index].title
+                    }.clickable {
+                        scope.launch { pager.animateScrollToPage(index, animationSpec = tween(duration)) }
+                    }.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        Spacer(Modifier.size(width, 4.dp).background(
+                            if (selectedPage) homeGold else Color.White.copy(alpha = 0.54f), CircleShape))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun HeroSlide(
-    item: MediaItem,
-    isBookmarked: Boolean,
-    onPlayClick: () -> Unit,
-    onBookmarkClick: () -> Unit,
-    onInfoClick: () -> Unit
-) {
-    val accent = LocalAppAccent.current.color
-    val image = item.backdropUrl ?: item.posterUrl
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (!image.isNullOrBlank()) {
-            AsyncImage(
-                model = image,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        val bg = MaterialTheme.colorScheme.background
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            bg.copy(alpha = 0.4f),
-                            bg.copy(alpha = 0.85f),
-                            bg
-                        )
-                    )
-                )
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 16.dp, end = 16.dp, bottom = 26.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (item.rating != null && item.rating > 0f) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color.Black.copy(alpha = 0.6f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Star,
-                            contentDescription = null,
-                            tint = Color(0xFFFFC107),
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = String.format("%.1f", item.rating),
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
-                    }
+private fun HeroSlide(item: MediaItem, saved: Boolean, play: () -> Unit, save: () -> Unit, details: () -> Unit) {
+    var fallback by remember(item.backdropUrl, item.posterUrl) { mutableStateOf(false) }
+    var logoLoaded by remember(item.logoUrl) { mutableStateOf(false) }
+    val art = item.backdropUrl?.takeIf { !fallback && it.isNotBlank() } ?: item.posterUrl
+    val rating = item.rating?.takeIf { it > 0f && it.isFinite() }
+    val info = remember(item.year, item.genres) {
+        (listOfNotNull(item.year?.takeIf { it.isNotBlank() }) +
+            item.genres.filter(String::isNotBlank).distinct().take(2).map {
+                it.replace("Science Fiction", "Sci-Fi")
+            }).joinToString("   ·   ")
+    }
+    Box(Modifier.fillMaxSize().clickable(onClickLabel = "View details", onClick = details)) {
+        AsyncImage(art, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+            onError = { fallback = true })
+        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to Color(0xCF000000), 0.22f to Color(0x40000000),
+            0.42f to Color.Transparent, 0.61f to Color(0x24000000),
+            0.78f to Color(0xB0000000), 0.96f to Color.Black)))
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth(0.79f).heightIn(min = 33.dp, max = 61.dp),
+                contentAlignment = Alignment.BottomCenter) {
+                if (!logoLoaded) {
+                    Text(item.title, color = Color.White, fontSize = 25.sp, lineHeight = 29.sp,
+                        fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-
-                item.year?.let { y ->
-                    Text(
-                        text = y,
-                        color = TextPrimary.copy(alpha = 0.8f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                if (!item.logoUrl.isNullOrBlank()) {
+                    AsyncImage(item.logoUrl, item.title, Modifier.fillMaxWidth().height(58.dp),
+                        alignment = Alignment.BottomCenter, contentScale = ContentScale.Fit,
+                        onSuccess = { logoLoaded = true }, onError = { logoLoaded = false })
                 }
-
-                Text(
-                    text = if (item.mediaType.name == "SERIES") "Series" else "Movies",
-                    color = TextPrimary.copy(alpha = 0.8f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            var isLogoError by remember(item.logoUrl) { mutableStateOf(false) }
-            if (!item.logoUrl.isNullOrBlank() && !isLogoError) {
-                AsyncImage(
-                    model = item.logoUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                    modifier = Modifier
-                        .widthIn(max = 260.dp)
-                        .heightIn(min = 36.dp, max = 72.dp),
-                    onError = { isLogoError = true }
-                )
-            } else {
-                Text(
-                    text = item.title,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 26.sp,
-                    lineHeight = 32.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PlayNowButton(
-                    onClick = onPlayClick,
-                    style = PlayNowStyle.HERO_BANNER
-                )
-
-                IconButton(
-                    onClick = onBookmarkClick,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(CardElevated.copy(alpha = 0.85f))
-                ) {
-                    Icon(
-                        imageVector = if (isBookmarked) Icons.Default.Check else Icons.Default.Add,
-                        contentDescription = "Bookmark",
-                        tint = if (isBookmarked) accent else TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (rating != null) {
+                    Icon(Icons.Default.Star, "Rating", Modifier.size(14.dp), tint = homeGold)
+                    Text(" " + String.format(Locale.US, "%.1f", rating), color = Color.White,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    if (info.isNotEmpty()) Text("   ·   ", color = Color.White, fontSize = 11.sp)
                 }
-
-                IconButton(
-                    onClick = onInfoClick,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(CardElevated.copy(alpha = 0.85f))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Info",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                Text(info, color = Color.White, fontSize = 11.sp, lineHeight = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val large = LocalDensity.current.fontScale > 1.16f
+            Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(if (large) 0.96f else 0.72f),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val shape = RoundedCornerShape(6.dp)
+                Row(Modifier.weight(1.25f).heightIn(min = 33.dp).clip(shape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFBE32), Color(0xFFF59A0A))))
+                    .clickable(role = Role.Button, onClick = play).padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp), tint = Color.Black)
+                    Text(" Play now", color = Color.Black, fontSize = 12.5.sp, lineHeight = 15.sp,
+                        fontWeight = FontWeight.ExtraBold)
+                }
+                Row(Modifier.weight(1f).heightIn(min = 33.dp).clip(shape)
+                    .background(Color(0xE5232326)).border(0.6.dp, Color.White.copy(alpha = 0.16f), shape)
+                    .semantics { stateDescription = if (saved) "Saved" else "Not saved" }
+                    .clickable(role = Role.Button, onClick = save).padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(if (saved) Icons.Default.Check else Icons.Default.Add, null, Modifier.size(17.dp), tint = Color.White)
+                    Text(" My list", color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+                IconButton(details, Modifier.size(29.dp)) {
+                    Icon(Icons.Outlined.Info, "Details for ${item.title}", Modifier.size(26.dp), tint = Color.White)
                 }
             }
         }

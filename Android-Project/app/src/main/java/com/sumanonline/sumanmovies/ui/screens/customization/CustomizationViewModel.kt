@@ -59,6 +59,15 @@ class CustomizationViewModel(
     private val preferencesManager: AppPreferencesManager
 ) : ViewModel() {
 
+    private data class DisplayOptions(
+        val amoled: Boolean,
+        val barStyle: BottomBarStyle,
+        val glass: Boolean,
+        val depth: Boolean
+    )
+
+    val previewProvider = preferencesManager.directPlayerProvider
+
     val uiState: StateFlow<CustomizationUiState> = combine(
         combine(
             preferencesManager.appearanceMode,
@@ -76,7 +85,7 @@ class CustomizationViewModel(
             preferencesManager.blurAndGlassEffect,
             preferencesManager.card3DDepth
         ) { amoled, barStyle, blurGlass, depth3d ->
-            listOf(amoled, barStyle, blurGlass, depth3d)
+            DisplayOptions(amoled, barStyle, blurGlass, depth3d)
         },
         combine(
             preferencesManager.auroraBackground,
@@ -85,7 +94,7 @@ class CustomizationViewModel(
         ) { aurora, labels, animSpeed ->
             Triple(aurora, labels, animSpeed)
         }
-    ) { (mode, style, accent), (playerPalette, lang, playerStyle), displayList, (aurora, labels, animSpeed) ->
+    ) { (mode, style, accent), (playerPalette, lang, playerStyle), display, (aurora, labels, animSpeed) ->
         CustomizationUiState(
             appearanceMode = mode,
             homeTabsStyle = style,
@@ -93,10 +102,10 @@ class CustomizationViewModel(
             applyPaletteToPlayer = playerPalette,
             selectedLanguage = lang,
             playerUiStyle = playerStyle,
-            amoledBlack = displayList[0] as Boolean,
-            bottomBarStyle = displayList[1] as BottomBarStyle,
-            blurAndGlassEffect = displayList[2] as Boolean,
-            card3DDepth = displayList[3] as Boolean,
+            amoledBlack = display.amoled,
+            bottomBarStyle = display.barStyle,
+            blurAndGlassEffect = display.glass,
+            card3DDepth = display.depth,
             auroraBackground = aurora,
             showLabels = labels,
             animationSpeed = animSpeed

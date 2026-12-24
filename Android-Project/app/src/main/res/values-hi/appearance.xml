@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">रूप और थीम</string>
+    <string name="ap_back">वापस</string>
+    <string name="ap_preview">लाइव पूर्वावलोकन</string>
+    <string name="ap_stream">स्ट्रीम लिंक</string>
+    <string name="ap_palette">थीम के रंग</string>
+    <string name="ap_display">डिस्प्ले</string>
+    <string name="ap_amoled">AMOLED ब्लैक</string>
+    <string name="ap_black_hint">पूरी तरह काली पृष्ठभूमि रखें</string>
+    <string name="ap_language">ऐप की भाषा</string>
+    <string name="ap_bottom">निचली बार की शैली</string>
+    <string name="ap_labels">लेबल दिखाएँ</string>
+    <string name="ap_visual">दृश्य प्रभाव</string>
+    <string name="ap_glass">धुंधलापन और काँच</string>
+    <string name="ap_glass_hint">धुंधली पृष्ठभूमि और पारदर्शी बार</string>
+    <string name="ap_depth">कार्ड में 3D गहराई</string>
+    <string name="ap_depth_hint">पोस्टर पर 3D छाया और चमक</string>
+    <string name="ap_aurora">ऑरोरा पृष्ठभूमि</string>
+    <string name="ap_aurora_hint">पृष्ठभूमि में बदलती रंगीन चमक</string>
+    <string name="ap_motion">गति और थीम</string>
+    <string name="ap_speed">एनिमेशन की गति</string>
+    <string name="ap_off">बंद</string>
+    <string name="ap_fast">तेज़</string>
+    <string name="ap_normal">सामान्य</string>
+    <string name="ap_smooth">सहज</string>
+    <string name="ap_theme">AMOLED बंद होने पर थीम</string>
+    <string name="ap_system">सिस्टम</string>
+    <string name="ap_dark">गहरी</string>
+    <string name="ap_light">हल्की</string>
+    <string name="ap_default">सिस्टम की भाषा</string>
+    <string name="ap_classic">क्लासिक</string>
+    <string name="ap_floating">फ़्लोटिंग</string>
+    <string name="ap_glow_on">चमक चालू</string>
+    <string name="ap_glow_off">चमक बंद</string>
+    <string name="ap_close">बंद करें</string>
+    <string name="ap_apply">लागू करें</string>
+</resources>

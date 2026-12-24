@@ -1,7 +1,5 @@
 package com.sumanonline.sumanmovies.ui.screens.home
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -21,7 +19,6 @@ import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class HomeUiState(
@@ -123,6 +121,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
 
     val categories = listOf("Movies", "Series", "Anime", "Drama")
 
+    private val categoryJobs = mutableMapOf<String, Job>()
     private var activeDownloadTarget: WatchHistoryEntity? = null
     private var activeDownloadBaseTitle: String = ""
     private var activeDownloadYear: String? = null
@@ -177,9 +176,10 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
             "Drama" -> extractFeatured(_uiState.value.kDrama, _uiState.value.popularDramas)
             else -> extractFeatured(_uiState.value.trendingMovies, _uiState.value.popularMovies)
         }
-        val first = currentItems.firstOrNull() ?: _uiState.value.heroItem
+        val first = currentItems.firstOrNull()
         _uiState.value = _uiState.value.copy(
             selectedCategory = cat,
+            isLoading = currentItems.isEmpty(),
             heroItem = first,
             heroItems = currentItems,
             isHeroBookmarked = first?.let { _uiState.value.bookmarkedIds.contains(it.id) } ?: false
@@ -194,27 +194,31 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
-    private var heroLogoJob: kotlinx.coroutines.Job? = null
+    private var heroLogoJob: Job? = null
 
     private fun enrichHeroLogos(items: List<MediaItem>, category: String) {
-        if (items.isEmpty()) return
         heroLogoJob?.cancel()
+        if (items.isEmpty()) return
         heroLogoJob = viewModelScope.launch {
-            val enriched = coroutineScope {
-                items.map { item ->
-                    async(Dispatchers.IO) {
-                        val logo = repository.getHeroLogoUrl(item)
-                        if (!logo.isNullOrBlank()) item.copy(logoUrl = logo) else item
+            items.forEach { item ->
+                launch {
+                    val logo = try {
+                        withContext(Dispatchers.IO) { repository.getHeroLogoUrl(item) }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
                     }
-                }.awaitAll()
-            }
-            if (_uiState.value.selectedCategory == category &&
-                _uiState.value.heroItems.map { it.id } == items.map { it.id }
-            ) {
-                _uiState.value = _uiState.value.copy(
-                    heroItems = enriched,
-                    heroItem = enriched.firstOrNull() ?: _uiState.value.heroItem
-                )
+                    if (!logo.isNullOrBlank()) {
+                        _uiState.update { state ->
+                            if (state.selectedCategory != category) return@update state
+                            val updated = state.heroItems.map {
+                                if (it.id == item.id) it.copy(logoUrl = logo) else it
+                            }
+                            state.copy(heroItems = updated, heroItem = updated.firstOrNull())
+                        }
+                    }
+                }
             }
         }
     }
@@ -262,11 +266,15 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
 
     fun clearAllContinueWatching() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                continueWatching = emptyList(),
-                userToastMessage = "Continue Watching cleared"
-            )
-            repository.clearContinueWatching()
+            val message = try {
+                repository.clearContinueWatching()
+                "Continue Watching cleared"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                "Couldn’t clear Continue Watching. Please try again."
+            }
+            _uiState.update { it.copy(userToastMessage = message) }
         }
     }
 
@@ -296,7 +304,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
         val isAnime = item.mediaType.equals("ANIME", ignoreCase = true) ||
             isAnimeCandidate(cleanTitle, cachedItem?.mediaType, cachedItem?.genres, item.mediaId)
 
-        val downloadProviders = if (isAnime) {
+        val downloadProviders = listOf(StreamingServer.HISTREAM) + if (isAnime) {
             listOf(
                 StreamingServer.FOURKHDHUB,
                 StreamingServer.HDHUB4U,
@@ -346,9 +354,9 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
         }
 
         val pageTitle = if (isSeries) {
-            "$cleanTitle S${item.seasonNumber}.E${item.episodeNumber} Download Page"
+            "$cleanTitle S${item.seasonNumber}.E${item.episodeNumber}"
         } else {
-            "$cleanTitle Download Page"
+            if (year.isNullOrBlank() || cleanTitle.contains("($year)")) cleanTitle else "$cleanTitle ($year)"
         }
 
         activeDownloadTarget = item
@@ -373,7 +381,8 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     }
 
     fun selectDownloadServer(server: StreamingServer) {
-        _uiState.value = _uiState.value.copy(downloadModalServer = server)
+        activeDownloadJob?.cancel()
+        _uiState.update { it.copy(downloadModalServer = server, isDownloadModalLoading = false) }
         val currentStreams = _uiState.value.downloadServerStates[server]?.streams
         if (currentStreams.isNullOrEmpty()) {
             fetchDownloadQualities(server)
@@ -426,12 +435,13 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                 isDownloadModalLoading = true
             )
         }
-        viewModelScope.launch {
+        activeDownloadJob = viewModelScope.launch {
             val verifiedStreams = try {
                 repository.filterValidPixelDrainStreams(streams)
             } catch (_: Exception) {
                 streams
             }
+            ensureActive()
             _uiState.update { state ->
                 val updated = state.downloadServerStates.toMutableMap()
                 updated[StreamingServer.NXSHA] = ServerState(
@@ -474,6 +484,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
         activeResolveJob?.cancel()
         _uiState.value = _uiState.value.copy(
             showDownloadModal = false,
+            showNxshaVerification = false,
             isDownloadModalLoading = false,
             resolvingStreamUrl = null
         )
@@ -482,6 +493,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     private fun fetchDownloadQualities(server: StreamingServer, forceRefresh: Boolean = false) {
         val target = activeDownloadTarget ?: return
         activeDownloadJob?.cancel()
+        _uiState.update { it.copy(isDownloadModalLoading = true) }
         activeDownloadJob = viewModelScope.launch {
             if (server == StreamingServer.NXSHA) {
                 val mediaType = try {
@@ -490,6 +502,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                     if (activeDownloadIsSeries) MediaType.SERIES else MediaType.MOVIE
                 }
                 val tmdbId = repository.resolveTmdbId(target.mediaId, activeDownloadBaseTitle, mediaType, activeDownloadYear)
+                ensureActive()
                 if (tmdbId == null) {
                     _uiState.update { state ->
                         val updated = state.downloadServerStates.toMutableMap()
@@ -535,6 +548,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                 } catch (_: Exception) {
                     null
                 }
+                ensureActive()
                 if (details != null) {
                     activeDownloadYear = details.year ?: details.releaseDate?.take(4)
                 }
@@ -553,6 +567,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                 forceRefresh = forceRefresh
             )
 
+            ensureActive()
             _uiState.update { state ->
                 val updated = state.downloadServerStates.toMutableMap()
                 updated[server] = resolved
@@ -611,58 +626,7 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
         }
     }
 
-    fun copyDirectStreamLink(
-        context: Context,
-        stream: StreamSource,
-        mirror: StreamMirror? = null
-    ) {
-        val targetStream = if (mirror != null && mirror.url.isNotBlank()) {
-            stream.copy(
-                url = mirror.url,
-                mirrorName = mirror.name,
-                isLockerUrl = mirror.isLocker || repository.isLockerUrl(mirror.url)
-            )
-        } else {
-            stream.copy(
-                isLockerUrl = stream.isLockerUrl || repository.isLockerUrl(stream.url)
-            )
-        }
-
-        fun copyToClipboard(url: String, isDirect: Boolean) {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val clip = ClipData.newPlainText("Direct Video Link", url)
-                clipboard.setPrimaryClip(clip)
-                val msg = if (isDirect) "Direct link copied to clipboard" else "Link copied to clipboard"
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(context, "Link copied to clipboard", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val isLocker = targetStream.isLockerUrl || repository.isLockerUrl(targetStream.url)
-        if (!isLocker && targetStream.url.isNotBlank()) {
-            copyToClipboard(targetStream.url, isDirect = true)
-            return
-        }
-
-        activeResolveJob?.cancel()
-        activeResolveJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(resolvingStreamUrl = targetStream.url)
-            try {
-                val resolved = repository.resolveLockerUrl(targetStream.url)
-                if (resolved != null && resolved.url.isNotBlank() && !repository.isLockerUrl(resolved.url)) {
-                    copyToClipboard(resolved.url, isDirect = true)
-                } else {
-                    copyToClipboard(targetStream.url, isDirect = false)
-                }
-            } catch (_: Exception) {
-                copyToClipboard(targetStream.url, isDirect = false)
-            } finally {
-                _uiState.value = _uiState.value.copy(resolvingStreamUrl = null)
-            }
-        }
-    }
+    suspend fun resolveDownload(source: StreamSource): StreamSource? = repository.resolveDownload(source)
 
     private fun startDownloadInternal(
         context: Context,
@@ -708,7 +672,8 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     }
 
     private fun loadMoviesData() {
-        viewModelScope.launch {
+        if (categoryJobs["Movies"]?.isActive == true) return
+        categoryJobs["Movies"] = viewModelScope.launch {
             if (_uiState.value.trendingMovies.isEmpty()) {
                 _uiState.value = _uiState.value.copy(isLoading = true)
             }
@@ -716,16 +681,17 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
             try {
                 val trendingMovies = repository.getTrendingMovies()
                 val heroMovies = extractFeatured(trendingMovies)
-                val activeHero = heroMovies.firstOrNull() ?: _uiState.value.heroItem
-
-                _uiState.value = _uiState.value.copy(
-                    heroItem = activeHero,
-                    heroItems = heroMovies,
-                    trendingMovies = trendingMovies,
-                    isHeroBookmarked = activeHero?.let { _uiState.value.bookmarkedIds.contains(it.id) } ?: false,
-                    isLoading = false
-                )
-                enrichHeroLogos(heroMovies, "Movies")
+                _uiState.update { state ->
+                    if (state.selectedCategory != "Movies") state.copy(trendingMovies = trendingMovies)
+                    else state.copy(
+                        heroItem = heroMovies.firstOrNull(),
+                        heroItems = heroMovies,
+                        trendingMovies = trendingMovies,
+                        isHeroBookmarked = heroMovies.firstOrNull()?.id?.let { it in state.bookmarkedIds } == true,
+                        isLoading = heroMovies.isEmpty()
+                    )
+                }
+                if (_uiState.value.selectedCategory == "Movies") enrichHeroLogos(heroMovies, "Movies")
 
                 coroutineScope {
                     val indianDef = async(Dispatchers.IO) { repository.getIndianMovies() }
@@ -766,24 +732,30 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
                         indianMovies = indian,
                         nowPlaying = nowPlaying,
                         topRated = topRated,
-                        isLoading = false
+                        isLoading = _uiState.value.selectedCategory != "Movies" && _uiState.value.isLoading
                     )
                 }
 
-                launch(Dispatchers.IO) {
+                if (_uiState.value.selectedCategory == "Movies" && heroMovies.isEmpty() && _uiState.value.popularMovies.isNotEmpty()) {
+                    val fallback = extractFeatured(_uiState.value.popularMovies)
+                    _uiState.update { it.copy(heroItems = fallback, heroItem = fallback.firstOrNull()) }
+                    enrichHeroLogos(fallback, "Movies")
+                }
+                viewModelScope.launch {
                     delay(1200L)
                     if (_uiState.value.trendingTv.isEmpty()) {
                         loadSeriesData(background = true)
                     }
                 }
             } catch (_: Exception) {
-                _uiState.value = _uiState.value.copy(isLoading = false)
+                if (_uiState.value.selectedCategory == "Movies") _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
 
     private fun loadSeriesData(background: Boolean = false) {
-        viewModelScope.launch {
+        if (categoryJobs["Series"]?.isActive == true) return
+        categoryJobs["Series"] = viewModelScope.launch {
             if (!background && _uiState.value.trendingTv.isEmpty()) {
                 _uiState.value = _uiState.value.copy(isLoading = true)
             }
@@ -863,7 +835,8 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     }
 
     private fun loadAnimeData() {
-        viewModelScope.launch {
+        if (categoryJobs["Anime"]?.isActive == true) return
+        categoryJobs["Anime"] = viewModelScope.launch {
             if (_uiState.value.trendingAnime.isEmpty()) {
                 _uiState.value = _uiState.value.copy(isLoading = true)
             }
@@ -958,7 +931,8 @@ class HomeViewModel(private val repository: MediaRepository) : ViewModel() {
     }
 
     private fun loadDramaData() {
-        viewModelScope.launch {
+        if (categoryJobs["Drama"]?.isActive == true) return
+        categoryJobs["Drama"] = viewModelScope.launch {
             if (_uiState.value.popularDramas.isEmpty() && _uiState.value.kDrama.isEmpty()) {
                 _uiState.value = _uiState.value.copy(isLoading = true)
             }

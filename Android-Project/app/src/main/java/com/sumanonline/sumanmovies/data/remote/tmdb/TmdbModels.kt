@@ -21,7 +21,10 @@ data class TmdbMovieDto(
     @SerializedName("first_air_date") val firstAirDate: String?,
     @SerializedName("vote_average") val voteAverage: Float?,
     @SerializedName("vote_count") val voteCount: Int?,
-    @SerializedName("genre_ids") val genreIds: List<Int>?
+    @SerializedName("genre_ids") val genreIds: List<Int>?,
+    @SerializedName("original_language") val originalLanguage: String? = null,
+    @SerializedName("media_type") val mediaType: String? = null,
+    @SerializedName("known_for") val knownFor: List<TmdbMovieDto>? = null
 )
 
 data class TmdbGenreDto(

@@ -1,702 +1,783 @@
 package com.sumanonline.sumanmovies.ui.screens.customization
 
-import androidx.compose.foundation.BorderStroke
+import android.content.res.Configuration
+import android.content.res.Resources
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.More
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material.icons.outlined.Waves
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.ui.theme.AppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack
+import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import java.util.Locale
 
-private data class PaletteCardSpec(
-    val accent: AppAccent,
-    val label: String,
-    val gradientColors: List<Color>,
-    val contentColor: Color
+private data class Palette(val accent: AppAccent, val label: String, val start: Color, val end: Color)
+private val palettes = listOf(
+    Palette(AppAccent.SUNSET_GOLD, "Amber", Color(0xFFFF9500), Color(0xFF350B10)),
+    Palette(AppAccent.MONO, "White", Color(0xFFF3F3F5), Color(0xFF303B4E)),
+    Palette(AppAccent.CRIMSON_RED, "Crimson", Color(0xFFF2395B), Color(0xFF320619)),
+    Palette(AppAccent.NEON_PURPLE, "Nebula", Color(0xFFA85AFF), Color(0xFF22074A)),
+    Palette(AppAccent.ELECTRIC_CYAN, "Cyan", Color(0xFF22D3EE), Color(0xFF041C24)),
+    Palette(AppAccent.EMERALD_MINT, "Emerald", Color(0xFF34D399), Color(0xFF031F16)),
+    Palette(AppAccent.ROYAL_INDIGO, "Indigo", Color(0xFF6366F1), Color(0xFF0B0A28))
 )
+private val languages = listOf("system", "en-US", "hi-IN", "bn-IN", "ta-IN", "te-IN", "es-ES", "ja-JP")
+private val cardShape = RoundedCornerShape(16.dp)
+private val pageStrings = staticCompositionLocalOf<Resources> { error("Missing appearance resources") }
+
+@Composable
+private fun label(id: Int) = pageStrings.current.getString(id)
+
+private val stroke: Color
+    @Composable get() = if (LocalThemeIsDark.current) Color(0xFF282830) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+
+private val innerDivider: Color
+    @Composable get() = if (LocalThemeIsDark.current) Color(0xFF202028) else MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+
+private val secondary: Color
+    @Composable get() = if (LocalThemeIsDark.current) Color(0xFFA0A0AC) else MaterialTheme.colorScheme.onSurfaceVariant
+
+private val panel: Color
+    @Composable get() = when {
+        !LocalThemeIsDark.current -> MaterialTheme.colorScheme.surface
+        LocalAmoledBlack.current -> Color(0xFF0A0A0D)
+        else -> Color(0xFF101014)
+    }
+
+private val highlight: Color
+    @Composable get() = when (val accent = LocalAppAccent.current) {
+        AppAccent.SUNSET_GOLD -> Color(0xFFFFB600)
+        AppAccent.MONO -> if (LocalThemeIsDark.current) Color.White else Color(0xFF172032)
+        else -> accent.color
+    }
+
+private fun Color.ink() = if (luminance() > 0.18f) Color.Black else Color.White
+
+@Composable
+private fun duration() = (180 * LocalAnimationSpeedScale.current).toInt().coerceAtLeast(0)
+
+@Composable
+fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val state by viewModel.uiState.collectAsState()
+    val provider by viewModel.previewProvider.collectAsState()
+    var languageSheet by rememberSaveable { mutableStateOf(false) }
+    var barSheet by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val strings = remember(config, state.selectedLanguage, context) {
+        if (state.selectedLanguage == "system") context.resources
+        else context.createConfigurationContext(Configuration(config).apply {
+            setLocale(Locale.forLanguageTag(state.selectedLanguage))
+        }).resources
+    }
+    val dark = LocalThemeIsDark.current
+    val background = when {
+        state.amoledBlack -> Color.Black
+        dark -> Color(0xFF08080A)
+        else -> MaterialTheme.colorScheme.background
+    }
+    CompositionLocalProvider(
+        pageStrings provides strings,
+        LocalContentColor provides (if (dark) Color.White else MaterialTheme.colorScheme.onBackground)
+    ) {
+        Box(
+            modifier
+                .fillMaxSize()
+                .background(background)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onBack, Modifier.offset(x = (-6).dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, label(R.string.ap_back), Modifier.size(24.dp))
+                    }
+                    Text(
+                        label(R.string.ap_title),
+                        Modifier.semantics { heading() },
+                        fontSize = 23.sp,
+                        lineHeight = 28.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 4.dp, bottom = 32.dp)
+                ) {
+                    Preview(provider ?: StreamingServer.HISTREAM)
+                    Heading("Theme palette")
+                    PaletteStrip(state.selectedAccent, viewModel::setAccent)
+                    Heading("Display")
+                    Group {
+                        Toggle(
+                            Icons.Outlined.DarkMode,
+                            R.string.ap_amoled,
+                            R.string.ap_black_hint,
+                            state.amoledBlack,
+                            viewModel::setAmoledBlack
+                        )
+                        DividerLine()
+                        Navigation(
+                            Icons.Outlined.Language,
+                            R.string.ap_language,
+                            languageName(state.selectedLanguage)
+                        ) {
+                            languageSheet = true
+                        }
+                        DividerLine()
+                        Navigation(
+                            Icons.Outlined.More,
+                            R.string.ap_bottom,
+                            barTitle(state.bottomBarStyle)
+                        ) {
+                            barSheet = true
+                        }
+                        DividerLine()
+                        Toggle(
+                            Icons.Outlined.Sell,
+                            R.string.ap_labels,
+                            null,
+                            state.showLabels,
+                            viewModel::setShowLabels
+                        )
+                    }
+                    Heading("Visual effects")
+                    Group {
+                        Toggle(
+                            Icons.Outlined.Layers,
+                            R.string.ap_glass,
+                            R.string.ap_glass_hint,
+                            state.blurAndGlassEffect,
+                            viewModel::setBlurAndGlassEffect
+                        )
+                        DividerLine()
+                        Toggle(
+                            Icons.Outlined.ViewInAr,
+                            R.string.ap_depth,
+                            R.string.ap_depth_hint,
+                            state.card3DDepth,
+                            viewModel::setCard3DDepth
+                        )
+                        DividerLine()
+                        Toggle(
+                            Icons.Outlined.Waves,
+                            R.string.ap_aurora,
+                            R.string.ap_aurora_hint,
+                            state.auroraBackground,
+                            viewModel::setAuroraBackground
+                        )
+                    }
+                    Heading("Motion & theme")
+                    Group {
+                        Segments(
+                            Icons.Outlined.Speed,
+                            R.string.ap_speed,
+                            listOf(R.string.ap_off, R.string.ap_fast, R.string.ap_normal, R.string.ap_smooth),
+                            state.animationSpeed.ordinal
+                        ) { viewModel.setAnimationSpeed(AnimationSpeed.entries[it]) }
+                        DividerLine()
+                        Segments(
+                            Icons.Outlined.Palette,
+                            R.string.ap_theme,
+                            listOf(R.string.ap_system, R.string.ap_dark, R.string.ap_light),
+                            state.appearanceMode.ordinal
+                        ) { viewModel.setAppearanceMode(AppearanceMode.entries[it]) }
+                    }
+                }
+            }
+        }
+        if (languageSheet) {
+            ChoiceSheet(
+                heading = R.string.ap_language,
+                options = languages,
+                current = state.selectedLanguage,
+                title = { languageName(it) },
+                subtitle = {
+                    if (it == "system" || it == "en-US") null
+                    else Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH)
+                },
+                dismiss = { languageSheet = false },
+                apply = viewModel::setLanguage
+            )
+        }
+        if (barSheet) {
+            ChoiceSheet(
+                heading = R.string.ap_bottom,
+                options = BottomBarStyle.entries.map { it.name },
+                current = state.bottomBarStyle.name,
+                title = { barTitle(BottomBarStyle.valueOf(it)) },
+                subtitle = { null },
+                dismiss = { barSheet = false },
+                apply = { viewModel.setBottomBarStyle(BottomBarStyle.valueOf(it)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun languageName(code: String): String {
+    if (code == "system") return label(R.string.ap_default)
+    val locale = Locale.forLanguageTag(code)
+    return locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+}
+
+@Composable
+private fun barTitle(style: BottomBarStyle): String {
+    val layout = label(if (style.isFloating) R.string.ap_floating else R.string.ap_classic)
+    val glow = label(if (style.hasGlow) R.string.ap_glow_on else R.string.ap_glow_off)
+    return "$layout · $glow"
+}
+
+@Composable
+private fun Preview(provider: StreamingServer) {
+    val accent = highlight
+    val motion = duration()
+    val progress = remember { Animatable(0f) }
+    var previewing by remember { mutableStateOf(false) }
+    LaunchedEffect(previewing, motion) {
+        if (previewing) {
+            progress.snapTo(0f)
+            if (motion > 0) progress.animateTo(1f, tween(motion * 12, easing = LinearEasing))
+            else kotlinx.coroutines.delay(900)
+            previewing = false
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(panel)
+            .border(1.dp, stroke, cardShape)
+            .clickable(role = Role.Button, onClickLabel = label(R.string.ap_preview)) { previewing = !previewing }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.42f)
+                .aspectRatio(1.85f)
+                .clip(RoundedCornerShape(10.dp))
+        ) {
+            AsyncImage(
+                model = R.drawable.appearance_preview,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+            if (previewing) {
+                Spacer(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(progress.value)
+                        .height(3.5.dp)
+                        .background(accent)
+                )
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(label(R.string.ap_preview), color = secondary, fontSize = 11.5.sp, lineHeight = 14.sp)
+            Text(label(R.string.ap_stream), fontWeight = FontWeight.Bold, fontSize = 15.5.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${provider.displayName} · 1080p · 2.1 GB", color = secondary, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (previewing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                null,
+                Modifier.size(21.dp),
+                tint = accent.ink()
+            )
+        }
+    }
+}
+
+@Composable
+private fun PaletteStrip(current: AppAccent, choose: (AppAccent) -> Unit) {
+    val index = palettes.indexOfFirst { it.accent == current }.coerceAtLeast(0)
+    val scroll = rememberLazyListState(initialFirstVisibleItemIndex = (index - 2).coerceAtLeast(0))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width = ((maxWidth - 24.dp) / 4).coerceAtLeast(82.dp)
+        LazyRow(
+            Modifier.selectableGroup(),
+            state = scroll,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(palettes, key = { it.accent.name }) { spec ->
+                val active = spec.accent == current
+                Box(
+                    Modifier
+                        .width(width)
+                        .height(92.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Brush.verticalGradient(listOf(spec.start, spec.end)))
+                        .border(
+                            if (active) 2.dp else 1.dp,
+                            if (active) highlight else Color.White.copy(alpha = 0.14f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .selectable(active, role = Role.RadioButton) { choose(spec.accent) }
+                        .padding(8.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .size(18.dp)
+                            .background(if (active) Color.White else Color.Black.copy(alpha = 0.28f), CircleShape)
+                            .border(1.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (active) Icon(Icons.Default.Check, null, Modifier.size(13.dp), tint = Color.Black)
+                    }
+                    Icon(
+                        Icons.Default.AutoAwesome,
+                        null,
+                        Modifier
+                            .align(Alignment.Center)
+                            .offset(y = (-6).dp)
+                            .size(22.dp),
+                        tint = if (spec.accent == AppAccent.MONO) Color(0xFF1C2736) else Color.White
+                    )
+                    Text(
+                        spec.label,
+                        Modifier.align(Alignment.BottomStart),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(title: String) {
+    Text(
+        text = title,
+        color = highlight,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .padding(start = 6.dp, top = 22.dp, bottom = 10.dp)
+            .semantics { heading() }
+    )
+}
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(panel)
+            .border(1.dp, stroke, cardShape),
+        content = content
+    )
+}
+
+@Composable
+private fun DividerLine() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(0.6.dp)
+            .background(innerDivider)
+    )
+}
+
+@Composable
+private fun RowScope.Preference(icon: ImageVector, title: Int, hint: Int? = null) {
+    Icon(icon, null, Modifier.size(22.dp))
+    Spacer(Modifier.width(16.dp))
+    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Text(
+            label(title),
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (hint != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                label(hint),
+                color = secondary,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun Toggle(icon: ImageVector, title: Int, hint: Int?, checked: Boolean, change: (Boolean) -> Unit) {
+    val accent = highlight
+    val animation = duration()
+    val dark = LocalThemeIsDark.current
+    val thumbOffset by animateDpAsState(if (checked) 22.dp else 3.dp, tween(animation), label = "Switch position")
+    val trackBg by animateColorAsState(
+        if (checked) accent else if (dark) Color(0xFF1F2128) else Color(0xFFDDE1E8),
+        tween(animation),
+        label = "Switch color"
+    )
+    val trackBorder = if (checked) Color.Transparent else if (dark) Color(0xFF3E404B) else Color(0xFFBCC2CD)
+    val thumbColor = if (checked) {
+        if (accent == Color.White) Color.Black else Color.White
+    } else if (dark) {
+        Color(0xFF7B7F8C)
+    } else {
+        Color.White
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (hint == null) 54.dp else 64.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = change)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Preference(icon, title, hint)
+        Box(
+            Modifier
+                .width(48.dp)
+                .height(27.dp)
+                .clip(CircleShape)
+                .background(trackBg)
+                .border(1.dp, trackBorder, CircleShape),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                Modifier
+                    .offset(x = thumbOffset)
+                    .size(21.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Navigation(icon: ImageVector, title: Int, value: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Preference(icon, title)
+        Text(
+            value,
+            Modifier.widthIn(max = 150.dp),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = secondary)
+    }
+}
+
+@Composable
+private fun Segments(icon: ImageVector, title: Int, choices: List<Int>, current: Int, choose: (Int) -> Unit) {
+    val accent = highlight
+    Column(Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Preference(icon, title) }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .clip(RoundedCornerShape(12.dp))
+                .background(LocalContentColor.current.copy(alpha = 0.04f))
+                .border(1.dp, stroke, RoundedCornerShape(12.dp))
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            choices.forEachIndexed { index, id ->
+                val selected = current == index
+                val fill by animateColorAsState(
+                    if (selected) accent else Color.Transparent,
+                    tween(duration()),
+                    label = "Segment selection"
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(fill)
+                        .selectable(selected, role = Role.RadioButton) { choose(index) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label(id),
+                        color = if (selected) accent.ink() else secondary,
+                        fontSize = 13.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomizationScreen(
-    viewModel: CustomizationViewModel,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
+private fun ChoiceSheet(
+    heading: Int,
+    options: List<String>,
+    current: String,
+    title: @Composable (String) -> String,
+    subtitle: (String) -> String?,
+    dismiss: () -> Unit,
+    apply: (String) -> Unit
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-    var showLanguageSheet by remember { mutableStateOf(false) }
-    var showBottomBarSheet by remember { mutableStateOf(false) }
-
-    val paletteCards = remember {
-        listOf(
-            PaletteCardSpec(
-                accent = AppAccent.MONO,
-                label = "WHITE",
-                gradientColors = listOf(Color(0xFFF3F4F6), Color(0xFF9CA3AF), Color(0xFF374151)),
-                contentColor = Color(0xFF111827)
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.CRIMSON_RED,
-                label = "CRIMSON",
-                gradientColors = listOf(Color(0xFFF43F5E), Color(0xFF9F1239), Color(0xFF280612)),
-                contentColor = Color.White
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.NEON_PURPLE,
-                label = "NEBULA",
-                gradientColors = listOf(Color(0xFFA855F7), Color(0xFF5B21B6), Color(0xFF140729)),
-                contentColor = Color.White
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.SUNSET_GOLD,
-                label = "GOLD",
-                gradientColors = listOf(Color(0xFFFBBF24), Color(0xFFB45309), Color(0xFF231102)),
-                contentColor = Color.White
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.ELECTRIC_CYAN,
-                label = "CYAN",
-                gradientColors = listOf(Color(0xFF22D3EE), Color(0xFF0E7490), Color(0xFF041C24)),
-                contentColor = Color.White
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.EMERALD_MINT,
-                label = "EMERALD",
-                gradientColors = listOf(Color(0xFF34D399), Color(0xFF047857), Color(0xFF031F16)),
-                contentColor = Color.White
-            ),
-            PaletteCardSpec(
-                accent = AppAccent.ROYAL_INDIGO,
-                label = "INDIGO",
-                gradientColors = listOf(Color(0xFF6366F1), Color(0xFF3730A3), Color(0xFF0B0A28)),
-                contentColor = Color.White
+    var pending by rememberSaveable(current) { mutableStateOf(current) }
+    val accent = highlight
+    val height = LocalConfiguration.current.screenHeightDp.dp
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (options.indexOf(current) - 2).coerceAtLeast(0))
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dark = LocalThemeIsDark.current
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = sheetState,
+        containerColor = if (dark) Color(0xFF16181F) else MaterialTheme.colorScheme.surface,
+        contentColor = if (dark) Color.White else MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(
+                Modifier
+                    .padding(top = 12.dp, bottom = 4.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(secondary.copy(alpha = 0.45f))
             )
-        )
-    }
-
-    val languageOptions = remember {
-        listOf(
-            "en-US" to "English",
-            "hi-IN" to "Hindi (हिन्दी)",
-            "bn-IN" to "Bengali (বাংলা)",
-            "ta-IN" to "Tamil (தமிழ்)",
-            "te-IN" to "Telugu (తెలుగు)",
-            "es-ES" to "Spanish (Español)",
-            "ja-JP" to "Japanese (日本語)"
-        )
-    }
-    val selectedLanguageLabel = languageOptions.firstOrNull { it.first == state.selectedLanguage }?.second ?: "English"
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+        }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp)
         ) {
             Row(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        label(heading),
+                        Modifier
+                            .padding(start = 36.dp)
+                            .semantics { heading() },
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 18.5.sp
                     )
                 }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Text(
-                    text = "Appearance & Themes",
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                IconButton(dismiss) {
+                    Icon(Icons.Default.Close, label(R.string.ap_close), Modifier.size(22.dp))
+                }
             }
-
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomInset + 28.dp)
+                Modifier
+                    .weight(1f, fill = false)
+                    .heightIn(max = minOf(320.dp, height * 0.56f))
+                    .selectableGroup(),
+                state = list
             ) {
-                item {
-                    SectionHeader(
-                        title = "SELECT THEME PALETTE",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(paletteCards, key = { it.accent.name }) { spec ->
-                            val isSelected = state.selectedAccent == spec.accent
-                            Box(
-                                modifier = Modifier
-                                    .width(114.dp)
-                                    .height(158.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.verticalGradient(spec.gradientColors))
-                                    .border(
-                                        BorderStroke(
-                                            width = if (isSelected) 2.2.dp else 1.dp,
-                                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                        ),
-                                        RoundedCornerShape(16.dp)
-                                    )
-                                    .clickable { viewModel.setAccent(spec.accent) }
-                                    .padding(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) Color.White
-                                            else Color.Black.copy(alpha = 0.35f)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) Color.White else Color.White.copy(alpha = 0.25f),
-                                            CircleShape
-                                        )
-                                        .align(Alignment.TopEnd),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = "Selected",
-                                            tint = Color.Black,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = spec.contentColor.copy(alpha = 0.85f),
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .align(Alignment.Center)
-                                        .padding(bottom = 6.dp)
-                                )
-
-                                Text(
-                                    text = spec.label,
-                                    color = spec.contentColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.7.sp,
-                                    modifier = Modifier.align(Alignment.BottomStart)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-
-                item {
-                    SectionHeader(
-                        title = "DISPLAY PREFERENCES",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
-                                RoundedCornerShape(16.dp)
-                            )
-                    ) {
-                        PreferenceSwitchRow(
-                            title = "AMOLED Black",
-                            subtitle = "Override the app theme with pure black",
-                            checked = state.amoledBlack,
-                            accent = accent,
-                            onCheckedChange = { viewModel.setAmoledBlack(it) }
-                        )
-                        PreferenceDivider()
-                        PreferenceNavigationRow(
-                            title = "App Language",
-                            subtitle = selectedLanguageLabel,
-                            onClick = { showLanguageSheet = true }
-                        )
-                        PreferenceDivider()
-                        PreferenceNavigationRow(
-                            title = "Bottom Bar Style",
-                            subtitle = state.bottomBarStyle.title,
-                            onClick = { showBottomBarSheet = true }
-                        )
-                        PreferenceDivider()
-                        PreferenceSwitchRow(
-                            title = "Blur & Glass Effect",
-                            subtitle = "Blur backgrounds & glass bars",
-                            checked = state.blurAndGlassEffect,
-                            accent = accent,
-                            onCheckedChange = { viewModel.setBlurAndGlassEffect(it) }
-                        )
-                        PreferenceDivider()
-                        PreferenceSwitchRow(
-                            title = "3D Card Depth",
-                            subtitle = "3D shadow & shine on posters",
-                            checked = state.card3DDepth,
-                            accent = accent,
-                            onCheckedChange = { viewModel.setCard3DDepth(it) }
-                        )
-                        PreferenceDivider()
-                        PreferenceSwitchRow(
-                            title = "Aurora Background",
-                            subtitle = "Animated color glow in background",
-                            checked = state.auroraBackground,
-                            accent = accent,
-                            onCheckedChange = { viewModel.setAuroraBackground(it) }
-                        )
-                        PreferenceDivider()
-                        PreferenceSwitchRow(
-                            title = "Show Labels",
-                            subtitle = "Show titles on tabs & posters",
-                            checked = state.showLabels,
-                            accent = accent,
-                            onCheckedChange = { viewModel.setShowLabels(it) }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-
-                item {
-                    SectionHeader(
-                        title = "MOTION & TRANSITIONS",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Speed,
-                                    contentDescription = "Animation Speed",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Text(
-                                    text = "Animation Speed",
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "${state.animationSpeed.label} speed",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AnimationSpeed.entries.forEach { speed ->
-                                val isSelected = state.animationSpeed == speed
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(
-                                            if (isSelected) Color.White else Color.Transparent
-                                        )
-                                        .clickable { viewModel.setAnimationSpeed(speed) }
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = speed.label,
-                                        color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-
-                item {
-                    SectionHeader(
-                        title = if (state.amoledBlack) "THEME WHEN AMOLED IS OFF" else "APPEARANCE MODE",
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-
+                items(options, key = { it }) { option ->
+                    val selected = pending == option
+                    val detail = subtitle(option)
                     Row(
-                        modifier = Modifier
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            AppearanceMode.DEVICE to "System",
-                            AppearanceMode.DARK to "Dark",
-                            AppearanceMode.LIGHT to "Light"
-                        ).forEach { (mode, label) ->
-                            val selected = state.appearanceMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) accent else Color.Transparent)
-                                    .clickable { viewModel.setAppearanceMode(mode) }
-                                    .padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (showLanguageSheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showLanguageSheet = false },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = bottomInset + 24.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .heightIn(min = if (detail == null) 52.dp else 58.dp)
+                            .selectable(selected, role = Role.RadioButton) { pending = option }
+                            .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "App Language",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        IconButton(onClick = { showLanguageSheet = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    languageOptions.forEach { (code, label) ->
-                        val selected = state.selectedLanguage == code
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable {
-                                    viewModel.setLanguage(code)
-                                    showLanguageSheet = false
-                                }
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = label,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                title(option),
+                                fontSize = 15.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                             )
-                            if (selected) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                            if (detail != null) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(detail, color = secondary, fontSize = 12.5.sp)
                             }
                         }
-                    }
-                }
-            }
-        }
-
-        if (showBottomBarSheet) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { showBottomBarSheet = false },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = bottomInset + 24.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Bottom Bar Style",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        IconButton(onClick = { showBottomBarSheet = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    BottomBarStyle.entries.forEach { style ->
-                        val selected = state.bottomBarStyle == style
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) accent.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable {
-                                    viewModel.setBottomBarStyle(style)
-                                    showBottomBarSheet = false
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Box(
+                            Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (selected) 2.dp else 1.5.dp,
+                                    color = if (selected) accent else secondary.copy(alpha = 0.7f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.title,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                    fontSize = 14.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                                Text(
-                                    text = style.subtitle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
                             if (selected) {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                Box(
+                                    Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(accent)
+                                )
                             }
                         }
                     }
+                    HorizontalDivider(color = innerDivider, thickness = 0.6.dp)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    modifier: Modifier = Modifier
-) {
-    Text(
-        text = title,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun PreferenceDivider() {
-    HorizontalDivider(
-        thickness = 0.8.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-    )
-}
-
-@Composable
-private fun PreferenceSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    accent: Color,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = if (accent == Color.White) Color.Black else Color.White,
-                checkedTrackColor = accent,
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-            )
-        )
-    }
-}
-
-@Composable
-private fun PreferenceNavigationRow(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = { apply(pending); dismiss() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.ink())
+            ) {
+                Text(label(R.string.ap_apply), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
         }
     }
 }

@@ -23,7 +23,8 @@ data class MediaItem(
     val overview: String? = null,
     val genres: List<String> = emptyList(),
     val provider: String = "tmdb",
-    val logoUrl: String? = null
+    val logoUrl: String? = null,
+    val originalLanguage: String? = null
 )
 
 data class ProviderCatalogGenre(

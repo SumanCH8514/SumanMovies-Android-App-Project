@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">外観とテーマ</string>
+    <string name="ap_back">戻る</string>
+    <string name="ap_preview">ライブプレビュー</string>
+    <string name="ap_stream">配信リンク</string>
+    <string name="ap_palette">テーマカラー</string>
+    <string name="ap_display">表示</string>
+    <string name="ap_amoled">AMOLED ブラック</string>
+    <string name="ap_black_hint">背景を完全な黒にする</string>
+    <string name="ap_language">アプリの言語</string>
+    <string name="ap_bottom">下部バーのスタイル</string>
+    <string name="ap_labels">ラベルを表示</string>
+    <string name="ap_visual">視覚効果</string>
+    <string name="ap_glass">ぼかしとガラス</string>
+    <string name="ap_glass_hint">背景のぼかしとガラス風のバー</string>
+    <string name="ap_depth">カードの立体感</string>
+    <string name="ap_depth_hint">ポスターに影と光沢を追加</string>
+    <string name="ap_aurora">オーロラ背景</string>
+    <string name="ap_aurora_hint">背景に色が動く光を表示</string>
+    <string name="ap_motion">動きとテーマ</string>
+    <string name="ap_speed">アニメーション速度</string>
+    <string name="ap_off">オフ</string>
+    <string name="ap_fast">速い</string>
+    <string name="ap_normal">標準</string>
+    <string name="ap_smooth">滑らか</string>
+    <string name="ap_theme">AMOLED オフ時のテーマ</string>
+    <string name="ap_system">システム</string>
+    <string name="ap_dark">ダーク</string>
+    <string name="ap_light">ライト</string>
+    <string name="ap_default">システムの既定値</string>
+    <string name="ap_classic">クラシック</string>
+    <string name="ap_floating">フローティング</string>
+    <string name="ap_glow_on">発光あり</string>
+    <string name="ap_glow_off">発光なし</string>
+    <string name="ap_close">閉じる</string>
+    <string name="ap_apply">適用</string>
+</resources>

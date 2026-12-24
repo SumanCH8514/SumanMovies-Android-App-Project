@@ -1,952 +1,404 @@
 package com.sumanonline.sumanmovies.ui.screens.catalog
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.FilterListOff
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
+import coil.compose.AsyncImage
+import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.data.models.MediaItem
-import com.sumanonline.sumanmovies.ui.components.GenreCard
-import com.sumanonline.sumanmovies.ui.components.VerticalPosterCard
-import com.sumanonline.sumanmovies.ui.theme.BgDark
-import com.sumanonline.sumanmovies.ui.theme.BorderDark
-import com.sumanonline.sumanmovies.ui.theme.CardDark
-import com.sumanonline.sumanmovies.ui.theme.CardElevated
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
-import com.sumanonline.sumanmovies.ui.theme.TextMuted
-import com.sumanonline.sumanmovies.ui.theme.TextPrimary
-import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import java.time.Year
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val gold = Color(0xFFFFBA00)
+private val rounded = RoundedCornerShape(10.dp)
+private val accent: Color @Composable get() = if (LocalThemeIsDark.current) gold else Color(0xFF875300)
+private val edge: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF48494F) else MaterialTheme.colorScheme.outline
+private val muted: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFFC2C2C9) else MaterialTheme.colorScheme.onSurfaceVariant
+private val panel: Color @Composable get() = if (LocalThemeIsDark.current) Color(0xFF0C0C0E) else MaterialTheme.colorScheme.surface
+
 @Composable
 fun CatalogScreen(
     viewModel: CatalogViewModel,
     onMediaClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    onGenreClick: ((String) -> Unit)? = null,
+    onGenreClick: ((String) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BgDark)
-    ) {
-        SearchHeader(
-            query = state.query,
-            onQueryChange = { viewModel.onQueryChange(it) },
-            onSearchTriggered = { viewModel.searchImmediately() },
-            onClearSearch = { viewModel.clearSearch() },
-            onFilterClick = { viewModel.openFilterSheet() },
-            hasActiveFilters = state.hasActiveFilters,
-            accent = accent,
-            onBack = onBack,
-            contentPaddingHorizontal = 16.dp
-        )
-
-        ActiveFiltersRow(
-            state = state,
-            accent = accent,
-            onRemoveSort = { viewModel.setSortOption(SearchSortOption.RELEVANCE) },
-            onRemoveType = { viewModel.setTypeFilter(SearchTypeFilter.ALL) },
-            onRemoveYear = { viewModel.setSelectedYear(null) },
-            onRemoveGenre = { viewModel.setSelectedGenre(null) },
-            onClearAll = { viewModel.clearFilters() },
-            contentPaddingHorizontal = 16.dp
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            if (state.isSearching) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = accent)
-                }
-            } else if (state.query.isNotBlank()) {
-                if (state.searchResults.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.05f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (state.hasActiveFilters) Icons.Default.FilterListOff else Icons.Default.Search,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Text(
-                                text = if (state.hasActiveFilters && state.rawSearchResults.isNotEmpty()) {
-                                    "No titles match active filters"
-                                } else {
-                                    "No matching results found on TMDb"
-                                },
-                                color = TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            Text(
-                                text = if (state.hasActiveFilters && state.rawSearchResults.isNotEmpty()) {
-                                    "Try clearing filters or changing sort criteria."
-                                } else {
-                                    "Check your spelling or try another title."
-                                },
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center
-                            )
-
-                            if (state.hasActiveFilters) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { viewModel.clearFilters() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Reset Filters",
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
+    LaunchedEffect(viewModel) { viewModel.open() }
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    var allGenres by rememberSaveable { mutableStateOf(false) }
+    var allTrending by rememberSaveable { mutableStateOf(false) }
+    val active = state.filters != SearchFilters()
+    val browse = state.query.isBlank() && !active
+    val focus = LocalFocusManager.current
+    val dark = LocalThemeIsDark.current
+    val list = rememberLazyListState()
+    LaunchedEffect(state.query, state.filters) {
+        if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) list.scrollToItem(0)
+    }
+    Surface(modifier.fillMaxSize(), color = if (dark) Color.Black else MaterialTheme.colorScheme.background,
+        contentColor = if (dark) Color.White else MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 680.dp).fillMaxSize().padding(horizontal = 15.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onBack?.invoke() }, modifier = Modifier.size(34.dp).offset(x = (-7).dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                     }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${state.searchResults.size} TMDb results",
-                                    color = Color(0xFF64748B),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                if (state.sortOption != SearchSortOption.RELEVANCE) {
-                                    Text(
-                                        text = "Sorted by ${state.sortOption.displayName}",
-                                        color = accent,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                        }
-
-                        items(state.searchResults) { item ->
-                            VerticalPosterCard(
-                                item = item,
-                                onClick = { onMediaClick(item) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    Text("Search", fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
-                    if (state.searchHistory.isNotEmpty()) {
-                    item {
-                        CatalogSectionTitle(
-                            title = "Recent Searches",
-                            actionLabel = "Clear all",
-                            onActionClick = { viewModel.clearAllHistory() }
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(state.searchHistory) { term ->
-                                Box(
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(CardElevated)
-                                        .border(
-                                            BorderStroke(1.dp, BorderDark),
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable { viewModel.onChipClick(term) }
-                                        .padding(horizontal = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.History,
-                                            contentDescription = null,
-                                            tint = TextMuted,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = term,
-                                            color = TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Remove",
-                                            tint = TextMuted,
-                                            modifier = Modifier
-                                                .size(13.dp)
-                                                .clickable { viewModel.removeHistoryItem(term) }
-                                        )
+                SearchBarField(state.query, active || sheet, viewModel::query) {
+                    focus.clearFocus()
+                    sheet = true
+                }
+                LazyColumn(state = list, modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 28.dp)) {
+                    if (browse) {
+                        if (state.history.isNotEmpty()) {
+                            item("recent") {
+                                Section("Recent searches", "Clear all", action = viewModel::clearHistory)
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(state.history.distinct(), key = { it }) { term ->
+                                        Row(Modifier.clip(RoundedCornerShape(7.dp)).background(panel)
+                                            .border(1.dp, edge, RoundedCornerShape(7.dp))
+                                            .clickable { focus.clearFocus(); viewModel.query(term, true) }
+                                            .padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.History, null, Modifier.size(14.dp), tint = muted)
+                                            Text(term, Modifier.padding(start = 6.dp).widthIn(max = 160.dp), fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            IconButton({ viewModel.remove(term) }, Modifier.size(30.dp)) {
+                                                Icon(Icons.Default.Close, "Remove $term", Modifier.size(14.dp), tint = muted)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-                }
-
-                item {
-                    CatalogSectionTitle(title = "Browse by Genre")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.genres.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                GenreCard(
-                                    name = pair[0],
-                                    onClick = {
-                                        if (onGenreClick != null) {
-                                            onGenreClick(pair[0])
-                                        } else {
-                                            viewModel.onChipClick(pair[0])
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (pair.size > 1) {
-                                    GenreCard(
-                                        name = pair[1],
-                                        onClick = {
-                                            if (onGenreClick != null) {
-                                                onGenreClick(pair[1])
-                                            } else {
-                                                viewModel.onChipClick(pair[1])
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                        item("genres") {
+                            Section("Browse by genre", if (allGenres) "Show less" else "See all", arrow = !allGenres) {
+                                allGenres = !allGenres
+                            }
+                            GenreGrid(allGenres) { genre ->
+                                focus.clearFocus()
+                                if (onGenreClick != null) onGenreClick(genre)
+                                else viewModel.apply(SearchFilters(genre = genre))
                             }
                         }
+                        item("trending") {
+                            Section("Trending now", if (allTrending) "Show less" else "See all", trending = true) {
+                                allTrending = !allTrending
+                            }
+                        }
+                    } else item("results") {
+                        Section("Search results", if (active) "Reset filters" else "") { viewModel.apply(SearchFilters()) }
+                    }
+                    when {
+                        state.loading -> item("loading") { Skeleton() }
+                        state.rows.isEmpty() -> item("empty") {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (state.failed) "Couldn’t load titles" else "No matching titles", color = muted)
+                                TextButton(onClick = { viewModel.refresh() }) { Text("Try again", color = accent) }
+                            }
+                        }
+                        else -> items(if (browse && !allTrending) state.rows.take(3) else state.rows,
+                            key = { "media:${it.item.mediaType}:${it.item.id}" }) { row ->
+                            Result(row) { focus.clearFocus(); onMediaClick(row.item) }
+                        }
                     }
                 }
             }
         }
     }
-    }
-
-    if (state.isFilterSheetOpen) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { viewModel.closeFilterSheet() },
-            sheetState = sheetState,
-            containerColor = CardElevated,
-            contentColor = TextPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = {
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 12.dp)
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(BorderDark)
-                )
-            }
-        ) {
-            SearchFilterSheetContent(
-                state = state,
-                accent = accent,
-                onSelectSort = { viewModel.setSortOption(it) },
-                onSelectType = { viewModel.setTypeFilter(it) },
-                onSelectYear = { viewModel.setSelectedYear(it) },
-                onSelectGenre = { viewModel.setSelectedGenre(it) },
-                onClearAll = { viewModel.clearFilters() },
-                onApply = { viewModel.closeFilterSheet() }
-            )
-        }
+    if (sheet) Filters(state.filters, state.rows, { sheet = false }) {
+        sheet = false
+        viewModel.apply(it)
     }
 }
 
 @Composable
-private fun ActiveFiltersRow(
-    state: CatalogUiState,
-    accent: Color,
-    onRemoveSort: () -> Unit,
-    onRemoveType: () -> Unit,
-    onRemoveYear: () -> Unit,
-    onRemoveGenre: () -> Unit,
-    onClearAll: () -> Unit,
-    contentPaddingHorizontal: androidx.compose.ui.unit.Dp = 16.dp
-) {
-    AnimatedVisibility(
-        visible = state.hasActiveFilters,
-        enter = fadeIn(),
-        exit = fadeOut()
-    ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = contentPaddingHorizontal, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (state.sortOption != SearchSortOption.RELEVANCE) {
-                item {
-                    ActiveSearchFilterChip(
-                        label = state.sortOption.displayName,
-                        accent = accent,
-                        onRemove = onRemoveSort
-                    )
-                }
-            }
-            if (state.typeFilter != SearchTypeFilter.ALL) {
-                item {
-                    ActiveSearchFilterChip(
-                        label = state.typeFilter.displayName,
-                        accent = accent,
-                        onRemove = onRemoveType
-                    )
-                }
-            }
-            if (state.selectedYear != null) {
-                item {
-                    ActiveSearchFilterChip(
-                        label = "Year: ${state.selectedYear}",
-                        accent = accent,
-                        onRemove = onRemoveYear
-                    )
-                }
-            }
-            if (state.selectedGenre != null) {
-                item {
-                    ActiveSearchFilterChip(
-                        label = "Genre: ${state.selectedGenre}",
-                        accent = accent,
-                        onRemove = onRemoveGenre
-                    )
-                }
-            }
-            item {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(CardElevated)
-                        .border(
-                            BorderStroke(1.dp, BorderDark),
-                            RoundedCornerShape(20.dp)
-                        )
-                        .clickable { onClearAll() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Clear All",
-                        color = Color(0xFFEF4444),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
+private fun SearchBarField(query: String, active: Boolean, change: (String, Boolean) -> Unit, filters: () -> Unit) {
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull { it.isNotBlank() }
+            ?.let { change(it, true) }
     }
-}
-
-@Composable
-private fun ActiveSearchFilterChip(
-    label: String,
-    accent: Color,
-    onRemove: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(accent.copy(alpha = 0.16f))
-            .border(BorderStroke(1.dp, accent.copy(alpha = 0.35f)), RoundedCornerShape(20.dp))
-            .clickable { onRemove() }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            color = TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Icon(
-            imageVector = Icons.Default.Close,
-            contentDescription = "Remove",
-            tint = TextSecondary,
-            modifier = Modifier.size(13.dp)
-        )
-    }
-}
-
-@Composable
-private fun SearchFilterSheetContent(
-    state: CatalogUiState,
-    accent: Color,
-    onSelectSort: (SearchSortOption) -> Unit,
-    onSelectType: (SearchTypeFilter) -> Unit,
-    onSelectYear: (String?) -> Unit,
-    onSelectGenre: (String?) -> Unit,
-    onClearAll: () -> Unit,
-    onApply: () -> Unit
-) {
-    val scrollState = rememberScrollState()
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Filter & Sort",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            if (state.hasActiveFilters) {
-                TextButton(onClick = onClearAll) {
-                    Text(
-                        text = "Reset All",
-                        color = Color(0xFFEF4444),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(scrollState)
-        ) {
-            Text(
-                text = "SORT BY",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(SearchSortOption.values()) { opt ->
-                    val selected = state.sortOption == opt
-                    SearchFilterPill(
-                        text = opt.displayName,
-                        isSelected = selected,
-                        accent = accent,
-                        onClick = { onSelectSort(opt) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "CONTENT TYPE",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                SearchTypeFilter.values().forEach { type ->
-                    val selected = state.typeFilter == type
-                    SearchFilterPill(
-                        text = type.displayName,
-                        isSelected = selected,
-                        accent = accent,
-                        onClick = { onSelectType(type) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "RELEASE YEAR",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val defaultYears = listOf("2026", "2025", "2024", "2023", "2022", "2021", "2020", "2010 - 2019", "Before 2010")
-            val allYearOptions = remember(state.availableYears) {
-                val combined = (defaultYears + state.availableYears).distinct()
-                listOf("All Years") + combined
-            }
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(allYearOptions) { yr ->
-                    val selected = if (yr == "All Years") state.selectedYear == null else state.selectedYear == yr
-                    SearchFilterPill(
-                        text = yr,
-                        isSelected = selected,
-                        accent = accent,
-                        onClick = {
-                            if (yr == "All Years") onSelectYear(null) else onSelectYear(yr)
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "GENRE",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            val allGenreOptions = listOf("All Genres") + state.genres
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(allGenreOptions) { g ->
-                    val selected = if (g == "All Genres") state.selectedGenre == null else state.selectedGenre == g
-                    SearchFilterPill(
-                        text = g,
-                        isSelected = selected,
-                        accent = accent,
-                        onClick = {
-                            if (g == "All Genres") onSelectGenre(null) else onSelectGenre(g)
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = onApply,
-            colors = ButtonDefaults.buttonColors(containerColor = accent),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            val resultCount = state.searchResults.size
-            Text(
-                text = if (state.rawSearchResults.isNotEmpty()) "Show $resultCount Results" else "Apply Filters",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchFilterPill(
-    text: String,
-    isSelected: Boolean,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    val bg = if (isSelected) accent.copy(alpha = 0.15f) else CardDark
-    val border = if (isSelected) BorderStroke(1.2.dp, accent) else BorderStroke(1.dp, BorderDark)
-    val textColor = if (isSelected) accent else TextPrimary
-
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(bg)
-            .border(border, RoundedCornerShape(20.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier
-                    .size(14.dp)
-                    .padding(end = 4.dp)
-            )
-        }
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = 13.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-        )
-    }
-}
-
-@Composable
-private fun CatalogSectionTitle(
-    title: String,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onActionClick: (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            color = TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.2).sp
-        )
-
-        if ((actionLabel != null) && (onActionClick != null)) {
-            Text(
-                text = actionLabel,
-                color = TextMuted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onActionClick() }
-                    .padding(vertical = 2.dp, horizontal = 4.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SearchHeader(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSearchTriggered: () -> Unit = {},
-    onClearSearch: () -> Unit,
-    onFilterClick: () -> Unit = {},
-    hasActiveFilters: Boolean = false,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
-    contentPaddingHorizontal: androidx.compose.ui.unit.Dp = 16.dp
-) {
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 14.dp).coerceAtLeast(2.dp) else 4.dp
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = topPadding)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (onBack != null) 4.dp else contentPaddingHorizontal, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onBack != null) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(44.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = TextPrimary
-                    )
-                }
-            }
-            Text(
-                text = "Search",
-                color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = contentPaddingHorizontal),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardElevated)
-                    .border(
-                        BorderStroke(1.dp, BorderDark),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = accent,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { onSearchTriggered() }
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Search movies, series, directors...",
-                                color = TextMuted,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                imeAction = androidx.compose.ui.text.input.ImeAction.Search
-                            ),
-                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                                onSearch = { onSearchTriggered() }
-                            ),
-                            textStyle = TextStyle(
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            cursorBrush = SolidColor(accent),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+    val ink = LocalContentColor.current
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BasicTextField(query, { change(it, false) }, Modifier.weight(1f).heightIn(min = 41.dp)
+            .background(panel, rounded).border(1.dp, edge, rounded).semantics { contentDescription = "Search titles and directors" },
+            singleLine = true, textStyle = TextStyle(color = ink, fontSize = 14.sp), cursorBrush = SolidColor(accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); change(query, true) }),
+            decorationBox = { input ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, Modifier.padding(horizontal = 12.dp).size(21.dp), tint = accent)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) Text("Movies, series, directors...", color = muted, fontSize = 14.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        input()
                     }
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = onClearSearch,
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = TextMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
+                    if (query.isEmpty()) {
+                        IconButton(onClick = {
+                            focus.clearFocus()
+                            try {
+                                voice.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                Toast.makeText(context, "Voice search is unavailable on this device", Toast.LENGTH_SHORT).show()
+                            }
+                        }, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Mic, "Voice search", tint = accent) }
+                    } else IconButton({ change("", false) }, Modifier.size(38.dp)) {
+                        Icon(Icons.Default.Close, "Clear search", Modifier.size(19.dp))
+                    }
+                }
+            })
+        IconButton(filters, Modifier.size(43.dp, 41.dp).background(if (active) gold else panel, rounded)
+            .border(1.dp, if (active) gold else edge, rounded)) {
+            Icon(Icons.Default.Tune, "Search filters", tint = if (active) Color.Black else ink)
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, label: String, arrow: Boolean = false, trending: Boolean = false, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (trending) 49.dp else 43.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (trending) Icon(Icons.Default.TrendingUp, null, Modifier.padding(end = 7.dp).size(22.dp), tint = accent)
+        Text(title, Modifier.weight(1f).semantics { heading() }, fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
+        if (label.isNotEmpty()) Row(Modifier.clickable(role = Role.Button, onClick = action).padding(vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (arrow) Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = accent)
+        }
+    }
+}
+
+@Composable
+private fun GenreGrid(all: Boolean, click: (String) -> Unit) {
+    val art = ImageBitmap.imageResource(R.drawable.search_genres)
+    val w = art.width / 2
+    val h = art.height / 2
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        (if (all) genres else genres.take(4)).chunked(2).forEachIndexed { row, pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                pair.forEachIndexed { column, name ->
+                    val index = row * 2 + column
+                    Box(Modifier.weight(1f).aspectRatio(2.4f).clip(rounded).background(panel)
+                        .border(0.8.dp, edge, rounded).clickable { click(name) }, contentAlignment = Alignment.CenterStart) {
+                        if (index < 4) Canvas(Modifier.matchParentSize()) {
+                            drawImage(art, srcOffset = IntOffset(column * w, row * h), srcSize = IntSize(w, h),
+                                dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+                            drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.46f), Color.Transparent)))
                         }
+                        Text(name, Modifier.padding(horizontal = 11.dp), color = if (index < 4) Color.White else LocalContentColor.current,
+                            fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 18.sp)
                     }
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.width(8.dp))
+@Composable
+private fun Result(row: SearchRow, click: () -> Unit) {
+    val item = row.item
+    var fallback by remember(item.backdropUrl, item.posterUrl) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(model = item.backdropUrl?.takeIf { !fallback && it.isNotBlank() } ?: item.posterUrl,
+            onError = { fallback = true },
+            contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth(0.35f).aspectRatio(1.58f)
+                .clip(rounded).background(panel))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(item.title, fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(item.year?.takeIf(String::isNotBlank), row.kind).joinToString(" · "),
+                color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (row.sources.isNotEmpty()) Spacer(Modifier.padding(end = 6.dp).size(7.dp)
+                    .background(Color(0xFF30CB55), CircleShape))
+                val info = row.sources.ifEmpty { item.genres.take(2) }.joinToString(" · ")
+                Text(info.ifBlank { item.provider.uppercase() }, fontSize = 12.sp, lineHeight = 17.sp,
+                    color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+    }
+    HorizontalDivider(color = edge, thickness = 0.7.dp)
+}
 
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardElevated)
-                    .border(
-                        BorderStroke(
-                            1.dp,
-                            if (hasActiveFilters) accent.copy(alpha = 0.6f) else BorderDark
-                        ),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onFilterClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Tune,
-                    contentDescription = "Filter & Sort",
-                    tint = if (hasActiveFilters) accent else TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                if (hasActiveFilters) {
-                    Box(
-                        modifier = Modifier
-                            .padding(6.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(accent)
-                            .align(Alignment.TopEnd)
-                    )
+@Composable
+private fun Skeleton() {
+    val speed = LocalAnimationSpeedScale.current
+    val sweep = if (speed > 0f) rememberInfiniteTransition(label = "Search loading").animateFloat(
+        -0.5f, 1.5f, infiniteRepeatable(tween((1150 * speed).toInt().coerceAtLeast(1), easing = LinearEasing)),
+        label = "Search shimmer") else null
+    val base = if (LocalThemeIsDark.current) Color(0xFF303135) else Color(0xFFDCE1E8)
+    fun Modifier.shimmer() = clip(rounded).drawWithContent {
+        drawRect(base)
+        if (sweep != null) {
+            val width = size.width
+            val x = sweep.value * width
+            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.23f), Color.Transparent),
+                Offset(x - width * 0.4f, 0f), Offset(x + width * 0.4f, size.height)))
+        }
+    }
+    Column(Modifier.clearAndSetSemantics {
+        contentDescription = "Loading titles"
+        progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+    }) {
+        repeat(3) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.fillMaxWidth(0.25f).aspectRatio(1.14f).shimmer())
+                Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.fillMaxWidth(0.78f).height(14.dp).shimmer())
+                    Spacer(Modifier.fillMaxWidth(0.57f).height(11.dp).shimmer())
+                    Spacer(Modifier.fillMaxWidth(0.42f).height(10.dp).shimmer())
+                }
+                Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = muted)
+            }
+            HorizontalDivider(color = edge, thickness = 0.7.dp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Filters(current: SearchFilters, rows: List<SearchRow>, dismiss: () -> Unit, apply: (SearchFilters) -> Unit) {
+    var draft by rememberSaveable { mutableStateOf(current) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val years = remember { (Year.now().value + 2 downTo 1888).map { it.toString() } }
+    val languages = remember(rows, current) {
+        (listOf("en", "hi", "ja", "ko", "zh", "bn", "ta", "te", "tr", "es", "fr", "de", "it", "pt", "ar") +
+            rows.mapNotNull { it.item.originalLanguage } + listOfNotNull(current.language)).distinct()
+            .associateBy { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }.toSortedMap()
+    }
+    ModalBottomSheet(onDismissRequest = dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = if (LocalThemeIsDark.current) Color(0xFF131416) else MaterialTheme.colorScheme.surface,
+        contentColor = if (LocalThemeIsDark.current) Color.White else MaterialTheme.colorScheme.onSurface,
+        dragHandle = { Spacer(Modifier.padding(vertical = 10.dp).size(39.dp, 4.dp).background(muted, CircleShape)) }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Search filters", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                IconButton(dismiss, Modifier.size(34.dp)) { Icon(Icons.Default.Close, "Close filters") }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
+                FilterTitle("Type")
+                Options(listOf("All", "Movies", "Series", "Anime"), draft.type) { draft = draft.copy(type = it) }
+                FilterTitle("Genre")
+                val initial = listOf("Action", "Adventure", "Comedy")
+                val choices = if (more) genres else (initial + listOfNotNull(draft.genre)).distinct() + "+ More"
+                Options(choices, draft.genre) {
+                    if (it == "+ More") more = true else draft = draft.copy(genre = it.takeUnless { it == draft.genre })
+                }
+                FilterTitle("Release year")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Picker("From year", draft.from?.toString(), years.filter { it.toInt() <= (draft.to ?: Int.MAX_VALUE) },
+                        Modifier.weight(1f)) { draft = draft.copy(from = it?.toInt()) }
+                    Picker("To year", draft.to?.toString(), years.filter { it.toInt() >= (draft.from ?: 0) },
+                        Modifier.weight(1f)) { draft = draft.copy(to = it?.toInt()) }
+                }
+                FilterTitle("Language")
+                Picker("All languages", languages.entries.firstOrNull { it.value == draft.language }?.key,
+                    languages.keys.toList()) { draft = draft.copy(language = it?.let(languages::get)) }
+                FilterTitle("Provider")
+                Options(listOf("All") + providers.map { it.displayName }, draft.provider?.displayName ?: "All", scroll = true) { name ->
+                    draft = draft.copy(provider = providers.find { it.displayName == name })
+                }
+                FilterTitle("Sort by")
+                Picker("Relevance", draft.sort, sorts.drop(1)) { draft = draft.copy(sort = it ?: sorts.first()) }
+            }
+            HorizontalDivider(color = edge)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ draft = SearchFilters(); more = false }) {
+                    Text("Reset", color = if (LocalThemeIsDark.current) Color.White else Color.Black, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.weight(1f))
+                Button({ apply(draft) }, Modifier.fillMaxWidth(0.57f), shape = RoundedCornerShape(13.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
+                    Text("Apply filters", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(20.dp))
+@Composable
+private fun FilterTitle(text: String) {
+    Text(text, Modifier.padding(top = 8.dp, bottom = 4.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Options(values: List<String>, chosen: String?, scroll: Boolean = false, choose: (String) -> Unit) {
+    FlowRow(modifier = if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier,
+        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        values.forEach { label ->
+            val active = chosen == label
+            val shape = RoundedCornerShape(9.dp)
+            Text(label, Modifier.clip(shape).background(if (active) gold else Color.Transparent)
+                .border(0.8.dp, if (active) gold else muted, shape)
+                .semantics { selected = active }.clickable(role = Role.Button) { choose(label) }
+                .padding(horizontal = if (values.size > 4 || values.contains("+ More")) 9.dp else 13.dp, vertical = 6.dp),
+                color = if (active) Color.Black else LocalContentColor.current,
+                fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun Picker(label: String, selectedValue: String?, options: List<String>,
+                   modifier: Modifier = Modifier, select: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(Modifier.fillMaxWidth().clip(rounded).border(0.8.dp, muted, rounded)
+            .clickable(role = Role.Button) { open = true }.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(selectedValue ?: label, Modifier.weight(1f), fontSize = 13.sp, lineHeight = 16.sp)
+            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp))
+        }
+        DropdownMenu(open, { open = false }, modifier = Modifier.heightIn(max = 310.dp)) {
+            DropdownMenuItem(text = { Text(label) }, onClick = { open = false; select(null) })
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = { open = false; select(option) })
+            }
+        }
     }
 }

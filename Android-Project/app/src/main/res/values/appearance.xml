@@ -1,0 +1,37 @@
+<resources>
+    <string name="ap_title">Appearance &amp; Themes</string>
+    <string name="ap_back">Back</string>
+    <string name="ap_preview">Live preview</string>
+    <string name="ap_stream">Stream links</string>
+    <string name="ap_palette">Theme palette</string>
+    <string name="ap_display">Display</string>
+    <string name="ap_amoled">AMOLED Black</string>
+    <string name="ap_black_hint">Use pure black backgrounds</string>
+    <string name="ap_language">App language</string>
+    <string name="ap_bottom">Bottom bar style</string>
+    <string name="ap_labels">Show labels</string>
+    <string name="ap_visual">Visual effects</string>
+    <string name="ap_glass">Blur &amp; glass</string>
+    <string name="ap_glass_hint">Blur backgrounds &amp; glass bars</string>
+    <string name="ap_depth">3D card depth</string>
+    <string name="ap_depth_hint">3D shadow &amp; shine on posters</string>
+    <string name="ap_aurora">Aurora background</string>
+    <string name="ap_aurora_hint">Animated color glow in background</string>
+    <string name="ap_motion">Motion &amp; theme</string>
+    <string name="ap_speed">Animation speed</string>
+    <string name="ap_off">Off</string>
+    <string name="ap_fast">Fast</string>
+    <string name="ap_normal">Normal</string>
+    <string name="ap_smooth">Smooth</string>
+    <string name="ap_theme">Theme when AMOLED is off</string>
+    <string name="ap_system">System</string>
+    <string name="ap_dark">Dark</string>
+    <string name="ap_light">Light</string>
+    <string name="ap_default">System default</string>
+    <string name="ap_classic">Classic</string>
+    <string name="ap_floating">Floating</string>
+    <string name="ap_glow_on">Glow on</string>
+    <string name="ap_glow_off">Glow off</string>
+    <string name="ap_close">Close</string>
+    <string name="ap_apply">Apply</string>
+</resources>
