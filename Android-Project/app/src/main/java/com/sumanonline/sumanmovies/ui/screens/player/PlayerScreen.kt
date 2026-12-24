@@ -658,7 +658,40 @@ fun PlayerScreenClassic(
                                 drawerSelectedServer = uiState.drawerSelectedServer,
                                 serverStreamsMap = uiState.serverStreamsMap
                             )
-                            items(StreamingServer.getAvailableServers(contentCategory, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))) { server ->
+                            val isAnime = uiState.mediaType == com.sumanonline.sumanmovies.data.models.MediaType.ANIME ||
+                                uiState.selectedServer == StreamingServer.REANIME ||
+                                uiState.selectedServer == StreamingServer.ANIMEXIN ||
+                                com.sumanonline.sumanmovies.data.models.isAnimeCandidate(
+                                    title = uiState.mediaTitle,
+                                    mediaType = uiState.mediaType,
+                                    id = uiState.mediaId
+                                )
+                            val isTurkish = uiState.selectedServer == StreamingServer.YOTURKISH ||
+                                uiState.mediaId.startsWith("yoturkish:", ignoreCase = true) ||
+                                uiState.mediaTitle.contains("turkish", ignoreCase = true) ||
+                                uiState.mediaTitle.contains("türk", ignoreCase = true) ||
+                                uiState.mediaTitle.contains("dizi", ignoreCase = true)
+                            val orderedServers = StreamingServer.getAvailableServers(contentCategory, isAnime)
+                                .filter { srv ->
+                                    when (srv) {
+                                        StreamingServer.REANIME -> isAnime
+                                        StreamingServer.ANIMEXIN -> isAnime
+                                        StreamingServer.YOTURKISH -> isTurkish
+                                        else -> true
+                                    }
+                                }
+                                .sortedBy { srv ->
+                                    val hasStreams = !uiState.serverStreamsMap[srv].isNullOrEmpty()
+                                    val isChecked = uiState.serverStreamsMap.containsKey(srv)
+                                    val isBusy = uiState.loadingServers.contains(srv)
+                                    when {
+                                        srv == uiState.selectedServer -> 0
+                                        hasStreams -> 1
+                                        isBusy || !isChecked -> 2
+                                        else -> 3
+                                    }
+                                }
+                            items(orderedServers) { server ->
                                 val isCurrent = (uiState.selectedServer == server)
                                 Box(
                                     modifier = Modifier

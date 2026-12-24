@@ -36,8 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.data.models.*
 import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
@@ -111,8 +109,6 @@ private fun formatSize(bytes: Long): String {
 
 private data class DownloadFile(val name: String?, val size: String?)
 
-// Scope resolved URLs and file headers to this provider session. Scrolling a row
-// out of view and back in must not start another request for the same file.
 private class DownloadFiles(
     private val scope: CoroutineScope,
     private val resolve: suspend (StreamSource) -> StreamSource?
@@ -121,7 +117,6 @@ private class DownloadFiles(
     private val requests = mutableMapOf<StreamSource, Deferred<StreamSource?>>()
     private val metadata = mutableMapOf<StreamSource, Deferred<DownloadFile>>()
 
-    // A tap waits for URL resolution, never for a slow filename/size probe.
     suspend fun direct(source: StreamSource): StreamSource? {
         val request = requests.getOrPut(source) {
             scope.async {
@@ -222,12 +217,13 @@ fun DownloadFullScreenModal(
             if (!contains(server)) add(server)
         }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
-        usePlatformDefaultWidth = false, decorFitsSystemWindows = false
-    )) {
-        Surface(Modifier.fillMaxSize(), color = if (dark) Color.Black else scheme.background,
-            contentColor = colors.ink) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    FullScreenOverlay(onDismiss = onDismiss) {
+        Surface(
+            Modifier.fillMaxSize(),
+            color = if (dark) Color.Black else scheme.background,
+            contentColor = colors.ink
+        ) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 12.dp)) {
                     Row(Modifier.fillMaxWidth().height(68.dp).padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {

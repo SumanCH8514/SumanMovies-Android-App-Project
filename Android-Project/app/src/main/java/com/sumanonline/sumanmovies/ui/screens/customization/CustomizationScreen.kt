@@ -2,11 +2,16 @@ package com.sumanonline.sumanmovies.ui.screens.customization
 
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,6 +87,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -158,6 +164,15 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
     val provider by viewModel.previewProvider.collectAsState()
     var languageSheet by rememberSaveable { mutableStateOf(false) }
     var barSheet by rememberSaveable { mutableStateOf(false) }
+    var showAmoledToast by remember { mutableStateOf(false) }
+    var amoledToastNonce by remember { mutableStateOf(0) }
+    LaunchedEffect(amoledToastNonce) {
+        if (amoledToastNonce > 0) {
+            showAmoledToast = true
+            kotlinx.coroutines.delay(4000L)
+            showAmoledToast = false
+        }
+    }
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val strings = remember(config, state.selectedLanguage, context) {
@@ -290,10 +305,30 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
                             R.string.ap_theme,
                             listOf(R.string.ap_system, R.string.ap_dark, R.string.ap_light),
                             state.appearanceMode.ordinal
-                        ) { viewModel.setAppearanceMode(AppearanceMode.entries[it]) }
+                        ) { index ->
+                            val selected = AppearanceMode.entries[index]
+                            if (selected == AppearanceMode.LIGHT && state.amoledBlack) {
+                                amoledToastNonce++
+                            } else {
+                                showAmoledToast = false
+                                viewModel.setAppearanceMode(selected)
+                            }
+                        }
                     }
                 }
             }
+            AmoledGuardToast(
+                visible = showAmoledToast,
+                onDismiss = { showAmoledToast = false },
+                onDisableAmoledAndSwitch = {
+                    showAmoledToast = false
+                    viewModel.setAmoledBlack(false)
+                    viewModel.setAppearanceMode(AppearanceMode.LIGHT)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 18.dp)
+            )
         }
         if (languageSheet) {
             ChoiceSheet(
@@ -318,6 +353,95 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
                 subtitle = { null },
                 dismiss = { barSheet = false },
                 apply = { viewModel.setBottomBarStyle(BottomBarStyle.valueOf(it)) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmoledGuardToast(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onDisableAmoledAndSwitch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val motion = duration()
+    val accent = highlight
+    val container = if (LocalThemeIsDark.current) Color(0xFF18181E) else MaterialTheme.colorScheme.surface
+    val borderColor = if (LocalThemeIsDark.current) Color(0xFF34343E) else stroke
+    val shape = RoundedCornerShape(16.dp)
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically(
+            animationSpec = tween(motion),
+            initialOffsetY = { it / 2 }
+        ) + fadeIn(animationSpec = tween(motion)),
+        exit = slideOutVertically(
+            animationSpec = tween(motion),
+            targetOffsetY = { it / 2 }
+        ) + fadeOut(animationSpec = tween(motion))
+    ) {
+        Row(
+            Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.55f), spotColor = Color.Black.copy(alpha = 0.65f))
+                .clip(shape)
+                .background(container)
+                .border(1.dp, borderColor, shape)
+                .clickable(onClick = onDismiss)
+                .padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.DarkMode,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = accent
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    "AMOLED Black is on",
+                    fontSize = 13.5.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Disable AMOLED Black to turn on light mode.",
+                    color = secondary,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Turn off",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent)
+                    .clickable(role = Role.Button, onClick = onDisableAmoledAndSwitch)
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                color = accent.ink(),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }

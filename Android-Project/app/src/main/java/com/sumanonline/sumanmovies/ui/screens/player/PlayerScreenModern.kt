@@ -2570,8 +2570,14 @@ fun SeriesPlayerScreen(
                                                 .background(amoledSurface(Color(0xFF181820)))
                                         ) {
                                             if (!ep.stillUrl.isNullOrBlank()) {
+                                                val episodeThumbUrl = remember(ep.stillUrl) {
+                                                    ep.stillUrl.replace(
+                                                        Regex("""/t/p/(?:w\d+|original)/"""),
+                                                        "/t/p/w300/"
+                                                    )
+                                                }
                                                 AsyncImage(
-                                                    model = ep.stillUrl,
+                                                    model = episodeThumbUrl,
                                                     contentDescription = ep.title,
                                                     modifier = Modifier.fillMaxSize(),
                                                     contentScale = ContentScale.Crop
@@ -3357,8 +3363,51 @@ private fun DrawersAndDialogs(
                         serverStreamsMap = uiState.serverStreamsMap
                     )
 
-                    val availableServers = remember(contentCategory, uiState.serverStreamsMap) {
-                        StreamingServer.getAvailableServers(contentCategory, uiState.serverStreamsMap.containsKey(StreamingServer.REANIME))
+                    val isAnimeContent = uiState.mediaType == MediaType.ANIME ||
+                        uiState.selectedServer == StreamingServer.REANIME ||
+                        uiState.selectedServer == StreamingServer.ANIMEXIN ||
+                        com.sumanonline.sumanmovies.data.models.isAnimeCandidate(
+                            title = uiState.mediaTitle,
+                            mediaType = uiState.mediaType,
+                            id = uiState.mediaId
+                        )
+
+                    val isTurkishContent = uiState.selectedServer == StreamingServer.YOTURKISH ||
+                        uiState.mediaId.startsWith("yoturkish:", ignoreCase = true) ||
+                        uiState.mediaTitle.contains("turkish", ignoreCase = true) ||
+                        uiState.mediaTitle.contains("türk", ignoreCase = true) ||
+                        uiState.mediaTitle.contains("dizi", ignoreCase = true)
+
+                    val availableServers = remember(
+                        contentCategory,
+                        isAnimeContent,
+                        isTurkishContent,
+                        uiState.selectedServer,
+                        uiState.serverStreamsMap,
+                        uiState.loadingServers
+                    ) {
+                        val base = StreamingServer.getAvailableServers(
+                            contentCategory,
+                            isAnimeContent || uiState.selectedServer == StreamingServer.REANIME
+                        ).filter { srv ->
+                            when (srv) {
+                                StreamingServer.REANIME -> isAnimeContent || uiState.selectedServer == StreamingServer.REANIME
+                                StreamingServer.ANIMEXIN -> isAnimeContent || uiState.selectedServer == StreamingServer.ANIMEXIN
+                                StreamingServer.YOTURKISH -> isTurkishContent
+                                else -> true
+                            }
+                        }
+                        base.sortedBy { srv ->
+                            val hasStreams = !uiState.serverStreamsMap[srv].isNullOrEmpty()
+                            val isChecked = uiState.serverStreamsMap.containsKey(srv)
+                            val isBusy = uiState.loadingServers.contains(srv)
+                            when {
+                                srv == uiState.selectedServer -> 0
+                                hasStreams -> 1
+                                isBusy || !isChecked -> 2
+                                else -> 3
+                            }
+                        }
                     }
 
                     val serverListState = rememberLazyListState()
@@ -3392,6 +3441,9 @@ private fun DrawersAndDialogs(
                             val isViewed = (uiState.drawerSelectedServer == server)
                             val isPlaying = (uiState.selectedServer == server && uiState.currentStream != null)
                             val isLoading = uiState.loadingServers.contains(server)
+                            val isChecked = uiState.serverStreamsMap.containsKey(server)
+                            val hasStreams = !uiState.serverStreamsMap[server].isNullOrEmpty()
+                            val isUnavailable = !isLoading && isChecked && !hasStreams && !isPlaying
 
                             val srvInteraction = remember { MutableInteractionSource() }
                             val isSrvPressed by srvInteraction.collectIsPressedAsState()
@@ -3439,17 +3491,23 @@ private fun DrawersAndDialogs(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    val dotColor = when {
+                                        isPlaying || hasStreams -> Color(0xFF22C55E)
+                                        isUnavailable -> Color(0xFFEF4444)
+                                        isViewed -> goldenAccent
+                                        else -> null
+                                    }
                                     AnimatedVisibility(
-                                        visible = isPlaying || isViewed,
+                                        visible = dotColor != null && !isLoading,
                                         enter = fadeIn(tween(150, easing = uiEaseOut)) +
                                             if (reduceMotion) fadeIn(tween(1)) else scaleIn(tween(150, easing = uiEaseOut), initialScale = 0.6f),
                                         exit = fadeOut(tween(120, easing = uiEaseOut))
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(if (isPlaying) 6.dp else 5.dp)
+                                                .size(6.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isPlaying) Color(0xFF22C55E) else goldenAccent)
+                                                .background(dotColor ?: Color.Transparent)
                                         )
                                     }
                                     Text(

@@ -24,22 +24,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.sumanonline.sumanmovies.data.models.*
 import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
+import com.sumanonline.sumanmovies.ui.components.FullScreenOverlay
 import com.sumanonline.sumanmovies.ui.components.rememberDirectFileInfo
 import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
 import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
-import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -136,30 +127,7 @@ internal fun StreamLinksModal(
     val loading = isLoading
     val busy = resolvingStreamUrl != null
     val bg = if (dark) Color.Black else MaterialTheme.colorScheme.background
-    val bgArgb = bg.toArgb()
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
-        usePlatformDefaultWidth = false, decorFitsSystemWindows = false
-    )) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.let { window ->
-                window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                window.setBackgroundDrawable(ColorDrawable(bgArgb))
-                window.setDimAmount(0f)
-                WindowCompat.setDecorFitsSystemWindows(window, false)
-                window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val lp = window.attributes
-                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    window.attributes = lp
-                }
-                window.statusBarColor = android.graphics.Color.TRANSPARENT
-                window.navigationBarColor = android.graphics.Color.TRANSPARENT
-                val controller = WindowCompat.getInsetsController(window, window.decorView)
-                controller.isAppearanceLightStatusBars = !dark
-                controller.isAppearanceLightNavigationBars = !dark
-            }
-        }
+    FullScreenOverlay(onDismiss = onDismiss) {
         Surface(
             Modifier.fillMaxSize(),
             color = bg,
@@ -170,7 +138,7 @@ internal fun StreamLinksModal(
                 var collapsed by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
                 val selected = filter?.takeIf { value -> groups.any { it.quality == value } }
                 val list = rememberLazyListState()
-                Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 13.dp)) {
                         Row(Modifier.fillMaxWidth().padding(start = 7.dp, top = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {

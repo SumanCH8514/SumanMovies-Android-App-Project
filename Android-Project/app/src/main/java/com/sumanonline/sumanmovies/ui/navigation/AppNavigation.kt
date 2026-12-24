@@ -906,7 +906,11 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.HISTREAM)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.HISTREAM
+                            )
                         }
                     )
                 }
@@ -948,7 +952,11 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.JAPANJAV)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.JAPANJAV
+                            )
                         }
                     )
                 }
@@ -1080,7 +1088,11 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.ALLMOVIESHUB)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.ALLMOVIESHUB
+                            )
                         }
                     )
                 }
@@ -1101,7 +1113,11 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.VEGAMOVIEZ)
-                            navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.VEGAMOVIEZ
+                            )
                         }
                     )
                 }

@@ -130,8 +130,7 @@ fun resolvePlayerContentCategory(
 ): ContentCategory {
     val isAnime = mediaType == MediaType.ANIME ||
         selectedServer == StreamingServer.REANIME ||
-        drawerSelectedServer == StreamingServer.REANIME ||
-        serverStreamsMap.containsKey(StreamingServer.REANIME) ||
+        selectedServer == StreamingServer.ANIMEXIN ||
         mediaId.startsWith("reanime:", ignoreCase = true) ||
         isAnimeCandidate(title, mediaType, null, mediaId)
     if (isAnime) return ContentCategory.ANIME

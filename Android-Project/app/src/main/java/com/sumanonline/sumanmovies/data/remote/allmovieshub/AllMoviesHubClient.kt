@@ -25,7 +25,6 @@ internal object AllMoviesHubClient {
     private var missingDomainAttempt: Long? = null
 
     private suspend fun ensureBaseUrl(): String = domainLock.withLock {
-        // Older installs can have a fresh domain cache that predates this provider.
         val missing = ProviderDomainManager.getBaseUrl(providerKey).isBlank()
         val previous = missingDomainAttempt
         if (missing && previous != null && System.nanoTime() - previous < TimeUnit.SECONDS.toNanos(30)) {
@@ -42,9 +41,13 @@ internal object AllMoviesHubClient {
         missingDomainAttempt = null
         url.toString()
     }
-    private const val drive = "https://bollydrive.bond"
+    private const val defaultDrive = "https://bollydrive.hair"
+    private val driveHostRegex = Regex("""^(?:www\.)?bollydrive\.[a-z0-9-]+$""", RegexOption.IGNORE_CASE)
+    private fun isDriveHost(host: String): Boolean = driveHostRegex.matches(host)
+    @Volatile
+    private var activeDrive: String = defaultDrive
     private const val prefix = "allmovieshub:"
-    private val client = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
+    private val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private val slots = Semaphore(5)
     private val yearPattern = Regex("""\b(?:19|20)\d{2}\b""")
     private val releaseDate = Regex("""\(((?:19|20)\d{2})\)""")
@@ -64,7 +67,6 @@ internal object AllMoviesHubClient {
         }
     }
 
-    // One missing mirror must not discard working qualities or swallow cancellation.
     private suspend fun <T> optional(block: suspend () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
@@ -126,9 +128,22 @@ internal object AllMoviesHubClient {
         return items to more
     }
 
-    internal data class FileOption(val id: String, val quality: String, val season: Int, val episode: Int, val hevc: Boolean)
+    internal data class FileOption(
+        val id: String,
+        val quality: String,
+        val season: Int,
+        val episode: Int,
+        val hevc: Boolean,
+        val driveBase: String = defaultDrive
+    )
 
-    internal fun episodes(doc: Document, quality: String, defaultSeason: Int, hevc: Boolean) =
+    internal fun episodes(
+        doc: Document,
+        quality: String,
+        defaultSeason: Int,
+        hevc: Boolean,
+        driveBase: String = defaultDrive
+    ) =
         doc.select("a.ep-row[href]").mapNotNull { row ->
             val id = row.attr("href").substringAfterLast('/')
             if (!id.matches(Regex("[0-9]+"))) return@mapNotNull null
@@ -138,11 +153,9 @@ internal object AllMoviesHubClient {
             val episode = match?.groupValues?.get(2)?.toIntOrNull()
                 ?: row.selectFirst(".ep-name")?.text()?.substringAfterLast(' ')?.toIntOrNull()
                 ?: return@mapNotNull null
-            FileOption(id, quality, season, episode, hevc || file.contains("x265", true))
+            FileOption(id, quality, season, episode, hevc || file.contains("x265", true), driveBase)
         }
 
-    // Reuse the current title's episode index across details, play and download.
-    // Signed media URLs are never stored here.
     private val indexLock = Mutex()
     private var lastIndex: Pair<String, Pair<Document, List<FileOption>>>? = null
     private var indexedAt = 0L
@@ -166,17 +179,28 @@ internal object AllMoviesHubClient {
         val doc = Jsoup.parse(read(base + slug), base + slug)
         val defaultSeason = seasonPattern.find(doc.selectFirst("h1.entry-title")?.text() ?: doc.title())
             ?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val detectedDrive = doc.select("a[href], script[src], iframe[src]")
+            .mapNotNull { el ->
+                val raw = el.absUrl("href").ifBlank { el.absUrl("src") }
+                raw.toHttpUrlOrNull()?.takeIf { it.isHttps && isDriveHost(it.host) }
+            }
+            .firstOrNull()
+            ?.let { "https://${it.host}" }
+            ?: activeDrive
+        activeDrive = detectedDrive
         val options = doc.select("a[href]").mapNotNull { a ->
             val url = a.absUrl("href").toHttpUrlOrNull() ?: return@mapNotNull null
-            if (!url.isHttps || url.host != "bollydrive.bond") return@mapNotNull null
+            if (!url.isHttps || !isDriveHost(url.host)) return@mapNotNull null
+            val itemDrive = "https://${url.host}"
+            activeDrive = itemDrive
             val path = url.encodedPath.trim('/')
             val quality = qualityPattern.find(a.text())?.value?.lowercase() ?: return@mapNotNull null
             val hevc = a.text().contains("HEVC", true) || a.text().contains("x265", true)
             when {
                 path.matches(Regex("file/[0-9]+")) ->
-                    async { listOf(FileOption(path.substringAfter('/'), quality, 0, 0, hevc)) }
+                    async { listOf(FileOption(path.substringAfter('/'), quality, 0, 0, hevc, itemDrive)) }
                 path.matches(Regex("episodes/[a-zA-Z0-9]+")) -> async {
-                    optional { episodes(Jsoup.parse(read("$drive/$path")), quality, defaultSeason, hevc) }.orEmpty()
+                    optional { episodes(Jsoup.parse(read("$itemDrive/$path")), quality, defaultSeason, hevc, itemDrive) }.orEmpty()
                 }
                 else -> null
             }
@@ -210,8 +234,8 @@ internal object AllMoviesHubClient {
         @SerializedName("download_url") val url: String?
     )
 
-    private suspend fun ready(file: String, type: String): String? {
-        val json = read("$drive/ajax.php?ajax=$type&op=status&id=$file")
+    private suspend fun ready(driveBase: String, file: String, type: String): String? {
+        val json = read("$driveBase/ajax.php?ajax=$type&op=status&id=$file")
         val response = gson.fromJson(json, MirrorResponse::class.java) ?: return null
         return response.url?.takeIf { response.status == "ready" }
     }
@@ -230,19 +254,20 @@ internal object AllMoviesHubClient {
             label = "AllMoviesHub • " + file.quality + (if (file.hevc) " HEVC" else "") + " [$name]",
             provider = "allmovieshub", mirrorName = name, codec = if (file.hevc) "HEVC" else null
         )
+        val driveBase = file.driveBase.ifBlank { activeDrive }
         val r2 = async {
-            optional { ready(file.id, "r2_direct") }?.takeIf {
+            optional { ready(driveBase, file.id, "r2_direct") }?.takeIf {
                 val url = it.toHttpUrlOrNull()
                 url != null && url.isHttps && url.host.endsWith(".r2.cloudflarestorage.com")
             }?.let { stream(it, "R2", "MP4") }
         }
-        val page = async { optional { Jsoup.parse(read("$drive/file/" + file.id), drive) } }
+        val page = async { optional { Jsoup.parse(read("$driveBase/file/" + file.id), driveBase) } }
         val pixel = async {
             val gd = page.await()?.select("a[href]")?.mapNotNull { it.absUrl("href").toHttpUrlOrNull() }
                 ?.firstOrNull { it.isHttps && it.host.endsWith(".gdflix.io") && it.encodedPath.trimStart('/').startsWith("file/") }
             val direct = gd?.let { optional { Jsoup.parse(read(it.toString())).select("a[href]")
                 .firstNotNullOfOrNull { anchor -> pixelUrl(anchor.attr("href")) } } }
-                ?: optional { ready(file.id, "pixeldrain_direct") }?.let(::pixelUrl)
+                ?: optional { ready(driveBase, file.id, "pixeldrain_direct") }?.let(::pixelUrl)
             direct?.let { stream(it, "PixelDrain", "MKV") }
         }
         val google = async {
@@ -275,7 +300,6 @@ internal object AllMoviesHubClient {
             (item.mediaType == MediaType.MOVIE) == (season == 0) &&
                 titleKey(item.title) == key && (expectedYear == null || expectedYear == item.year)
         }
-        // Prefer explicit season listings. Never select a remake by search order.
         if (season == 0) return matches.singleOrNull()
         val ranked = matches.mapNotNull { item ->
             val range = seasonRange.find(item.overview.orEmpty())
