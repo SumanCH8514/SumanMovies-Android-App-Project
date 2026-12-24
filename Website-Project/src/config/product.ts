@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.3.0",
-  repositoryVersionCode: 13,
+  repositoryVersionName: "1.3.1",
+  repositoryVersionCode: 14,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -11,7 +11,7 @@ export const androidAppSpecs = {
   compileSdk: 35,
   architectures: ["arm64-v8a", "armeabi-v7a", "x86_64"],
   media3Version: "1.5.0",
-  roomSchemaVersion: 6,
+  roomSchemaVersion: 7,
   kotlinVersion: "2.0.21",
   composeBom: "2024.11.00",
   tvSupport: {
@@ -91,9 +91,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "watch-history-watchlist",
-    title: "Continue Watching & Watchlist",
+    title: "Tracker, Continue Watching & Playlists",
     description:
-      "Room database v6 tracks playback position, episode progress, and exact streaming server/audio choices with optional Firestore cloud sync.",
+      "Room database v7 powers an independent Movie, Series & Anime Tracker (with two-way AniList and Firestore sync), playlists, Continue Watching, and Watchlist.",
     category: "discovery",
     iconName: "Bookmark",
   },
@@ -461,6 +461,25 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.3.1",
+    date: "2026-12-25",
+    summary:
+      "Introduces an independent Movie, Series & Anime Tracker with two-way AniList and Firestore sync, Playlists & Library file manager integration, revamped Settings & Appearance screens, edge-to-edge FullScreenOverlay handling, faster Coil/OkHttp image loading, and SumanAnime stability fixes.",
+    added: [
+      "Independent Movie, Series & Anime Tracker with swipeable tabs, My List, Discover, Airing Calendar, Statistics, and isolated Room database (MIGRATION_6_7).",
+      "Two-way AniList OAuth sync with Android Keystore AES-256-GCM token encryption, automatic playback tracking, and Cloud Firestore backup.",
+      "Library Playlists (PlaylistPage/PlaylistSheet), Open inside file manager shortcuts, and rich poster/backdrop Tracker release notifications.",
+    ],
+    changed: [
+      "Revamped Settings and Customization screens with grouped AMOLED/light cards, animated pill switches, live inline Settings search, and bottom-sheet pickers.",
+      "Unified edge-to-edge FullScreenOverlay presentation for Stream Links and player modals, and upgraded Top 10 Trending cards to 2:3 portrait posters.",
+      "Boosted poster and backdrop loading speed via 64/24 OkHttp concurrency, 250 MB Coil disk cache, and w780 TMDB backdrops.",
+    ],
+    fixed: [
+      "Fixed ReAnimeDetailsViewModel startup NullPointerException and EmbeddedAnimePlayer Compose/D8 VerifyError.",
+    ],
+  },
   {
     version: "1.3.0",
     date: "2026-12-23",

@@ -33,6 +33,8 @@ class TrackerRepository(
     val preferencesManager: TrackerPreferencesManager,
     private val cloudSync: FirestoreTrackerSyncManager? = null
 ) {
+    private val runtimeBackfillAttempted = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     suspend fun syncCloudTwoWay(): Pair<Int, Int> {
         return cloudSync?.syncAllTwoWay() ?: (0 to 0)
     }
@@ -150,7 +152,6 @@ class TrackerRepository(
         val effectiveStatus = if (status == TrackerStatus.WATCHLIST.key) TrackerStatus.PLANNING.key else status
         val totalEps = maxOf(item.totalEpisodes, existing?.totalEpisodes ?: 0)
         val releasedEps = maxOf(item.releasedEpisodes, existing?.releasedEpisodes ?: 0)
-        // Playback may have advanced while the editor was open.
         val preserveProgress = expectedOwner != null && existing != null &&
             watchedEpisodes == (item.existingEntry?.watchedEpisodes ?: 0) &&
             effectiveStatus != TrackerStatus.COMPLETED.key
@@ -251,6 +252,7 @@ class TrackerRepository(
             TrackerCategory.ANIME -> {
                 val aid = entry.anilistId ?: return@withContext TrackerDetailsBundle(entry = entry)
                 val remote = aniListApi.getAnimeDetails(aid) ?: return@withContext TrackerDetailsBundle(entry = entry)
+                val resolvedRuntime = if (remote.item.runtimeMinutes > 0) remote.item.runtimeMinutes else entry.runtimeMinutes
                 val refreshed = entry.copy(
                     overview = remote.item.overview.ifBlank { entry.overview },
                     backdropUrl = remote.item.backdropUrl ?: entry.backdropUrl,
@@ -258,7 +260,8 @@ class TrackerRepository(
                     genresCsv = if (remote.item.genres.isNotEmpty()) remote.item.genres.joinToString(", ") else entry.genresCsv,
                     totalEpisodes = maxOf(remote.item.totalEpisodes, entry.totalEpisodes),
                     releasedEpisodes = maxOf(remote.item.releasedEpisodes, entry.releasedEpisodes),
-                    runtimeMinutes = if (remote.item.runtimeMinutes > 0) remote.item.runtimeMinutes else entry.runtimeMinutes,
+                    runtimeMinutes = resolvedRuntime,
+                    totalDurationMs = if (resolvedRuntime > 0) resolvedRuntime.toLong() * 60_000L else entry.totalDurationMs,
                     airingStatus = remote.item.airingStatus.ifBlank { entry.airingStatus },
                     nextAiringEpisode = remote.item.nextAiringEpisode ?: entry.nextAiringEpisode,
                     nextAiringAtMs = remote.item.nextAiringAtMs ?: entry.nextAiringAtMs,
@@ -276,13 +279,14 @@ class TrackerRepository(
                 val tid = entry.tmdbId ?: return@withContext TrackerDetailsBundle(entry = entry)
                 val d = try { tmdbRepository.getMovieDetails(tid) } catch (_: Exception) { null }
                     ?: return@withContext TrackerDetailsBundle(entry = entry)
+                val resolvedRuntime = d.runtimeMinutes?.takeIf { it > 0 } ?: entry.runtimeMinutes
                 val refreshed = entry.copy(
                     overview = d.overview?.takeIf { it.isNotBlank() } ?: entry.overview,
                     backdropUrl = d.backdropUrl ?: entry.backdropUrl,
                     posterUrl = d.posterUrl ?: entry.posterUrl,
                     genresCsv = if (d.genres.isNotEmpty()) d.genres.joinToString(", ") else entry.genresCsv,
-                    runtimeMinutes = d.runtimeMinutes ?: entry.runtimeMinutes,
-                    totalDurationMs = (d.runtimeMinutes ?: entry.runtimeMinutes) * 60_000L,
+                    runtimeMinutes = resolvedRuntime,
+                    totalDurationMs = if (resolvedRuntime > 0) resolvedRuntime.toLong() * 60_000L else entry.totalDurationMs,
                     imdbId = d.imdbId ?: entry.imdbId,
                     metadataUpdatedAt = System.currentTimeMillis()
                 )
@@ -301,11 +305,14 @@ class TrackerRepository(
                     ?: return@withContext TrackerDetailsBundle(entry = entry)
                 val realSeasons = d.seasons.filter { it.seasonNumber > 0 }
                 val totalEps = realSeasons.sumOf { it.episodeCount }
+                val resolvedRuntime = d.runtimeMinutes?.takeIf { it > 0 } ?: entry.runtimeMinutes
                 val refreshed = entry.copy(
                     overview = d.overview?.takeIf { it.isNotBlank() } ?: entry.overview,
                     backdropUrl = d.backdropUrl ?: entry.backdropUrl,
                     posterUrl = d.posterUrl ?: entry.posterUrl,
                     genresCsv = if (d.genres.isNotEmpty()) d.genres.joinToString(", ") else entry.genresCsv,
+                    runtimeMinutes = resolvedRuntime,
+                    totalDurationMs = if (resolvedRuntime > 0) resolvedRuntime.toLong() * 60_000L else entry.totalDurationMs,
                     totalSeasons = realSeasons.size.takeIf { it > 0 } ?: entry.totalSeasons,
                     totalEpisodes = if (totalEps > 0) totalEps else entry.totalEpisodes,
                     releasedEpisodes = if (totalEps > 0) totalEps else entry.releasedEpisodes,
@@ -618,22 +625,34 @@ class TrackerRepository(
                     g.lastWatchedMs > (existing.lastWatchedAtMs ?: 0L) -> TrackerStatus.WATCHING.key
                     else -> existing.status
                 }
+                val runtimeMin = if (g.durationMs > 0L) (g.durationMs / 60_000L).toInt() else 0
+                val nextRuntime = if (existing.runtimeMinutes > 0) existing.runtimeMinutes else runtimeMin
+                val nextTotalDurationMs = maxOf(existing.totalDurationMs, g.durationMs)
+                val nextWatchedDurationMs = if (g.category == TrackerCategory.MOVIE) {
+                    maxOf(existing.watchedDurationMs, g.positionMs)
+                } else {
+                    existing.watchedDurationMs
+                }
                 val changed = nextWatched != existing.watchedEpisodes ||
                     nextPct > existing.progressPercent + 0.5f ||
                     nextStatus != existing.status ||
+                    nextRuntime != existing.runtimeMinutes ||
+                    nextTotalDurationMs != existing.totalDurationMs ||
+                    nextWatchedDurationMs != existing.watchedDurationMs ||
                     (existing.backdropUrl.isNullOrBlank() && !g.backdropUrl.isNullOrBlank())
                 if (changed) {
                     trackerDao.upsertEntry(
                         existing.copy(
                             posterUrl = existing.posterUrl ?: g.posterUrl,
                             backdropUrl = existing.backdropUrl ?: g.backdropUrl,
+                            runtimeMinutes = nextRuntime,
                             status = nextStatus,
                             watchedEpisodes = nextWatched,
                             currentSeason = maxOf(existing.currentSeason, g.maxSeason.coerceAtLeast(1)),
                             currentEpisode = maxOf(existing.currentEpisode, g.maxEpisode),
                             progressPercent = nextPct,
-                            watchedDurationMs = maxOf(existing.watchedDurationMs, g.positionMs),
-                            totalDurationMs = maxOf(existing.totalDurationMs, g.durationMs),
+                            watchedDurationMs = nextWatchedDurationMs,
+                            totalDurationMs = nextTotalDurationMs,
                             lastWatchedAtMs = maxOf(existing.lastWatchedAtMs ?: 0L, g.lastWatchedMs),
                             completedDateMs = if (nextStatus == TrackerStatus.COMPLETED.key) (existing.completedDateMs ?: g.lastWatchedMs) else existing.completedDateMs,
                             updatedAt = maxOf(existing.updatedAt, g.lastWatchedMs)
@@ -661,13 +680,13 @@ class TrackerRepository(
                     title = g.cleanTitle,
                     posterUrl = g.posterUrl,
                     backdropUrl = g.backdropUrl,
-                    runtimeMinutes = if (g.category == TrackerCategory.MOVIE) runtimeMin else 0,
+                    runtimeMinutes = runtimeMin,
                     status = status,
                     watchedEpisodes = if (g.category != TrackerCategory.MOVIE) maxOf(g.completedEpisodes, g.maxEpisode) else 0,
                     currentSeason = g.maxSeason.coerceAtLeast(1),
                     currentEpisode = g.maxEpisode,
                     progressPercent = if (isMovieDone || g.isCompleted) 100f else g.progressPct,
-                    watchedDurationMs = g.positionMs,
+                    watchedDurationMs = if (g.category == TrackerCategory.MOVIE) g.positionMs else 0L,
                     totalDurationMs = g.durationMs,
                     startDateMs = g.firstWatchedMs,
                     lastWatchedAtMs = g.lastWatchedMs,
@@ -709,6 +728,7 @@ class TrackerRepository(
             val effectiveProgress = if (localIsAhead) existing!!.watchedEpisodes else re.progress
             val effectiveStatus = if (localIsAhead) existing!!.status else localStatus
             val isCompleted = effectiveStatus == TrackerStatus.COMPLETED.key
+            val resolvedRuntime = if (re.media.runtimeMinutes > 0) re.media.runtimeMinutes else (existing?.runtimeMinutes ?: 0)
             val entry = TrackerEntryEntity(
                 id = existing?.id ?: UUID.randomUUID().toString(),
                 userId = uid,
@@ -725,7 +745,7 @@ class TrackerRepository(
                 genresCsv = re.media.genres.joinToString(", "),
                 releaseYear = re.media.releaseYear,
                 airingStatus = re.media.airingStatus,
-                runtimeMinutes = re.media.runtimeMinutes,
+                runtimeMinutes = resolvedRuntime,
                 status = effectiveStatus,
                 inWatchlist = existing?.inWatchlist ?: false,
                 totalEpisodes = re.media.totalEpisodes,
@@ -733,6 +753,8 @@ class TrackerRepository(
                 watchedEpisodes = effectiveProgress,
                 currentEpisode = effectiveProgress,
                 progressPercent = if (isCompleted) 100f else TrackerProgressEngine.computePercent(effectiveProgress, re.media.totalEpisodes),
+                watchedDurationMs = existing?.watchedDurationMs ?: 0L,
+                totalDurationMs = if (resolvedRuntime > 0) resolvedRuntime.toLong() * 60_000L else (existing?.totalDurationMs ?: 0L),
                 personalRating = if (localIsAhead) (existing?.personalRating ?: re.score.takeIf { it > 0f }) else (if (re.score > 0f) re.score else existing?.personalRating),
                 notes = re.notes.ifBlank { existing?.notes.orEmpty() },
                 startDateMs = existing?.startDateMs ?: if (effectiveProgress > 0 || isCompleted) remoteUpdatedMs else null,
@@ -1016,6 +1038,7 @@ class TrackerRepository(
                 return@withContext
             }
             val key = if (anilistId != null) "anilist:$anilistId" else "tmdb_${if (cat == TrackerCategory.MOVIE) "movie" else "tv"}:$tmdbId"
+            val runtimeMin = if (totalDurationMs > 0L) (totalDurationMs / 60_000L).toInt() else 0
             TrackerEntryEntity(
                 id = UUID.randomUUID().toString(),
                 userId = uid,
@@ -1025,6 +1048,7 @@ class TrackerRepository(
                 anilistId = anilistId,
                 title = cleanWatchHistoryTitle(title, cat != TrackerCategory.MOVIE),
                 posterUrl = posterUrl,
+                runtimeMinutes = runtimeMin,
                 status = TrackerStatus.WATCHING.key,
                 totalDurationMs = totalDurationMs,
                 startDateMs = now,
@@ -1066,6 +1090,14 @@ class TrackerRepository(
             )
         )
 
+        val inferredRuntimeMin = if (entry.runtimeMinutes > 0) {
+            entry.runtimeMinutes
+        } else if (totalDurationMs > 0L) {
+            (totalDurationMs / 60_000L).toInt()
+        } else {
+            0
+        }
+
         if (cat == TrackerCategory.MOVIE) {
             val pct = if (totalDurationMs > 0L) ((currentPositionMs.toFloat() / totalDurationMs.toFloat()) * 100f).coerceIn(0f, 100f) else entry.progressPercent
             val done = completed || entry.status == TrackerStatus.COMPLETED.key
@@ -1073,6 +1105,7 @@ class TrackerRepository(
             val updated = entry.copy(
                 status = nextStatus,
                 progressPercent = if (done) 100f else pct,
+                runtimeMinutes = inferredRuntimeMin,
                 watchedDurationMs = maxOf(entry.watchedDurationMs, currentPositionMs),
                 totalDurationMs = if (totalDurationMs > 0L) totalDurationMs else entry.totalDurationMs,
                 lastWatchedAtMs = now,
@@ -1119,6 +1152,8 @@ class TrackerRepository(
             val updated = entry.copy(
                 watchedEpisodes = count, currentSeason = seasonNumber, currentEpisode = episodeNumber,
                 status = status, progressPercent = TrackerProgressEngine.computePercent(count, entry.totalEpisodes),
+                runtimeMinutes = inferredRuntimeMin,
+                totalDurationMs = if (totalDurationMs > 0L) totalDurationMs else entry.totalDurationMs,
                 startDateMs = entry.startDateMs ?: now, lastWatchedAtMs = now, updatedAt = now,
                 completedDateMs = if (status == TrackerStatus.COMPLETED.key) entry.completedDateMs ?: now else entry.completedDateMs,
                 syncStatus = if (cat == TrackerCategory.ANIME && entry.anilistId != null && (advanced || statusChanged) && aniListAuthManager.accountState.value.connected) "PENDING" else entry.syncStatus
@@ -1128,6 +1163,48 @@ class TrackerRepository(
             if (cat == TrackerCategory.ANIME && entry.anilistId != null && (advanced || statusChanged) &&
                 safeToPush && currentUserId() == uid) queueAniListSyncIfEnabled(updated)
         }
+    }
+
+    suspend fun backfillMissingRuntimes(maxItems: Int = 25): Int = withContext(Dispatchers.IO) {
+        val uid = currentUserId()
+        val candidates = trackerDao.getAllEntriesList(uid)
+            .filter { e ->
+                val needsRuntime = e.runtimeMinutes <= 0 && e.totalDurationMs <= 0L
+                val hasProgress = e.status == TrackerStatus.COMPLETED.key ||
+                    e.status == TrackerStatus.REWATCHING.key ||
+                    e.watchedEpisodes > 0 ||
+                    e.watchedDurationMs > 0L ||
+                    e.rewatchCount > 0
+                needsRuntime && hasProgress && "${uid}_${e.id}" !in runtimeBackfillAttempted
+            }
+            .take(maxItems)
+        var updatedCount = 0
+        for (entry in candidates) {
+            runtimeBackfillAttempted.add("${uid}_${entry.id}")
+            val resolvedRuntime = when (TrackerCategory.fromKey(entry.category)) {
+                TrackerCategory.MOVIE -> entry.tmdbId?.let { tid ->
+                    runCatching { tmdbRepository.getMovieDetails(tid)?.runtimeMinutes }.getOrNull()
+                }
+                TrackerCategory.SERIES -> entry.tmdbId?.let { tid ->
+                    runCatching { tmdbRepository.getTvDetails(tid)?.runtimeMinutes }.getOrNull()
+                }
+                TrackerCategory.ANIME -> entry.anilistId?.let { aid ->
+                    runCatching { aniListApi.getAnimeDetails(aid)?.item?.runtimeMinutes }.getOrNull()
+                }
+            }?.takeIf { it > 0 } ?: continue
+            val latest = trackerDao.getEntryById(uid, entry.id) ?: continue
+            if (latest.runtimeMinutes <= 0) {
+                trackerDao.upsertEntry(
+                    latest.copy(
+                        runtimeMinutes = resolvedRuntime,
+                        totalDurationMs = if (latest.totalDurationMs > 0L) latest.totalDurationMs else resolvedRuntime.toLong() * 60_000L,
+                        metadataUpdatedAt = System.currentTimeMillis()
+                    )
+                )
+                updatedCount++
+            }
+        }
+        updatedCount
     }
 
     private fun mediaItemToSearchItem(item: MediaItem, category: TrackerCategory): TrackerSearchItem {

@@ -880,7 +880,7 @@ class TmdbRepository(
                 imdbId = dto.externalIds?.imdbId?.takeIf { it.isNotBlank() },
                 rating = dto.voteAverage,
                 ratingsCount = dto.voteCount ?: 4090,
-                runtimeMinutes = dto.episodeRunTime?.firstOrNull(),
+                runtimeMinutes = dto.episodeRunTime?.firstOrNull { it > 0 } ?: dto.lastEpisodeToAir?.runtime?.takeIf { it > 0 },
                 productionCompany = dto.networks?.firstOrNull()?.name ?: dto.productionCompanies?.firstOrNull()?.name,
                 networks = tvNetworks,
                 totalSeasons = dto.numberOfSeasons ?: seasons.size,

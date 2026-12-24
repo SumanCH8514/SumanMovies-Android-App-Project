@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,10 @@ fun TrackerStatisticsScreen(
     val selectedCat by viewModel.statsCategory.collectAsState()
     val timeFilter by viewModel.statsTimeFilter.collectAsState()
     var filterExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshOnOpen()
+    }
 
     val movieColor = colors.accent
     val seriesColor = Color(0xFFBFA8F7)

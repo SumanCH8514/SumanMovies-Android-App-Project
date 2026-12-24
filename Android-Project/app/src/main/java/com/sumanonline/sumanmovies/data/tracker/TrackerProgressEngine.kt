@@ -10,7 +10,6 @@ import java.util.Calendar
 import kotlin.math.abs
 
 object TrackerProgressEngine {
-    // AniList supplies a count. Explicit local completions can include out-of-order episodes.
     fun animeWatchedNumbers(
         status: String, count: Int, available: List<Int>, episodes: List<TrackerEpisodeEntity>
     ): Set<Int> {
@@ -18,8 +17,6 @@ object TrackerProgressEngine {
         if (count <= 0) return emptySet()
         val explicit = episodes.asSequence().filter { it.watched && it.episodeNumber > 0 }
             .map { it.episodeNumber }.toSet()
-        // Match the playback counter's treatment of out-of-order completions.
-        // A smaller manual count supersedes stale local completion flags.
         if (explicit.size > count) return available.filter { it in 1..count }.toSet()
         var prefix = count
         for (number in explicit.sortedDescending()) {
@@ -94,26 +91,52 @@ object TrackerProgressEngine {
         val filteredEntries = if (categoryFilter == null) entries else entries.filter {
             it.category.equals(categoryFilter.key, ignoreCase = true)
         }
-        val windowStart = windowStartMs(timeFilter, nowMs)
-        val filteredSessions = sessions.filter { s ->
-            (categoryFilter == null || s.category.equals(categoryFilter.key, ignoreCase = true)) &&
-                s.endedAtMs >= windowStart
+        val categorySessions = sessions.filter { s ->
+            categoryFilter == null || s.category.equals(categoryFilter.key, ignoreCase = true)
         }
+        val windowStart = windowStartMs(timeFilter, nowMs)
+        val filteredSessions = categorySessions.filter { s -> s.endedAtMs >= windowStart }
+        val sessionsByTracker = filteredSessions.groupBy { it.trackerId }
 
-        val sessionWatchMs = filteredSessions.sumOf { it.uniqueWatchedMs }
-        val estimatedWatchMs = if (sessionWatchMs > 0L) {
-            sessionWatchMs
+        var totalWatchMs = 0L
+        var isEstimated = false
+        if (timeFilter == TrackerStatsFilter.ALL_TIME) {
+            val entryIds = HashSet<String>(filteredEntries.size)
+            for (e in filteredEntries) {
+                entryIds.add(e.id)
+                val trackedMs = sessionsByTracker[e.id]?.sumOf { it.uniqueWatchedMs } ?: 0L
+                val entryMs = estimateEntryWatchTimeMs(e)
+                if (entryMs > trackedMs) {
+                    totalWatchMs += entryMs
+                    isEstimated = true
+                } else {
+                    totalWatchMs += trackedMs
+                }
+            }
+            for ((trackerId, trackerSessions) in sessionsByTracker) {
+                if (trackerId !in entryIds) {
+                    totalWatchMs += trackerSessions.sumOf { it.uniqueWatchedMs }
+                }
+            }
         } else {
-            filteredEntries.sumOf { e ->
-                when {
-                    e.watchedDurationMs > 0L -> e.watchedDurationMs
-                    e.category == TrackerCategory.MOVIE.key && e.status == TrackerStatus.COMPLETED.key -> e.runtimeMinutes * 60_000L
-                    e.watchedEpisodes > 0 && e.runtimeMinutes > 0 -> e.watchedEpisodes * e.runtimeMinutes * 60_000L
-                    else -> 0L
+            totalWatchMs = filteredSessions.sumOf { it.uniqueWatchedMs }
+            for (e in filteredEntries) {
+                val trackedMs = sessionsByTracker[e.id]?.sumOf { it.uniqueWatchedMs } ?: 0L
+                if (trackedMs > 0L) continue
+                val isMovieEntry = isMovieFormat(e)
+                val completedInWindow = e.status.equals(TrackerStatus.COMPLETED.key, ignoreCase = true) &&
+                    (e.completedDateMs ?: 0L) >= windowStart
+                val startedAndWatchedInWindow = !isMovieEntry && e.watchedEpisodes > 0 &&
+                    (e.startDateMs ?: 0L) >= windowStart && (e.lastWatchedAtMs ?: 0L) >= windowStart
+                if ((isMovieEntry && completedInWindow) || startedAndWatchedInWindow) {
+                    val entryMs = estimateEntryWatchTimeMs(e)
+                    if (entryMs > 0L) {
+                        totalWatchMs += entryMs
+                        isEstimated = true
+                    }
                 }
             }
         }
-        val isEstimated = sessionWatchMs <= 0L && estimatedWatchMs > 0L
 
         val moviesDone = filteredEntries.count { it.category == TrackerCategory.MOVIE.key && it.status == TrackerStatus.COMPLETED.key }
         val seriesDone = filteredEntries.count { it.category == TrackerCategory.SERIES.key && it.status == TrackerStatus.COMPLETED.key }
@@ -141,7 +164,7 @@ object TrackerProgressEngine {
             val d = today.minusDays(daysAgo.toLong())
             d.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() }
         }
-        for (s in filteredSessions) {
+        for (s in categorySessions) {
             val d = Instant.ofEpochMilli(s.endedAtMs).atZone(zone).toLocalDate()
             val diff = java.time.temporal.ChronoUnit.DAYS.between(d, today).toInt()
             if (diff in 0..6) {
@@ -159,7 +182,7 @@ object TrackerProgressEngine {
         val topGenres = genreCounts.entries.sortedByDescending { it.value }.take(6).map { it.key to it.value }
 
         return TrackerStatistics(
-            totalWatchTimeMs = estimatedWatchMs,
+            totalWatchTimeMs = totalWatchMs,
             isEstimatedWatchTime = isEstimated,
             episodesWatched = epsWatched,
             averageRating = avgRating,
@@ -177,6 +200,52 @@ object TrackerProgressEngine {
             weeklyLabels = labels,
             topGenres = topGenres
         )
+    }
+
+    private fun isMovieFormat(entry: TrackerEntryEntity): Boolean {
+        return entry.category.equals(TrackerCategory.MOVIE.key, ignoreCase = true) ||
+            entry.mediaFormat.equals("MOVIE", ignoreCase = true)
+    }
+
+    private fun unitDurationMs(entry: TrackerEntryEntity): Long {
+        return when {
+            entry.runtimeMinutes > 0 -> entry.runtimeMinutes.toLong() * 60_000L
+            entry.totalDurationMs > 0L -> entry.totalDurationMs
+            else -> 0L
+        }
+    }
+
+    private fun estimateEntryWatchTimeMs(entry: TrackerEntryEntity): Long {
+        val unitMs = unitDurationMs(entry)
+        val isCompleted = entry.status.equals(TrackerStatus.COMPLETED.key, ignoreCase = true)
+        val rewatches = entry.rewatchCount.coerceAtLeast(0).toLong()
+        return if (isMovieFormat(entry)) {
+            when {
+                isCompleted -> {
+                    val base = maxOf(unitMs, entry.watchedDurationMs.coerceAtLeast(0L))
+                    if (base > 0L) base * (1L + rewatches) else 0L
+                }
+                rewatches > 0L && unitMs > 0L -> (unitMs * rewatches) + entry.watchedDurationMs.coerceAtLeast(0L)
+                else -> entry.watchedDurationMs.coerceAtLeast(0L)
+            }
+        } else {
+            val currentEpisodes = if (isCompleted && entry.watchedEpisodes <= 0 && entry.totalEpisodes > 0) {
+                entry.totalEpisodes
+            } else {
+                entry.watchedEpisodes
+            }.coerceAtLeast(0).toLong()
+            val rewatchEpisodes = if (rewatches > 0L && entry.totalEpisodes > 0) {
+                rewatches * entry.totalEpisodes.toLong()
+            } else {
+                0L
+            }
+            val totalWatchedEpisodes = currentEpisodes + rewatchEpisodes
+            if (totalWatchedEpisodes > 0L && unitMs > 0L) {
+                totalWatchedEpisodes * unitMs
+            } else {
+                entry.watchedDurationMs.coerceAtLeast(0L)
+            }
+        }
     }
 
     private fun computeStreaks(sortedDays: List<LocalDate>, today: LocalDate): Pair<Int, Int> {

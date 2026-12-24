@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.1] - 2026-12-25
+
+### What's New
+- **Independent Movie, Series & Anime Tracker**: Track, rate, and organize movies, series, and anime in a dedicated offline-first Tracker with swipeable **Movies / Series / Anime** tabs, **My List**, **Discover**, **Airing Calendar**, **Statistics & Streaks**, and independent TMDB & AniList catalog search—isolated from Watch History and Downloads so clearing history never wipes your tracker progress.
+- **Two-Way AniList & Cloud Sync**: Connect your AniList account with Android Keystore AES-256-GCM encrypted token storage, sync watch progress automatically during playback, and back up tracker entries to Cloud Firestore.
+- **Playlists & Library File Manager Access**: Organize library items with custom Playlists and jump directly to any downloaded file's parent folder with **Open inside file manager**.
+- **Rich Tracker Release Notifications**: Episode and release alerts now include full poster and `BigPictureStyle` backdrop artwork with category subtext.
+
+### UI & Experience Improvements
+- **Revamped Settings & Appearance**: Rebuilt Settings and Customization screens with grouped AMOLED/light-theme-aware cards, animated pill switches, live inline search in Settings, bottom-sheet radio pickers, and multi-language appearance labels.
+- **Edge-to-Edge Full-Screen Overlays**: Standardized modal presentation and display-cutout handling across `StreamLinksModal`, downloads, customization, and player sheets so underlying content no longer peeks through on HyperOS and Android 13–15.
+- **Top 10 Trending Portrait Posters**: Fixed cropped Top 10 Trending Movies cards by switching to full `2:3` portrait posters with proportionally scaled rank numerals.
+
+### Streaming & Playback
+- **Refined AllMoviesHub & Player Alignment**: Updated `AllMoviesHub` stream extraction and unified overlay/source display behavior across modern and classic players.
+
+### Performance & Stability
+- **Faster Image & Backdrop Loading**: Increased OkHttp dispatcher concurrency (`64` total / `24` per host), added a warm connection pool, configured a `250 MB` Coil disk cache and `25%` memory cache, and switched TMDB backdrops from `original` to `w780`.
+- **Backend Endpoint Alignment**: Switched API routing to `api.sumanmovies.sumanonline.com`.
+
+### Bug Fixes
+- **SumanAnime Startup & Player Stability**: Fixed a startup `NullPointerException` in `ReAnimeDetailsViewModel` and resolved a Compose/D8 `VerifyError` in `EmbeddedAnimePlayer`.
+
+---
+
 ## [1.3.0] - 2026-12-23
 
 ### What's New

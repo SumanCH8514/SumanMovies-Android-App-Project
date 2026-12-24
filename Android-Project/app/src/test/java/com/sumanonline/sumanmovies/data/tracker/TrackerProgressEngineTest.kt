@@ -177,6 +177,161 @@ class TrackerProgressEngineTest {
         assertEquals(1, stats.moviesCompleted)
         assertEquals(14, stats.episodesWatched)
         assertEquals(9.5f, stats.averageRating, 0.01f)
+        assertEquals(30_300_000L, stats.totalWatchTimeMs)
+        assertTrue(stats.isEstimatedWatchTime)
         assertTrue(stats.currentStreakDays >= 1)
+    }
+
+    @Test
+    fun allTimeCombinesSessionsWithMoviesSeriesAndAnimeWithoutDoubleCounting() {
+        val now = 1_766_400_000_000L
+        val entries = listOf(
+            TrackerEntryEntity(
+                id = "m1",
+                userId = "u1",
+                canonicalKey = "tmdb_movie:1",
+                category = TrackerCategory.MOVIE.key,
+                title = "Inception",
+                status = TrackerStatus.COMPLETED.key,
+                runtimeMinutes = 148,
+                watchedDurationMs = 8_000_000L,
+                completedDateMs = now
+            ),
+            TrackerEntryEntity(
+                id = "s1",
+                userId = "u1",
+                canonicalKey = "tmdb_tv:1",
+                category = TrackerCategory.SERIES.key,
+                title = "Severance",
+                status = TrackerStatus.WATCHING.key,
+                watchedEpisodes = 5,
+                totalEpisodes = 9,
+                runtimeMinutes = 50,
+                watchedDurationMs = 300_000L
+            ),
+            TrackerEntryEntity(
+                id = "a1",
+                userId = "u1",
+                canonicalKey = "anilist:10",
+                category = TrackerCategory.ANIME.key,
+                mediaFormat = "MOVIE",
+                title = "Your Name",
+                status = TrackerStatus.COMPLETED.key,
+                runtimeMinutes = 107,
+                completedDateMs = now
+            ),
+            TrackerEntryEntity(
+                id = "a2",
+                userId = "u1",
+                canonicalKey = "anilist:20",
+                category = TrackerCategory.ANIME.key,
+                title = "Attack on Titan",
+                status = TrackerStatus.COMPLETED.key,
+                watchedEpisodes = 25,
+                totalEpisodes = 25,
+                runtimeMinutes = 24,
+                rewatchCount = 1
+            )
+        )
+        val sessions = listOf(
+            TrackerPlaybackSessionEntity(
+                id = "sess1",
+                userId = "u1",
+                trackerId = "m1",
+                category = TrackerCategory.MOVIE.key,
+                uniqueWatchedMs = 8_000_000L,
+                totalDurationMs = 8_880_000L,
+                startedAtMs = now - 8_000_000L,
+                endedAtMs = now
+            )
+        )
+        val stats = TrackerProgressEngine.computeStatistics(
+            entries = entries,
+            sessions = sessions,
+            categoryFilter = null,
+            timeFilter = TrackerStatsFilter.ALL_TIME,
+            nowMs = now
+        )
+        val expectedMs = (148L + 250L + 107L + 1200L) * 60_000L
+        assertEquals(expectedMs, stats.totalWatchTimeMs)
+        assertTrue(stats.isEstimatedWatchTime)
+
+        val movieOnly = TrackerProgressEngine.computeStatistics(
+            entries = entries,
+            sessions = sessions,
+            categoryFilter = TrackerCategory.MOVIE,
+            timeFilter = TrackerStatsFilter.ALL_TIME,
+            nowMs = now
+        )
+        assertEquals(148L * 60_000L, movieOnly.totalWatchTimeMs)
+
+        val seriesOnly = TrackerProgressEngine.computeStatistics(
+            entries = entries,
+            sessions = sessions,
+            categoryFilter = TrackerCategory.SERIES,
+            timeFilter = TrackerStatsFilter.ALL_TIME,
+            nowMs = now
+        )
+        assertEquals(250L * 60_000L, seriesOnly.totalWatchTimeMs)
+
+        val animeOnly = TrackerProgressEngine.computeStatistics(
+            entries = entries,
+            sessions = sessions,
+            categoryFilter = TrackerCategory.ANIME,
+            timeFilter = TrackerStatsFilter.ALL_TIME,
+            nowMs = now
+        )
+        assertEquals((107L + 1200L) * 60_000L, animeOnly.totalWatchTimeMs)
+    }
+
+    @Test
+    fun windowedFilterCountsSessionsAndWindowCompletionsWithoutOldSeries() {
+        val now = 1_766_400_000_000L
+        val oldMs = now - 30L * 24 * 60 * 60 * 1000L
+        val entries = listOf(
+            TrackerEntryEntity(
+                id = "m_today",
+                userId = "u1",
+                canonicalKey = "tmdb_movie:2",
+                category = TrackerCategory.MOVIE.key,
+                title = "Dune",
+                status = TrackerStatus.COMPLETED.key,
+                runtimeMinutes = 155,
+                completedDateMs = now
+            ),
+            TrackerEntryEntity(
+                id = "s_old",
+                userId = "u1",
+                canonicalKey = "tmdb_tv:2",
+                category = TrackerCategory.SERIES.key,
+                title = "Long Show",
+                status = TrackerStatus.WATCHING.key,
+                watchedEpisodes = 100,
+                runtimeMinutes = 45,
+                startDateMs = oldMs,
+                lastWatchedAtMs = now
+            )
+        )
+        val sessions = listOf(
+            TrackerPlaybackSessionEntity(
+                id = "sess_ep",
+                userId = "u1",
+                trackerId = "s_old",
+                category = TrackerCategory.SERIES.key,
+                uniqueWatchedMs = 2_700_000L,
+                totalDurationMs = 2_700_000L,
+                startedAtMs = now - 2_700_000L,
+                endedAtMs = now
+            )
+        )
+        val todayStats = TrackerProgressEngine.computeStatistics(
+            entries = entries,
+            sessions = sessions,
+            categoryFilter = null,
+            timeFilter = TrackerStatsFilter.TODAY,
+            nowMs = now
+        )
+        assertEquals((155L * 60_000L) + 2_700_000L, todayStats.totalWatchTimeMs)
+        assertTrue(todayStats.isEstimatedWatchTime)
     }
 }

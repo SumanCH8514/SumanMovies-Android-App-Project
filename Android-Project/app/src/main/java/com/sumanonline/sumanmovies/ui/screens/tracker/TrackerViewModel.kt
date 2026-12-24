@@ -147,6 +147,7 @@ class TrackerViewModel(
         lastAutoRefreshMs = now
         viewModelScope.launch {
             runCatching { repository.importWatchHistory() }
+            runCatching { repository.backfillMissingRuntimes() }
             runCatching { repository.syncCloudTwoWay() }
             if (aniListAccount.value.connected) {
                 runCatching { repository.syncPendingQueue() }
