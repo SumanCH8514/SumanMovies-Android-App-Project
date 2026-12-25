@@ -4,11 +4,13 @@ import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.sumanonline.sumanmovies.MainActivity
@@ -34,6 +36,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -62,6 +66,7 @@ class AppDownloadManager(
     private val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val diskSyncMutex = Mutex()
     private val CHANNEL_ID = "sumanmovies_downloads"
 
     private val _progressFlow = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
@@ -96,6 +101,202 @@ class AppDownloadManager(
 
     init {
         createNotificationChannel()
+        downloadScope.launch {
+            syncLocalDownloadsFromDisk()
+        }
+    }
+
+    suspend fun syncLocalDownloadsFromDisk(): Int = withContext(Dispatchers.IO) {
+        diskSyncMutex.withLock {
+            try {
+                val existing = downloadDao.getAllDownloadsList()
+                val knownPaths = HashSet<String>(existing.size * 2)
+                for (row in existing) {
+                    row.localFilePath?.trim()?.takeIf { it.isNotBlank() }?.let { knownPaths.add(it.lowercase()) }
+                    row.streamUrl.trim().takeIf { it.isNotBlank() }?.let { knownPaths.add(it.lowercase()) }
+                }
+
+                val discovered = linkedMapOf<String, DownloadEntity>()
+                val roots = buildList {
+                    add(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SumanOnline Web Services/SumanMovies"))
+                    context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let {
+                        add(File(it, "SumanOnline Web Services/SumanMovies"))
+                    }
+                }.distinctBy { it.absolutePath }
+
+                for (root in roots) {
+                    scanDownloadDirectory(root, knownPaths, discovered)
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    scanDownloadMediaStore(knownPaths, discovered)
+                }
+
+                var inserted = 0
+                for (entity in discovered.values) {
+                    downloadDao.insert(entity)
+                    inserted++
+                }
+                inserted
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                0
+            }
+        }
+    }
+
+    private fun scanDownloadDirectory(
+        dir: File,
+        knownPaths: MutableSet<String>,
+        out: MutableMap<String, DownloadEntity>
+    ) {
+        val entries = try {
+            if (!dir.exists() || !dir.isDirectory) return
+            dir.listFiles() ?: return
+        } catch (_: Exception) {
+            return
+        }
+        for (entry in entries) {
+            if (entry.name.startsWith(".")) continue
+            if (entry.isDirectory) {
+                if (entry.name.equals("Updates", ignoreCase = true)) continue
+                scanDownloadDirectory(entry, knownPaths, out)
+            } else if (entry.isFile && entry.length() > 0L) {
+                val absPath = entry.absolutePath
+                val lowerPath = absPath.lowercase()
+                if (knownPaths.contains(lowerPath) || out.containsKey(lowerPath)) continue
+                val entity = buildRecoveredEntity(
+                    displayName = entry.name,
+                    pathOrPathHint = absPath,
+                    streamUrl = absPath,
+                    localFilePath = absPath,
+                    sizeBytes = entry.length(),
+                    modifiedMs = entry.lastModified()
+                ) ?: continue
+                knownPaths.add(lowerPath)
+                out[lowerPath] = entity
+            }
+        }
+    }
+
+    private fun scanDownloadMediaStore(
+        knownPaths: MutableSet<String>,
+        out: MutableMap<String, DownloadEntity>
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.DATA
+        )
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        val args = arrayOf("%SumanOnline Web Services/SumanMovies%")
+        try {
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val sizeCol = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                val modCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                val relCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                val dataCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                while (cursor.moveToNext()) {
+                    val name = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    if (name.isBlank() || name.startsWith(".")) continue
+                    val relPath = if (relCol >= 0) cursor.getString(relCol).orEmpty() else ""
+                    if (relPath.contains("/Updates", ignoreCase = true)) continue
+                    val size = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                    if (size <= 0L) continue
+                    val id = if (idCol >= 0) cursor.getLong(idCol) else continue
+                    val rawData = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    val contentUri = ContentUris.withAppendedId(collection, id).toString()
+                    val dataKey = rawData?.trim()?.takeIf { it.isNotBlank() }?.lowercase()
+                    val uriKey = contentUri.lowercase()
+                    if (knownPaths.contains(uriKey) || out.containsKey(uriKey)) continue
+                    if (dataKey != null && (knownPaths.contains(dataKey) || out.containsKey(dataKey))) continue
+                    val modSec = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                    val modifiedMs = if (modSec > 0L) modSec * 1000L else System.currentTimeMillis()
+                    val playablePath = rawData?.takeIf { File(it).let { f -> f.isFile && f.canRead() } }
+                    val entity = buildRecoveredEntity(
+                        displayName = name,
+                        pathOrPathHint = rawData ?: "$relPath$name",
+                        streamUrl = playablePath ?: contentUri,
+                        localFilePath = playablePath ?: contentUri,
+                        sizeBytes = size,
+                        modifiedMs = modifiedMs
+                    ) ?: continue
+                    knownPaths.add(uriKey)
+                    if (dataKey != null) knownPaths.add(dataKey)
+                    out[uriKey] = entity
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun buildRecoveredEntity(
+        displayName: String,
+        pathOrPathHint: String,
+        streamUrl: String,
+        localFilePath: String,
+        sizeBytes: Long,
+        modifiedMs: Long
+    ): DownloadEntity? {
+        val ext = displayName.substringAfterLast('.', "").lowercase()
+        val videoExts = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "ts")
+        val audioExts = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus")
+        val otherExts = setOf("jpg", "jpeg", "png", "webp", "pdf", "zip")
+        if (ext !in videoExts && ext !in audioExts && ext !in otherExts) return null
+
+        val epMatch = Regex("""(?i)\bS(\d{1,2})E(\d{1,3})\b""").find(displayName)
+        val seasonNum = epMatch?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        val episodeNum = epMatch?.groupValues?.get(2)?.toIntOrNull() ?: 1
+
+        val mediaType = when {
+            ext in audioExts -> "AUDIO"
+            ext in setOf("jpg", "jpeg", "png", "webp") -> "IMAGE"
+            ext in setOf("pdf", "zip") -> "DOCUMENT"
+            pathOrPathHint.contains("/Series/", ignoreCase = true) || epMatch != null -> "SERIES"
+            else -> "MOVIE"
+        }
+
+        val qualityMatch = Regex("""(?i)\b(4k|2160p|1440p|1080p|720p|480p|360p|320kbps|192kbps|128kbps)\b""").find(displayName)
+        val quality = qualityMatch?.groupValues?.get(1) ?: when {
+            ext in audioExts -> ext.uppercase()
+            ext in videoExts -> "HD"
+            else -> ext.uppercase()
+        }
+
+        val cleanTitle = displayName
+            .substringBeforeLast('.')
+            .replace(Regex("""(?i)\s*-\s*SumanMovies(?:_App)?$"""), "")
+            .replace(Regex("""(?i)\s*-\s*songs\.sumanonline\.com$"""), "")
+            .trim()
+            .ifBlank { displayName.substringBeforeLast('.') }
+
+        val stableKey = localFilePath.lowercase()
+        val idHash = stableKey.hashCode().toUInt().toString(16)
+        return DownloadEntity(
+            id = "disk_$idHash",
+            downloadId = (stableKey.hashCode().toLong() and 0x7FFFFFFFL) + 1L,
+            mediaId = "disk:$idHash",
+            title = cleanTitle,
+            mediaType = mediaType,
+            posterUrl = null,
+            streamUrl = streamUrl,
+            localFilePath = localFilePath,
+            quality = quality,
+            fileSizeBytes = sizeBytes,
+            downloadedBytes = sizeBytes,
+            status = "COMPLETED",
+            seasonNumber = seasonNum,
+            episodeNumber = episodeNum,
+            createdAt = if (modifiedMs > 0L) modifiedMs else System.currentTimeMillis()
+        )
     }
 
     private fun createNotificationChannel() {
