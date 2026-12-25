@@ -81,6 +81,7 @@ fun AnimeXinScreen(
     viewModel: AnimeXinViewModel,
     onBack: () -> Unit,
     onMediaClick: (MediaItem) -> Unit,
+    onResumeItem: (MediaItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -413,7 +414,7 @@ fun AnimeXinScreen(
                             ProviderContinueWatchingSection(
                                 providerKey = "ANIMEXIN",
                                 mediaIdPrefix = "animexin",
-                                onResume = { entity -> onMediaClick(entity.toResumeMediaItem()) }
+                                onResume = { entity -> onResumeItem(entity.toResumeMediaItem()) }
                             )
                         }
                     }

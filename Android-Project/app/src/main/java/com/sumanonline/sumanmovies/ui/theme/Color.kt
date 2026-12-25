@@ -116,3 +116,7 @@ enum class AppAccent(
 /** Foreground with the higher contrast ratio on an opaque fill. */
 val Color.contrastInk: Color
     get() = if (luminance() >= 0.17913f) Color.Black else Color.White
+
+// Player menus always sit on dark surfaces, even in light mode.
+internal val Color.inactivePlayerText: Color
+    get() = if (this == Color.White) Color(0xFF9CA3AF) else Color.White

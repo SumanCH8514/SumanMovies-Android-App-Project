@@ -151,6 +151,15 @@ class KissJavViewModel(
             }
             return
         }
+        // Enter loading immediately so the old grid cannot paginate during debounce.
+        activeLoadJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            items = emptyList(),
+            isLoadingFeed = true,
+            isLoadingMore = false,
+            hasNextPage = false,
+            feedErrorMessage = null
+        )
         searchDebounceJob = viewModelScope.launch {
             delay(380L)
             loadFeed(reset = true)
@@ -189,10 +198,11 @@ class KissJavViewModel(
                     isLoadingMore = false,
                     feedErrorMessage = null,
                     items = emptyList(),
+                    hasNextPage = false,
                     currentPage = 1
                 )
             } else {
-                _uiState.value.copy(isLoadingMore = true)
+                _uiState.value.copy(isLoadingMore = true, feedErrorMessage = null)
             }
 
             try {
@@ -204,14 +214,14 @@ class KissJavViewModel(
                     repository.browseKissJav(pathOrUrl = path, page = targetPage)
                 }
                 val merged = if (reset) {
-                    newItems
+                    newItems.distinctBy { it.id }
                 } else {
                     (_uiState.value.items + newItems).distinctBy { it.id }
                 }
                 _uiState.value = _uiState.value.copy(
                     items = merged,
                     currentPage = targetPage,
-                    hasNextPage = hasMore && newItems.isNotEmpty(),
+                    hasNextPage = hasMore && merged.size > _uiState.value.items.size,
                     isLoadingFeed = false,
                     isLoadingMore = false,
                     feedErrorMessage = if (merged.isEmpty()) "No titles found." else null
@@ -222,7 +232,7 @@ class KissJavViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoadingFeed = false,
                     isLoadingMore = false,
-                    feedErrorMessage = if (reset) (e.message ?: "Failed to load titles") else null
+                    feedErrorMessage = e.message ?: "Failed to load titles"
                 )
             }
         }

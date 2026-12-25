@@ -1,6 +1,9 @@
 package com.sumanonline.sumanmovies.ui.components
 
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import androidx.compose.ui.graphics.SolidColor
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -40,6 +43,12 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun rememberProviderShimmerBrush(): Brush {
+    // Skeletons need contrast even when AMOLED turns all card surfaces black.
+    val dark = LocalThemeIsDark.current
+    val base = if (dark) Color(0xFF292A32) else Color(0xFFD1D9E4)
+    val highlight = if (dark) Color(0xFF484A56) else Color(0xFFEDF2F8)
+    if (LocalAnimationSpeedScale.current <= 0f) return SolidColor(base)
+
     val transition = rememberInfiniteTransition(label = "provider_skeleton_shimmer")
     val translate by transition.animateFloat(
         initialValue = -350f,
@@ -50,13 +59,8 @@ fun rememberProviderShimmerBrush(): Brush {
         ),
         label = "provider_shimmer_offset"
     )
-    val shimmerColors = listOf(
-        Color(0xFF14141A),
-        Color(0xFF24242F),
-        Color(0xFF14141A)
-    )
     return Brush.linearGradient(
-        colors = shimmerColors,
+        colors = listOf(base, highlight, base),
         start = Offset(translate - 320f, translate - 220f),
         end = Offset(translate + 320f, translate + 220f)
     )

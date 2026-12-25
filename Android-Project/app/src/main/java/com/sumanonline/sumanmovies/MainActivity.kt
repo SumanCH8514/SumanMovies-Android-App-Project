@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var pendingShareTarget by mutableStateOf<Pair<String, String>?>(null)
     private var pendingSharedMediaUrl by mutableStateOf<String?>(null)
     private var pendingMusicPlayer by mutableStateOf(false)
+    private var pendingExternalAudio by mutableStateOf<Pair<String, String>?>(null)
     private var pendingTrackerEntry by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
             val playerPalette by prefs.applyPaletteToPlayer.collectAsState()
             val allowSplash = animationSpeed.scale > 0f && com.sumanonline.sumanmovies.ui.theme.LocalSystemMotionEnabled.current
             var showCinematicSplash by androidx.compose.runtime.saveable.rememberSaveable {
-                mutableStateOf(allowSplash && pendingTvLoginUri == null && pendingAniListToken == null && pendingShareTarget == null && !pendingMusicPlayer)
+                mutableStateOf(allowSplash && pendingTvLoginUri == null && pendingAniListToken == null && pendingShareTarget == null && !pendingMusicPlayer && pendingExternalAudio == null)
             }
 
             val isDark = amoledBlack || when (appearanceMode) {
@@ -354,7 +355,9 @@ class MainActivity : ComponentActivity() {
                         libraryViewModel = libraryViewModel,
                         profileViewModel = profileViewModel,
                         settingsViewModel = settingsViewModel,
-                        customizationViewModel = customizationViewModel
+                        customizationViewModel = customizationViewModel,
+                        externalAudioRequest = pendingExternalAudio,
+                        onExternalAudioHandled = { pendingExternalAudio = null }
                     )
                     if (settingsState.showUpdateDialog && settingsState.updateInfo != null) {
                         com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog(
@@ -399,6 +402,21 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.data ?: return
         val scheme = data.scheme?.lowercase() ?: return
+
+        if (intent.action == Intent.ACTION_VIEW && (scheme == "content" || scheme == "file")) {
+            val mimeType = (intent.type ?: runCatching { contentResolver.getType(data) }.getOrNull()).orEmpty().lowercase()
+            val extSource = (resolveAudioDisplayName(data) ?: data.lastPathSegment.orEmpty()).lowercase()
+            val isAudioExt = listOf(".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus", ".wma", ".amr", ".mid")
+                .any { extSource.endsWith(it) }
+            if (mimeType.startsWith("audio/") || mimeType == "application/ogg" || isAudioExt) {
+                val rawName = resolveAudioDisplayName(data) ?: data.lastPathSegment.orEmpty()
+                val cleanTitle = rawName.substringBeforeLast('.').ifBlank { "Audio Track" }
+                pendingExternalAudio = data.toString() to cleanTitle
+                intent.action = null
+                return
+            }
+        }
+
         val host = data.host?.lowercase() ?: return
 
         if (scheme == "sumanmovies" && host == "tv-login") {
@@ -446,5 +464,25 @@ class MainActivity : ComponentActivity() {
                 pendingShareTarget = resolvedType to resolvedId
             }
         }
+    }
+
+    private fun resolveAudioDisplayName(uri: android.net.Uri): String? {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            return uri.path?.let { java.io.File(it).name }
+        }
+        return runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+                } else null
+            }
+        }.getOrNull()
     }
 }

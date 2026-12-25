@@ -22,6 +22,7 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.data.models.StreamingServer
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.data.models.TvChannel
+import com.sumanonline.sumanmovies.data.remote.animexin.AnimeXinDetails
 import com.sumanonline.sumanmovies.data.remote.animexin.AnimeXinMobileClient
 import com.sumanonline.sumanmovies.data.remote.backend.BackendRepository
 import com.sumanonline.sumanmovies.data.remote.dramachi.DramachiMobileClient
@@ -1002,6 +1003,31 @@ class MediaRepository(
         res.first.forEach { cacheItem(it) }
         return res
     }
+
+    suspend fun getAnimeXinDetails(id: String) =
+        animeXinClient.getDetails(id, getCachedItem(id)).also { cacheItem(it.item) }
+
+    suspend fun matchAnimeXinArtwork(item: MediaItem): MediaItem? {
+        val title = item.title.replace(Regex("""(?i)\s+(?:[-–|]\s*)?AnimeXin$"""), "")
+            .replace(Regex("""\s*\((?:19|20)\d{2}\)$"""), "").trim()
+        if (title.isBlank()) return null
+        val match = tmdbRepo.search(title).matchDetails(title, item.mediaType, item.year)
+        if (match != null) return match
+
+        // A season's release year can differ from the series premiere year.
+        if (item.mediaType == MediaType.MOVIE) return null
+        val series = title.replace(Regex("""(?i)\s+(?:[-–:]\s*)?(?:season\s*\d+|s\d+|\d+(?:st|nd|rd|th)\s+season)$"""), "").trim()
+        if (series.isEmpty() || series == title) return null
+        return tmdbRepo.search(series).matchDetails(series, item.mediaType, null)
+    }
+
+    suspend fun getAnimeXinEpisodePreview(show: AnimeXinDetails, number: Int) =
+        animeXinClient.loadPreview(show, number)
+
+    suspend fun getAnimeXinDownloads(item: MediaItem, episode: Int) =
+        animeXinClient.resolveStream(item.id, episode = episode)
+            .filter { it.directFile && it.isOnline && it.url.isNotBlank() }
+            .distinctBy { it.url }
 
     suspend fun getAnimeXinGenres(): List<AnimeXinGenre> {
         return animeXinClient.getGenres()

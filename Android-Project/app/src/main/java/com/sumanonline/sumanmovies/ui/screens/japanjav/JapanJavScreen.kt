@@ -34,9 +34,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -44,10 +41,13 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderCatalogSearchField
+import com.sumanonline.sumanmovies.ui.components.ProviderPosterSkeletonGrid
+import com.sumanonline.sumanmovies.ui.components.rememberProviderShimmerBrush
+import com.sumanonline.sumanmovies.ui.components.ProviderHomeSectionsSkeleton
 import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,11 +65,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,7 +106,7 @@ fun JapanJavScreen(
     }
 
     LaunchedEffect(shouldLoadMore, state.hasNextPage, state.isLoadingMore, state.isLoadingFeed) {
-        if (shouldLoadMore && state.hasNextPage && !state.isLoadingMore && !state.isLoadingFeed) {
+        if (shouldLoadMore && state.feedErrorMessage == null && state.hasNextPage && !state.isLoadingMore && !state.isLoadingFeed) {
             viewModel.loadNextPage()
         }
     }
@@ -203,62 +200,14 @@ fun JapanJavScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CardElevated)
-                    .border(BorderStroke(1.dp, BorderDark), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (state.query.isEmpty()) {
-                            Text(
-                                text = "Search codes, titles, actresses...",
-                                color = TextMuted,
-                                fontSize = 13.sp
-                            )
-                        }
-                        BasicTextField(
-                            value = state.query,
-                            onValueChange = { viewModel.onQueryChange(it) },
-                            singleLine = true,
-                            textStyle = TextStyle(color = TextPrimary, fontSize = 13.5.sp),
-                            cursorBrush = SolidColor(accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { viewModel.submitSearch() }),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    if (state.query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { viewModel.onQueryChange("") },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            ProviderCatalogSearchField(
+                query = state.query,
+                placeholder = "Search codes, titles, actresses...",
+                onQueryChange = viewModel::onQueryChange,
+                onSearch = viewModel::submitSearch,
+                onClear = { viewModel.onQueryChange("") },
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -336,35 +285,12 @@ fun JapanJavScreen(
                 !state.isFeedMode -> {
                     when {
                         state.isLoadingHome -> {
-                            LazyColumn(
-                                contentPadding = PaddingValues(bottom = bottomInset + 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(4) {
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(160.dp)
-                                                .height(18.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(CardElevated)
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            repeat(2) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .aspectRatio(16f / 10f)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .background(CardDark)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            ProviderHomeSectionsSkeleton(
+                                sectionCount = 4,
+                                cardWidth = 196.dp,
+                                aspectRatio = 16f / 10f,
+                                contentPadding = PaddingValues(bottom = bottomInset + 24.dp)
+                            )
                         }
                         state.homeErrorMessage != null && state.homeSections.isEmpty() -> {
                             Box(
@@ -521,39 +447,37 @@ fun JapanJavScreen(
                     }
                 }
 
-                state.isLoadingFeed && state.items.isEmpty() -> {
+                state.isLoadingFeed && state.directoryTitle != null -> {
+                    val brush = rememberProviderShimmerBrush()
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
-                            bottom = bottomInset + 24.dp
+                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomInset + 24.dp
                         ),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        userScrollEnabled = false,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(8) {
-                            Column {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(16f / 10f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CardDark)
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.85f)
-                                        .height(12.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(CardElevated)
-                                )
-                            }
+                        items(24) {
+                            Box(
+                                Modifier.fillMaxWidth().height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(brush)
+                            )
                         }
                     }
+                }
+
+                state.isLoadingFeed && state.items.isEmpty() -> {
+                    ProviderPosterSkeletonGrid(
+                        columns = 2,
+                        itemCount = 12,
+                        aspectRatio = 16f / 10f,
+                        contentPadding = PaddingValues(
+                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomInset + 24.dp
+                        )
+                    )
                 }
 
                 state.feedErrorMessage != null && state.items.isEmpty() -> {
@@ -608,7 +532,16 @@ fun JapanJavScreen(
 
                         if (state.isLoadingMore) {
                             item(span = { GridItemSpan(2) }) {
-                                ProviderPaginationSkeletonRow(count = 2, aspectRatio = 1.5f)
+                                ProviderPaginationSkeletonRow(count = 2, aspectRatio = 16f / 10f)
+                            }
+                        } else if (state.feedErrorMessage != null && state.items.isNotEmpty()) {
+                            item(span = { GridItemSpan(2) }) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = viewModel::loadNextPage,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(appText(R.string.action_retry))
+                                }
                             }
                         }
                     }

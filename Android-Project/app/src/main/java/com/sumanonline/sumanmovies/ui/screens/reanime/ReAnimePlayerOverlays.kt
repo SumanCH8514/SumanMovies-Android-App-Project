@@ -3,6 +3,8 @@
 
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import com.sumanonline.sumanmovies.ui.theme.inactivePlayerText
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
 import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.ui.theme.appText
@@ -398,7 +400,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                        .background(if (isCasting) playerAccent else Color.Black.copy(alpha = 0.65f))
                         .border(
                             BorderStroke(1.dp, if (isCasting) playerAccent else Color.White.copy(alpha = 0.22f)),
                             CircleShape
@@ -409,7 +411,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
                     Icon(
                         imageVector = if (isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                         contentDescription = "Chromecast",
-                        tint = if (isCasting) playerAccent else Color.White,
+                        tint = if (isCasting) playerAccent.contrastInk else Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -814,6 +816,7 @@ private fun ReAnimeFullscreenBottomActions(
                 rawSrvName.equals("HD-1", ignoreCase = true) -> "SumanAnime[HD-1]"
                 rawSrvName.equals("HD-2", ignoreCase = true) -> "SumanAnime[HD-2]"
                 rawSrvName.contains("anikoto", ignoreCase = true) -> "SumanAnime[Anikoto]"
+                rawSrvName.contains("xanime", ignoreCase = true) -> "SumanAnime[Xanime]"
                 else -> "SumanAnime"
             }
             Row(
@@ -1069,6 +1072,7 @@ private fun ReAnimeInlineBottomActions(
                 rawSrvName.equals("HD-1", ignoreCase = true) -> "SumanAnime[HD-1]"
                 rawSrvName.equals("HD-2", ignoreCase = true) -> "SumanAnime[HD-2]"
                 rawSrvName.contains("anikoto", ignoreCase = true) -> "SumanAnime[Anikoto]"
+                rawSrvName.contains("xanime", ignoreCase = true) -> "SumanAnime[Xanime]"
                 else -> "SumanAnime"
             }
             Row(
@@ -1655,7 +1659,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "$epNumText ${ep.title}",
-                                            color = if (isCurrentEp) playerAccent else Color.White,
+                                            color = if (isCurrentEp) playerAccent else playerAccent.inactivePlayerText,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 2,
@@ -1992,7 +1996,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.languageName,
-                                        color = if (isSel) playerAccent else Color.White,
+                                        color = if (isSel) playerAccent else playerAccent.inactivePlayerText,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
@@ -2135,7 +2139,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = serverAudioTitle,
-                                        color = if (isHighlighted) playerAccent else Color.White,
+                                        color = if (isHighlighted) playerAccent else playerAccent.inactivePlayerText,
                                         fontSize = 13.sp,
                                         fontWeight = if (isCurrentServer) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
@@ -2430,7 +2434,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Off",
-                            color = if (!isSubtitlesEnabled) playerAccent else Color.White,
+                            color = if (!isSubtitlesEnabled) playerAccent else playerAccent.inactivePlayerText,
                             fontSize = 13.5.sp,
                             fontWeight = if (!isSubtitlesEnabled) FontWeight.Bold else FontWeight.SemiBold
                         )
@@ -2530,7 +2534,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     ) {
                                         Text(
                                             text = item.languageName,
-                                            color = if (isTrackActive) playerAccent else Color.White,
+                                            color = if (isTrackActive) playerAccent else playerAccent.inactivePlayerText,
                                             fontSize = 13.5.sp,
                                             fontWeight = if (isTrackActive) FontWeight.Bold else FontWeight.SemiBold,
                                             maxLines = 1,
@@ -2634,7 +2638,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "English",
-                                        color = if (isSubtitlesEnabled) playerAccent else Color.White,
+                                        color = if (isSubtitlesEnabled) playerAccent else playerAccent.inactivePlayerText,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSubtitlesEnabled) FontWeight.Bold else FontWeight.SemiBold
                                     )
@@ -2769,6 +2773,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                         if (anikotoServers.isNotEmpty()) {
                             add("ANIKOTO" to "Anikoto")
                         }
+                        add("XANIME" to "Xanime")
                         add("SUMANANIME" to "SumanAnime")
                         add("MOVIEBOX" to "MovieBox")
                         add("HISTREAM" to "HiStream")
@@ -2802,6 +2807,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
 
                 LaunchedEffect(selectedProviderTab, state.details?.id, state.currentlyPlayingEpisode) {
                     val targetServerEnum = when (selectedProviderTab) {
+                        "XANIME" -> com.sumanonline.sumanmovies.data.models.StreamingServer.XANIME
                         "MOVIEBOX" -> com.sumanonline.sumanmovies.data.models.StreamingServer.MOVIEBOX
                         "HISTREAM" -> com.sumanonline.sumanmovies.data.models.StreamingServer.HISTREAM
                         "ANIMEXIN" -> com.sumanonline.sumanmovies.data.models.StreamingServer.ANIMEXIN
@@ -2835,9 +2841,12 @@ internal fun ReAnimeFullscreenQualityDrawer(
                 ) {
                     items(providerTabs, key = { it.first }) { (tabKey, tabLabel) ->
                         val isViewed = selectedProviderTab == tabKey
+                        val isPlayingExternal = state.selectedStream?.provider?.let {
+                            !it.equals("reanime", ignoreCase = true) && !it.equals("anikoto", ignoreCase = true)
+                        } == true
                         val isPlayingProvider = when (tabKey) {
-                            "SUMANANIME" -> activeServer != null && !isCurrentAnikoto
-                            "ANIKOTO" -> activeServer != null && isCurrentAnikoto
+                            "SUMANANIME" -> !isPlayingExternal && activeServer != null && !isCurrentAnikoto
+                            "ANIKOTO" -> !isPlayingExternal && activeServer != null && isCurrentAnikoto
                             else -> state.selectedStream?.provider.equals(tabKey, ignoreCase = true)
                         }
                         val isLoadingTab = externalLoadingMap[tabKey] == true
@@ -2957,7 +2966,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                         ) {
                                             Text(
                                                 text = typeLabel,
-                                                color = if (isSelected) playerAccent else Color.White,
+                                                color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
@@ -3085,7 +3094,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             }
                                             Text(
                                                 text = "${srv.serverName} · $audioLabel",
-                                                color = if (isActive) playerAccent else Color.White,
+                                                color = if (isActive) playerAccent else playerAccent.inactivePlayerText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -3202,7 +3211,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                         ) {
                                             Text(
                                                 text = res,
-                                                color = if (isSelected) playerAccent else Color.White,
+                                                color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
@@ -3291,7 +3300,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     items(sourcesForRes, key = { "${it.url}_${it.quality}" }) { st ->
-                                        val isActive = state.selectedStream?.url == st.url
+                                        val isActive = state.selectedStream?.url == st.url && state.selectedStream?.quality == st.quality
                                         val formatBadge = st.format.ifBlank { if (st.url.contains(".m3u8", true)) "HLS" else "MP4" }.uppercase()
                                         val sourceTitle = st.mirrorName?.takeIf { it.isNotBlank() }
                                             ?: st.label?.takeIf { it.isNotBlank() }
@@ -3366,7 +3375,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             }
                                             Text(
                                                 text = sourceTitle,
-                                                color = if (isActive) playerAccent else Color.White,
+                                                color = if (isActive) playerAccent else playerAccent.inactivePlayerText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -3506,7 +3515,7 @@ private fun ReAnimeServerSectionsContent(
                                     Column {
                                         Text(
                                             text = if (isDub) "Dub" else "Sub",
-                                            color = if (isSel) playerAccent else Color.White,
+                                            color = if (isSel) playerAccent else playerAccent.inactivePlayerText,
                                             fontSize = 13.sp,
                                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
                                         )
@@ -3872,7 +3881,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "$epNumText ${ep.title}",
-                                        color = if (isCurrentEp) playerAccent else Color.White,
+                                        color = if (isCurrentEp) playerAccent else playerAccent.inactivePlayerText,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2,
@@ -4084,7 +4093,7 @@ internal fun ReAnimeAudioBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.languageName, color = if (isSel) playerAccent else Color.White, fontSize = 13.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
+                            Text(item.languageName, color = if (isSel) playerAccent else playerAccent.inactivePlayerText, fontSize = 13.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
                             if (item.detailTag != null) {
                                 Text(item.detailTag, color = TextMuted, fontSize = 11.sp)
                             }
@@ -4150,7 +4159,7 @@ internal fun ReAnimeAudioBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = serverAudioTitle,
-                                color = if (isHighlighted) playerAccent else Color.White,
+                                color = if (isHighlighted) playerAccent else playerAccent.inactivePlayerText,
                                 fontSize = 13.5.sp,
                                 fontWeight = if (isCurrentServer) FontWeight.Bold else FontWeight.Medium
                             )
@@ -4282,7 +4291,7 @@ internal fun ReAnimeSubtitleBottomSheet(
             ) {
                 Text(
                     text = "Off",
-                    color = if (!isSubtitlesEnabled) playerAccent else Color.White,
+                    color = if (!isSubtitlesEnabled) playerAccent else playerAccent.inactivePlayerText,
                     fontSize = 13.5.sp,
                     fontWeight = if (!isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
                 )
@@ -4333,7 +4342,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                             ) {
                                 Text(
                                     text = item.languageName,
-                                    color = if (isTrackActive) playerAccent else Color.White,
+                                    color = if (isTrackActive) playerAccent else playerAccent.inactivePlayerText,
                                     fontSize = 13.5.sp,
                                     fontWeight = if (isTrackActive) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -4397,7 +4406,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                 ) {
                     Text(
                         text = "English (Embedded Subtitle)",
-                        color = if (isSubtitlesEnabled) playerAccent else Color.White,
+                        color = if (isSubtitlesEnabled) playerAccent else playerAccent.inactivePlayerText,
                         fontSize = 13.5.sp,
                         fontWeight = if (isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
                     )
@@ -4517,7 +4526,7 @@ internal fun ReAnimeSpeedDialog(
                     ) {
                         Text(
                             text = if (spd == 1.0f) "Normal (1x)" else "${spd}x",
-                            color = if (isSelected) playerAccent else Color.White,
+                            color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
                         )

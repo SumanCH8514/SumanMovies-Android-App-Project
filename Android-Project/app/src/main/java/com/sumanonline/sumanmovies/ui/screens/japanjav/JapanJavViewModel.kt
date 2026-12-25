@@ -157,19 +157,27 @@ class JapanJavViewModel(
         _uiState.value = _uiState.value.copy(query = newQuery)
         searchDebounceJob?.cancel()
         if (newQuery.isBlank()) {
-            if (_uiState.value.selectedSubFilter == null && _uiState.value.directoryItems.isEmpty()) {
-                clearToHome()
+            val filter = _uiState.value.selectedSubFilter
+            if (filter != null) {
+                selectFilter(_uiState.value.selectedGroupId, filter)
             } else {
-                loadFeed(reset = true)
+                clearToHome()
             }
             return
         }
+        // Enter loading immediately so the old grid cannot paginate during debounce.
+        activeLoadJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            directoryItems = emptyList(),
+            directoryTitle = null,
+            items = emptyList(),
+            isLoadingFeed = true,
+            isLoadingMore = false,
+            hasNextPage = false,
+            feedErrorMessage = null
+        )
         searchDebounceJob = viewModelScope.launch {
             delay(380L)
-            _uiState.value = _uiState.value.copy(
-                directoryItems = emptyList(),
-                directoryTitle = null
-            )
             loadFeed(reset = true)
         }
     }
@@ -192,7 +200,11 @@ class JapanJavViewModel(
     }
 
     fun retry() {
-        if (_uiState.value.isFeedMode) {
+        val state = _uiState.value
+        val filter = state.selectedSubFilter
+        if (state.directoryTitle != null && filter != null) {
+            selectFilter(state.selectedGroupId, filter)
+        } else if (state.isFeedMode) {
             loadFeed(reset = true)
         } else {
             loadHomeSections()
@@ -208,6 +220,9 @@ class JapanJavViewModel(
                 activeSheetGroup = null,
                 directoryItems = emptyList(),
                 directoryTitle = title,
+                query = "",
+                hasNextPage = false,
+                isLoadingMore = false,
                 items = emptyList(),
                 isLoadingFeed = true,
                 feedErrorMessage = null
@@ -241,10 +256,11 @@ class JapanJavViewModel(
                     isLoadingMore = false,
                     feedErrorMessage = null,
                     items = emptyList(),
+                    hasNextPage = false,
                     currentPage = 1
                 )
             } else {
-                _uiState.value.copy(isLoadingMore = true)
+                _uiState.value.copy(isLoadingMore = true, feedErrorMessage = null)
             }
 
             try {
@@ -256,14 +272,14 @@ class JapanJavViewModel(
                     repository.browseJapanJav(pathOrUrl = path, page = targetPage)
                 }
                 val merged = if (reset) {
-                    newItems
+                    newItems.distinctBy { it.id }
                 } else {
                     (_uiState.value.items + newItems).distinctBy { it.id }
                 }
                 _uiState.value = _uiState.value.copy(
                     items = merged,
                     currentPage = targetPage,
-                    hasNextPage = hasMore && newItems.isNotEmpty(),
+                    hasNextPage = hasMore && merged.size > _uiState.value.items.size,
                     isLoadingFeed = false,
                     isLoadingMore = false,
                     feedErrorMessage = if (merged.isEmpty()) "No titles found." else null
@@ -274,7 +290,7 @@ class JapanJavViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoadingFeed = false,
                     isLoadingMore = false,
-                    feedErrorMessage = if (reset) (e.message ?: "Failed to load titles") else null
+                    feedErrorMessage = e.message ?: "Failed to load titles"
                 )
             }
         }

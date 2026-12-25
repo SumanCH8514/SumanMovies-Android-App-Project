@@ -45,6 +45,10 @@ sealed class Screen(val route: String) {
     object StreamingProviders : Screen("streaming_providers")
     object KMDL : Screen("kmdl")
     object AnimeXin : Screen("animexin")
+    object Xanime : Screen("xanime")
+    object AnimeXinDetails : Screen("animexin_details/{mediaId}") {
+        fun createRoute(id: String) = "animexin_details/" + android.net.Uri.encode(id)
+    }
     object ReAnime : Screen("reanime")
     object HDHub4u : Screen("hdhub4u")
     object FourKHdHub : Screen("fourkhdhub")

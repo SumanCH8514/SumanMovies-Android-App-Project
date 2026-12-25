@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import com.sumanonline.sumanmovies.ui.theme.inactivePlayerText
 import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
 import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import com.sumanonline.sumanmovies.R
@@ -52,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -866,7 +868,7 @@ fun MoviePlayerScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(if (castState.isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .background(if (castState.isCasting) playerAccent else Color.Black.copy(alpha = 0.65f))
                                 .border(
                                     BorderStroke(
                                         1.dp,
@@ -882,7 +884,7 @@ fun MoviePlayerScreen(
                             Icon(
                                 imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                                 contentDescription = "Chromecast",
-                                tint = if (castState.isCasting) playerAccent else Color.White,
+                                tint = if (castState.isCasting) playerAccent.contrastInk else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1143,6 +1145,8 @@ fun MoviePlayerScreen(
                                 "Live TV"
                             } else if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
                                 "Anikoto"
+                            } else if (uiState.currentStream?.mirrorName.equals("Xanime", ignoreCase = true)) {
+                                "Xanime"
                             } else {
                                 uiState.serverDisplayName?.takeIf { it.isNotBlank() }
                                     ?: uiState.currentStream?.provider?.let { p ->
@@ -1764,7 +1768,7 @@ fun SeriesPlayerScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(if (castState.isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .background(if (castState.isCasting) playerAccent else Color.Black.copy(alpha = 0.65f))
                                 .border(
                                     BorderStroke(
                                         1.dp,
@@ -1780,7 +1784,7 @@ fun SeriesPlayerScreen(
                             Icon(
                                 imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                                 contentDescription = "Chromecast",
-                                tint = if (castState.isCasting) playerAccent else Color.White,
+                                tint = if (castState.isCasting) playerAccent.contrastInk else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -2132,6 +2136,8 @@ fun SeriesPlayerScreen(
                                 "Live TV"
                             } else if (uiState.currentStream?.mirrorName.equals("Anikoto", ignoreCase = true)) {
                                 "Anikoto"
+                            } else if (uiState.currentStream?.mirrorName.equals("Xanime", ignoreCase = true)) {
+                                "Xanime"
                             } else {
                                 uiState.serverDisplayName?.takeIf { it.isNotBlank() }
                                     ?: uiState.currentStream?.provider?.let { p ->
@@ -3038,7 +3044,7 @@ private fun DrawersAndDialogs(
                                             label = "trackBorder"
                                         )
                                         val trackTextColor by animateColorAsState(
-                                            targetValue = if (isSelected) playerAccent else Color.White,
+                                            targetValue = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "trackTextColor"
                                         )
@@ -3618,7 +3624,7 @@ private fun DrawersAndDialogs(
                                             label = "qBorder"
                                         )
                                         val qText by animateColorAsState(
-                                            targetValue = if (isQualitySelected) playerAccent else Color.White,
+                                            targetValue = if (isQualitySelected) playerAccent else playerAccent.inactivePlayerText,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "qText"
                                         )
@@ -4054,8 +4060,11 @@ private fun DrawersAndDialogs(
                                                         fontSize = 12.sp,
                                                         lineHeight = 16.sp,
                                                         fontWeight = if (isPlayingThis) FontWeight.SemiBold else FontWeight.Medium,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .basicMarquee(iterations = Int.MAX_VALUE)
                                                     )
 
                                                     if (!audioText.isNullOrBlank()) {
@@ -4208,7 +4217,7 @@ private fun DrawersAndDialogs(
                                                                         }
                                                                         Text(
                                                                             text = serverLabel,
-                                                                            color = if (isMirrorActive) playerAccent else if (!isMirrorOnline) Color(0xFF94A3B8) else Color.White,
+                                                                            color = if (isMirrorActive) playerAccent else if (!isMirrorOnline) Color(0xFF94A3B8) else playerAccent.inactivePlayerText,
                                                                             fontSize = 9.5.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             maxLines = 1
@@ -4344,7 +4353,7 @@ private fun DrawersAndDialogs(
                             label = "subOffBorder"
                         )
                         val offTextColor by animateColorAsState(
-                            targetValue = if (!uiState.isSubtitlesEnabled) playerAccent else Color.White,
+                            targetValue = if (!uiState.isSubtitlesEnabled) playerAccent else playerAccent.inactivePlayerText,
                             animationSpec = tween(180, easing = uiEaseOut),
                             label = "subOffText"
                         )
@@ -4526,7 +4535,7 @@ private fun DrawersAndDialogs(
                                             label = "subTrackBorder"
                                         )
                                         val subTextColor by animateColorAsState(
-                                            targetValue = if (isSelected) playerAccent else Color.White,
+                                            targetValue = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "subTrackText"
                                         )
@@ -4820,7 +4829,7 @@ private fun DrawersAndDialogs(
                                                 }
                                                 Text(
                                                     text = item.releaseName,
-                                                    color = if (isApplied) playerAccent else Color.White,
+                                                    color = if (isApplied) playerAccent else playerAccent.inactivePlayerText,
                                                     fontSize = 11.5.sp,
                                                     fontWeight = if (isApplied) FontWeight.SemiBold else FontWeight.Medium,
                                                     maxLines = 2,
@@ -4892,7 +4901,7 @@ private fun DrawersAndDialogs(
                         ) {
                             Text(
                                 text = if (spd == 1.0f) "Normal (1x)" else "${spd}x",
-                                color = if (isSelected) playerAccent else Color.White,
+                                color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 13.sp
                             )
@@ -5924,7 +5933,7 @@ private fun <T> PlayerSettingsChoiceRow(
                 ) {
                     Text(
                         text = title,
-                        color = if (isSelected) playerAccent else Color.White,
+                        color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                         fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -5979,7 +5988,7 @@ private fun PlayerSettingsColorRow(
                     )
                     Text(
                         text = title,
-                        color = if (isSelected) playerAccent else Color.White,
+                        color = if (isSelected) playerAccent else playerAccent.inactivePlayerText,
                         fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )

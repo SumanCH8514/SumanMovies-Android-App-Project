@@ -11,6 +11,7 @@ enum class StreamingServer(
     FOURKHDHUB("fourkhdhub", "4KHDHub", "4K / 1080p"),
     DRAMACHI("dramachi", "Dramachi", "Dramas & Series"),
     REANIME("reanime", "SumanAnime", "Anime HD"),
+    XANIME("xanime", "Xanime", "1080p HLS"),
     KMDL("kmdl", "KMDL", "Cloud Drive"),
     ANIMEXIN("animexin", "AnimeXin", "Donghua & Anime"),
     HISTREAM("histream", "HiStream", "Direct MKV / HD"),
@@ -40,6 +41,7 @@ enum class StreamingServer(
             return when (category) {
                 ContentCategory.ANIME -> listOf(
                     REANIME,
+                    XANIME,
                     MOVIEBOX,
                     ANIMEXIN,
                     PLAY4U,
@@ -130,8 +132,10 @@ fun resolvePlayerContentCategory(
 ): ContentCategory {
     val isAnime = mediaType == MediaType.ANIME ||
         selectedServer == StreamingServer.REANIME ||
+        selectedServer == StreamingServer.XANIME ||
         selectedServer == StreamingServer.ANIMEXIN ||
         mediaId.startsWith("reanime:", ignoreCase = true) ||
+        mediaId.startsWith("xanime:", ignoreCase = true) ||
         isAnimeCandidate(title, mediaType, null, mediaId)
     if (isAnime) return ContentCategory.ANIME
     val isKDrama = mediaType == MediaType.DRAMA ||
@@ -151,6 +155,7 @@ fun isAnimeCandidate(
 ): Boolean {
     if (mediaType == MediaType.ANIME) return true
     if (id?.startsWith("reanime:", ignoreCase = true) == true) return true
+    if (id?.startsWith("xanime:", ignoreCase = true) == true) return true
     if (id?.startsWith("animexin:", ignoreCase = true) == true) return true
     if (id?.startsWith("anilist:", ignoreCase = true) == true) return true
     if (genres?.any { it.contains("anime", ignoreCase = true) || it.contains("animation", ignoreCase = true) } == true) return true

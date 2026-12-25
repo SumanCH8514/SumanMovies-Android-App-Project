@@ -777,22 +777,30 @@ export function buildDomainUpdateButtons(
   issues: ProviderCheckResult[]
 ): Array<Array<{ text: string; callback_data: string }>> {
   const buttons: Array<Array<{ text: string; callback_data: string }>> = [];
-  for (const item of issues) {
-    if (
+  const updatable = issues.filter(
+    (item) =>
       item.status === "domain_changed" &&
-      item.resolvedHost &&
+      Boolean(item.resolvedHost) &&
       item.resolvedHost !== item.configuredHost &&
       (item.httpStatus === null || item.httpStatus < 500)
-    ) {
-      const callbackData = `upd:${item.provider}`;
-      if (callbackData.length <= 64) {
-        buttons.push([
-          {
-            text: `✅ Update ${item.provider} → ${item.resolvedHost}`,
-            callback_data: callbackData,
-          },
-        ]);
-      }
+  );
+  if (updatable.length >= 2) {
+    buttons.push([
+      {
+        text: `⚡ Update All Domains (${updatable.length})`,
+        callback_data: "upd_all",
+      },
+    ]);
+  }
+  for (const item of updatable) {
+    const callbackData = `upd:${item.provider}`;
+    if (callbackData.length <= 64) {
+      buttons.push([
+        {
+          text: `✅ Update ${item.provider} → ${item.resolvedHost}`,
+          callback_data: callbackData,
+        },
+      ]);
     }
   }
   return buttons;

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,19 +33,16 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.sumanonline.sumanmovies.ui.components.ProviderCatalogSearchField
+import com.sumanonline.sumanmovies.ui.components.ProviderPosterSkeletonGrid
 import com.sumanonline.sumanmovies.ui.components.ProviderPaginationSkeletonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,10 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +99,7 @@ fun XPrimeHubScreen(
     }
 
     LaunchedEffect(shouldLoadMore, state.hasNextPage, state.isLoadingMore, state.isLoading) {
-        if (shouldLoadMore && state.hasNextPage && !state.isLoadingMore && !state.isLoading) {
+        if (shouldLoadMore && state.errorMessage == null && state.hasNextPage && !state.isLoadingMore && !state.isLoading) {
             viewModel.loadNextPage()
         }
     }
@@ -175,66 +168,14 @@ fun XPrimeHubScreen(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardDark)
-                    .border(BorderStroke(1.dp, CardElevated), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = if (state.query.isNotBlank()) accent else TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BasicTextField(
-                        value = state.query,
-                        onValueChange = { viewModel.onQueryChange(it) },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { viewModel.searchImmediately() }),
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        maxLines = 1,
-                        textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
-                        cursorBrush = SolidColor(accent),
-                        decorationBox = { innerTextField ->
-                            if (state.query.isEmpty()) {
-                                Text(
-                                    text = "Search XPrimeHub titles...",
-                                    color = TextMuted,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            innerTextField()
-                        }
-                    )
-                    if (state.query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { viewModel.clearSearch() },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            ProviderCatalogSearchField(
+                query = state.query,
+                placeholder = "Search XPrimeHub titles...",
+                onQueryChange = viewModel::onQueryChange,
+                onSearch = viewModel::searchImmediately,
+                onClear = viewModel::clearSearch,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -311,28 +252,13 @@ fun XPrimeHubScreen(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.isLoading && state.items.isEmpty() -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
+                        ProviderPosterSkeletonGrid(
+                            columns = 3,
+                            itemCount = 9,
                             contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 8.dp,
-                                bottom = 24.dp + bottomInset
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(9) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(0.67f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CardDark)
-                                )
-                            }
-                        }
+                                start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 24.dp
+                            )
+                        )
                     }
 
                     state.errorMessage != null && state.items.isEmpty() -> {
@@ -382,6 +308,15 @@ fun XPrimeHubScreen(
                             if (state.isLoadingMore) {
                                 item(span = { GridItemSpan(3) }) {
                                     ProviderPaginationSkeletonRow(count = 3)
+                                }
+                            } else if (state.errorMessage != null && state.items.isNotEmpty()) {
+                                item(span = { GridItemSpan(3) }) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = viewModel::loadNextPage,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(appText(R.string.action_retry))
+                                    }
                                 }
                             }
                         }

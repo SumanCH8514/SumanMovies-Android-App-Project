@@ -68,8 +68,11 @@ import com.sumanonline.sumanmovies.ui.screens.livetv.LiveTvScreen
 import com.sumanonline.sumanmovies.ui.screens.livetv.LiveTvViewModel
 import com.sumanonline.sumanmovies.ui.screens.moviebox.MovieBoxScreen
 import com.sumanonline.sumanmovies.ui.screens.moviebox.MovieBoxViewModel
+import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinScreen
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinViewModel
+import com.sumanonline.sumanmovies.ui.screens.xanime.XanimeScreen
+import com.sumanonline.sumanmovies.ui.screens.xanime.XanimeViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeScreen
@@ -146,7 +149,9 @@ fun AppNavigation(
     libraryViewModel: LibraryViewModel,
     profileViewModel: ProfileViewModel,
     settingsViewModel: SettingsViewModel,
-    customizationViewModel: CustomizationViewModel
+    customizationViewModel: CustomizationViewModel,
+    externalAudioRequest: Pair<String, String>? = null,
+    onExternalAudioHandled: () -> Unit = {}
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -157,7 +162,16 @@ fun AppNavigation(
     val downloadsBadgeCount = libraryState.downloads.count { it.status == "DOWNLOADING" || it.status == "COMPLETED" || it.status == "PAUSED" }
 
     val showBottomBar = currentRoute in rootTabRoutes
-    val music = rememberMusicSession(currentRoute == Screen.MusicPlayer.route)
+    val music = rememberMusicSession(currentRoute == Screen.MusicPlayer.route || externalAudioRequest != null)
+    LaunchedEffect(externalAudioRequest) {
+        externalAudioRequest?.let { (uriStr, title) ->
+            onExternalAudioHandled()
+            music.select(MusicRequest(path = uriStr, title = title, poster = null))
+            if (navController.currentDestination?.route != Screen.MusicPlayer.route) {
+                navController.navigate(Screen.MusicPlayer.route) { launchSingleTop = true }
+            }
+        }
+    }
     val trackerViewModel = remember {
         com.sumanonline.sumanmovies.ui.screens.tracker.TrackerViewModel(
             com.sumanonline.sumanmovies.SumanMoviesApp.get().trackerRepository
@@ -796,19 +810,65 @@ fun AppNavigation(
                         }
                     )
                 }
-                composable(Screen.AnimeXin.route) {
-                    val animeXinViewModel = remember(repository) { AnimeXinViewModel(repository) }
+                composable(Screen.Xanime.route) { entry ->
+                    val xanimeVm = androidx.lifecycle.viewmodel.compose.viewModel<XanimeViewModel>(
+                        viewModelStoreOwner = entry,
+                        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+                            @Suppress("UNCHECKED_CAST")
+                            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                                return XanimeViewModel(
+                                    com.sumanonline.sumanmovies.SumanMoviesApp.get().preferencesManager
+                                ) as T
+                            }
+                        }
+                    )
+                    XanimeScreen(
+                        viewModel = xanimeVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayMedia = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.XANIME)
+                            launchPlayer(
+                                context,
+                                item,
+                                season = 1,
+                                episode = 1,
+                                server = StreamingServer.XANIME
+                            )
+                        }
+                    )
+                }
+                composable(Screen.AnimeXin.route) { entry ->
+                    val catalog = androidx.lifecycle.viewmodel.compose.viewModel<AnimeXinViewModel>(
+                        viewModelStoreOwner = entry
+                    ) { AnimeXinViewModel(repository) }
                     AnimeXinScreen(
-                        viewModel = animeXinViewModel,
+                        viewModel = catalog,
                         onBack = { navController.popBackStack() },
                         onMediaClick = { item ->
                             repository.cacheItem(item)
+                            navController.navigate(Screen.AnimeXinDetails.createRoute(item.id)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onResumeItem = { item ->
+                            repository.cacheItem(item)
                             repository.setSelectedServer(item.id, StreamingServer.ANIMEXIN)
-                            launchPlayer(
-                                context = context,
-                                item = item,
-                                server = StreamingServer.ANIMEXIN
-                            )
+                            launchPlayer(context, item, server = StreamingServer.ANIMEXIN)
+                        }
+                    )
+                }
+                composable(
+                    route = Screen.AnimeXinDetails.route,
+                    arguments = listOf(navArgument("mediaId") { type = NavType.StringType })
+                ) { entry ->
+                    AnimeXinDetailsScreen(
+                        mediaId = entry.arguments?.getString("mediaId").orEmpty(),
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onPlay = { item, episode ->
+                            repository.setSelectedServer(item.id, StreamingServer.ANIMEXIN)
+                            launchPlayer(context, item, server = StreamingServer.ANIMEXIN, episode = episode)
                         }
                     )
                 }
@@ -1143,6 +1203,7 @@ fun AppNavigation(
                         onNavigateToMovieBox = { navController.navigate(Screen.MovieBox.route) },
                         onNavigateToKMDL = { navController.navigate(Screen.KMDL.route) },
                         onNavigateToAnimeXin = { navController.navigate(Screen.AnimeXin.route) },
+                        onNavigateToXanime = { navController.navigate(Screen.Xanime.route) },
                         onNavigateToReAnime = { navController.navigate(Screen.ReAnime.route) },
                         onNavigateToHDHub4u = { navController.navigate(Screen.HDHub4u.route) },
                         onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },

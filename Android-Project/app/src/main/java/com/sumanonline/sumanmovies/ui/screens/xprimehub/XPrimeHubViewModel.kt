@@ -91,6 +91,15 @@ class XPrimeHubViewModel(
             loadCatalog(reset = true)
             return
         }
+        // Enter loading immediately so the old grid cannot paginate during debounce.
+        activeLoadJob?.cancel()
+        _uiState.value = _uiState.value.copy(
+            items = emptyList(),
+            isLoading = true,
+            isLoadingMore = false,
+            hasNextPage = false,
+            errorMessage = null
+        )
         searchDebounceJob = viewModelScope.launch {
             delay(400)
             loadCatalog(reset = true)
@@ -126,7 +135,7 @@ class XPrimeHubViewModel(
             val current = _uiState.value
             val targetPage = if (reset) 1 else current.currentPage + 1
             _uiState.value = if (reset) {
-                current.copy(isLoading = true, isLoadingMore = false, errorMessage = null, items = emptyList())
+                current.copy(isLoading = true, isLoadingMore = false, hasNextPage = false, errorMessage = null, items = emptyList())
             } else {
                 current.copy(isLoadingMore = true, errorMessage = null)
             }
@@ -151,7 +160,7 @@ class XPrimeHubViewModel(
                 _uiState.value = _uiState.value.copy(
                     items = merged,
                     currentPage = targetPage,
-                    hasNextPage = hasMore,
+                    hasNextPage = hasMore && merged.size > _uiState.value.items.size,
                     isLoading = false,
                     isLoadingMore = false,
                     errorMessage = if (merged.isEmpty()) "No titles found" else null
@@ -162,7 +171,7 @@ class XPrimeHubViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     isLoadingMore = false,
-                    errorMessage = if (reset) (e.message ?: "Failed to load XPrimeHub") else null
+                    errorMessage = e.message ?: "Failed to load XPrimeHub"
                 )
             }
         }

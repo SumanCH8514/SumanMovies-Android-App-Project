@@ -3,7 +3,7 @@ package com.sumanonline.sumanmovies.ui.screens.yoturkish
 import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.ui.theme.appText
-import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.CardElevated
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
@@ -186,7 +186,7 @@ fun YoTurkishScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White
+                    tint = TextPrimary
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -218,7 +218,7 @@ fun YoTurkishScreen(
                     }
                 }
                 Text(
-                    text = "Turkish series • English subtitles • HLS & MP4",
+                    text = "Turkish series â€¢ English subtitles â€¢ HLS & MP4",
                     color = TextMuted,
                     fontSize = 11.5.sp
                 )
@@ -240,8 +240,8 @@ fun YoTurkishScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(amoledSurface(Color(0xFF14151B)))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .background(CardDark)
+                .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp)
         ) {
             Row(
@@ -311,8 +311,8 @@ fun YoTurkishScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (allActive) accent else amoledSurface(Color(0xFF171820)))
-                    .border(1.dp, if (allActive) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .background(if (allActive) accent else CardDark)
+                    .border(1.dp, if (allActive) accent else BorderDark, RoundedCornerShape(50))
                     .clickable {
                         viewModel.selectTab(YoTurkishTab.ALL)
                     }
@@ -330,8 +330,8 @@ fun YoTurkishScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (episodesActive) accent else amoledSurface(Color(0xFF171820)))
-                    .border(1.dp, if (episodesActive) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .background(if (episodesActive) accent else CardDark)
+                    .border(1.dp, if (episodesActive) accent else BorderDark, RoundedCornerShape(50))
                     .clickable { viewModel.selectTab(YoTurkishTab.EPISODES) }
                     .padding(horizontal = 16.dp, vertical = 7.dp)
             ) {
@@ -347,8 +347,8 @@ fun YoTurkishScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(if (completedActive) accent else amoledSurface(Color(0xFF171820)))
-                    .border(1.dp, if (completedActive) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .background(if (completedActive) accent else CardDark)
+                    .border(1.dp, if (completedActive) accent else BorderDark, RoundedCornerShape(50))
                     .clickable { viewModel.selectTab(YoTurkishTab.COMPLETED) }
                     .padding(horizontal = 16.dp, vertical = 7.dp)
             ) {
@@ -369,8 +369,8 @@ fun YoTurkishScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (genreActive) accent else amoledSurface(Color(0xFF171820)))
-                        .border(1.dp, if (genreActive) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                        .background(if (genreActive) accent else CardDark)
+                        .border(1.dp, if (genreActive) accent else BorderDark, RoundedCornerShape(50))
                         .clickable { genreMenuExpanded = true }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -402,7 +402,14 @@ fun YoTurkishScreen(
                     )
                     YoTurkishMobileClient.GENRES.forEach { (slug, label) ->
                         DropdownMenuItem(
-                            text = { Text(label, color = if (state.selectedGenre == slug) accent else TextPrimary) },
+                            text = {
+                                val selected = state.selectedGenre == slug
+                                Text(
+                                    label,
+                                    color = if (selected) accent else TextPrimary,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
                             onClick = {
                                 genreMenuExpanded = false
                                 viewModel.selectGenre(slug)
@@ -419,8 +426,8 @@ fun YoTurkishScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (yearActive) accent else amoledSurface(Color(0xFF171820)))
-                        .border(1.dp, if (yearActive) accent else Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                        .background(if (yearActive) accent else CardDark)
+                        .border(1.dp, if (yearActive) accent else BorderDark, RoundedCornerShape(50))
                         .clickable { yearMenuExpanded = true }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
                 ) {
@@ -454,7 +461,14 @@ fun YoTurkishScreen(
                     )
                     YoTurkishMobileClient.YEARS.forEach { y ->
                         DropdownMenuItem(
-                            text = { Text(y, color = if (state.selectedYear == y) accent else TextPrimary) },
+                            text = {
+                                val selected = state.selectedYear == y
+                                Text(
+                                    y,
+                                    color = if (selected) accent else TextPrimary,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
                             onClick = {
                                 yearMenuExpanded = false
                                 viewModel.selectYear(y)
@@ -650,7 +664,7 @@ fun YoTurkishScreen(
         ModalBottomSheet(
             onDismissRequest = { viewModel.dismissShowDetails() },
             sheetState = sheetState,
-            containerColor = amoledSurface(Color(0xFF0B0C10)),
+            containerColor = BgDark,
             dragHandle = null
         ) {
             when {
@@ -805,7 +819,7 @@ fun YoTurkishScreen(
                                             Brush.verticalGradient(
                                                 0.0f to Color.Black.copy(alpha = 0.25f),
                                                 0.6f to Color.Transparent,
-                                                1.0f to amoledSurface(Color(0xFF0B0C10))
+                                                1.0f to BgDark
                                             )
                                         )
                                 )
@@ -843,7 +857,7 @@ fun YoTurkishScreen(
                                 ) {
                                     Text(
                                         text = details.title,
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 20.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2,
@@ -860,14 +874,14 @@ fun YoTurkishScreen(
                                     ) {
                                         Text(
                                             text = if (isInfoExpanded) "Less" else "Info",
-                                            color = Color.White.copy(alpha = 0.85f),
+                                            color = TextSecondary,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.85f),
+                                            tint = TextSecondary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -889,7 +903,7 @@ fun YoTurkishScreen(
                                     val metaParts = buildList {
                                         add("Series")
                                         details.year?.let { add(it) }
-                                        if (details.genres.isNotEmpty()) add(details.genres.take(2).joinToString(" • "))
+                                        if (details.genres.isNotEmpty()) add(details.genres.take(2).joinToString(" â€¢ "))
                                         if (details.episodes.isNotEmpty()) add("${details.episodes.size} Episodes")
                                     }
                                     Text(
@@ -930,20 +944,20 @@ fun YoTurkishScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
-                                                .background(Color.White)
+                                                .background(accent)
                                                 .clickable { playEp(firstEp.number, firstEp.slug) }
                                                 .padding(horizontal = 18.dp, vertical = 9.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.PlayArrow,
                                                 contentDescription = null,
-                                                tint = Color.Black,
+                                                tint = accent.contrastInk,
                                                 modifier = Modifier.size(17.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = "Play Ep ${firstEp.number}",
-                                                color = Color.Black,
+                                                color = accent.contrastInk,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -954,8 +968,8 @@ fun YoTurkishScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(amoledSurface(Color(0xFF191B24)))
-                                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                                            .background(CardElevated)
+                                            .border(1.dp, BorderDark, RoundedCornerShape(50))
                                             .clickable {
                                                 val sendIntent = Intent().apply {
                                                     action = Intent.ACTION_SEND
@@ -970,13 +984,13 @@ fun YoTurkishScreen(
                                         Icon(
                                             imageVector = Icons.Default.Share,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = TextPrimary,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = appText(R.string.action_share),
-                                            color = Color.White,
+                                            color = TextPrimary,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -987,14 +1001,14 @@ fun YoTurkishScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
-                                                .background(amoledSurface(Color(0xFF191B24)))
-                                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                                                .background(CardElevated)
+                                                .border(1.dp, BorderDark, RoundedCornerShape(50))
                                                 .clickable { isInfoExpanded = !isInfoExpanded }
                                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                                         ) {
                                             Text(
                                                 text = if (isInfoExpanded) "Hide Synopsis" else "Synopsis",
-                                                color = Color.White,
+                                                color = TextPrimary,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -1006,7 +1020,7 @@ fun YoTurkishScreen(
                                     Spacer(modifier = Modifier.height(18.dp))
                                     Text(
                                         text = "Actors",
-                                        color = Color.White,
+                                        color = TextPrimary,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1040,7 +1054,7 @@ fun YoTurkishScreen(
                                     ) {
                                         Text(
                                             text = appText(R.string.action_episodes),
-                                            color = Color.White,
+                                            color = TextPrimary,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -1048,14 +1062,14 @@ fun YoTurkishScreen(
                                             modifier = Modifier
                                                 .size(32.dp)
                                                 .clip(CircleShape)
-                                                .background(amoledSurface(Color(0xFF191B24)))
+                                                .background(if (isReversed) accent else CardElevated)
                                                 .clickable { isReversed = !isReversed },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.SwapVert,
                                                 contentDescription = "Sort Episodes",
-                                                tint = if (isReversed) accent else Color.White,
+                                                tint = if (isReversed) accent.contrastInk else TextPrimary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1064,14 +1078,14 @@ fun YoTurkishScreen(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(amoledSurface(Color(0xFF191B24)))
+                                            .background(CardElevated)
                                             .clickable { isGridView = !isGridView },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = if (isGridView) Icons.Default.ViewList else Icons.Default.GridView,
                                             contentDescription = "Toggle View",
-                                            tint = Color.White,
+                                            tint = TextPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -1095,10 +1109,10 @@ fun YoTurkishScreen(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(50))
-                                                    .background(if (isSelected) Color.White else amoledSurface(Color(0xFF191B24)))
+                                                    .background(if (isSelected) accent else CardElevated)
                                                     .border(
                                                         1.dp,
-                                                        if (isSelected) Color.White else Color.White.copy(alpha = 0.08f),
+                                                        if (isSelected) accent else BorderDark,
                                                         RoundedCornerShape(50)
                                                     )
                                                     .clickable { selectedChunk = chunkIdx }
@@ -1106,7 +1120,7 @@ fun YoTurkishScreen(
                                             ) {
                                                 Text(
                                                     text = chunkLabel,
-                                                    color = if (isSelected) Color.Black else Color.White,
+                                                    color = if (isSelected) accent.contrastInk else TextPrimary,
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -1134,11 +1148,11 @@ fun YoTurkishScreen(
                                                             .aspectRatio(1f)
                                                             .clip(RoundedCornerShape(10.dp))
                                                             .background(
-                                                                if (isFirstHighlight) Color.White else Color(0xFF171923)
+                                                                if (isFirstHighlight) accent else CardElevated
                                                             )
                                                             .border(
                                                                 1.dp,
-                                                                if (isFirstHighlight) Color.White else Color.White.copy(alpha = 0.06f),
+                                                                if (isFirstHighlight) accent else BorderDark,
                                                                 RoundedCornerShape(10.dp)
                                                             )
                                                             .clickable { playEp(ep.number, ep.slug) },
@@ -1146,7 +1160,7 @@ fun YoTurkishScreen(
                                                     ) {
                                                         Text(
                                                             text = ep.number.toString(),
-                                                            color = if (isFirstHighlight) Color.Black else Color.White,
+                                                            color = if (isFirstHighlight) accent.contrastInk else TextPrimary,
                                                             fontSize = 13.5.sp,
                                                             fontWeight = if (isFirstHighlight) FontWeight.Bold else FontWeight.SemiBold,
                                                             maxLines = 1
@@ -1166,8 +1180,8 @@ fun YoTurkishScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .background(amoledSurface(Color(0xFF171923)))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(10.dp))
+                                                    .background(CardElevated)
+                                                    .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
                                                     .clickable { playEp(ep.number, ep.slug) }
                                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1175,7 +1189,7 @@ fun YoTurkishScreen(
                                             ) {
                                                 Text(
                                                     text = ep.title,
-                                                    color = Color.White,
+                                                    color = TextPrimary,
                                                     fontSize = 13.5.sp,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
@@ -1216,7 +1230,7 @@ private fun ActorChip(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(amoledSurface(Color(0xFF1A1D26)))
+            .background(CardElevated)
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1253,8 +1267,8 @@ private fun YoTurkishShowCard(
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(amoledSurface(Color(0xFF15161D)))
-                .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                .background(CardDark)
+                .border(0.8.dp, BorderDark, RoundedCornerShape(10.dp))
         ) {
             if (!item.posterUrl.isNullOrBlank()) {
                 AsyncImage(

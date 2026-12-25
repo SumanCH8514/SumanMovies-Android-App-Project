@@ -12,6 +12,8 @@ import {
 
 export const telegramRouter = new Hono();
 
+const DOMAINS_API_URL = "https://api.sumanmovies.sumanonline.com/api/v1/providers/domains";
+
 function readEnv(env: Record<string, unknown>, key: string): string {
   const val = env[key];
   return typeof val === "string" ? val.trim() : "";
@@ -138,6 +140,47 @@ telegramRouter.post("/webhook", async (c) => {
     }
 
     const data = String(callbackQuery.data || "");
+    if (data === "upd_all") {
+      const state = await getLastMonitorState(env);
+      const targets = Object.entries(state).filter(
+        ([, entry]) => entry.status === "domain_changed" && Boolean(entry.resolvedHost)
+      );
+      if (targets.length === 0) {
+        await telegramCall(botToken, "answerCallbackQuery", {
+          callback_query_id: callbackQuery.id,
+          text: "No pending domain changes found. Run /status first.",
+          show_alert: true,
+        });
+        return c.json({ ok: true });
+      }
+      const updatedLines: string[] = [];
+      const failedLines: string[] = [];
+      for (const [providerName, entry] of targets) {
+        const targetUrl = `https://${entry.resolvedHost}/`;
+        const res = await setDomainOverride(env, providerName, targetUrl);
+        if (res.ok) {
+          updatedLines.push(`• <b>${escapeHtml(res.provider || providerName)}</b> → <code>${escapeHtml(res.url || targetUrl)}</code>`);
+        } else {
+          failedLines.push(`• <b>${escapeHtml(providerName)}</b>: ${escapeHtml(res.error || "Failed")}`);
+        }
+      }
+      await telegramCall(botToken, "answerCallbackQuery", {
+        callback_query_id: callbackQuery.id,
+        text: `Updated ${updatedLines.length} domain${updatedLines.length === 1 ? "" : "s"}!`,
+        show_alert: false,
+      });
+      const replyLines: string[] = [
+        `✅ <b>Updated ${updatedLines.length} domain${updatedLines.length === 1 ? "" : "s"}</b>`,
+        ...updatedLines,
+      ];
+      if (failedLines.length > 0) {
+        replyLines.push("", "❌ <b>Failed:</b>", ...failedLines);
+      }
+      replyLines.push("", `Verify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`);
+      await sendReply(botToken, chatId, replyLines.join("\n"));
+      return c.json({ ok: true });
+    }
+
     if (data.startsWith("upd:")) {
       const providerName = data.slice(4).trim();
       const state = await getLastMonitorState(env);
@@ -175,7 +218,7 @@ telegramRouter.post("/webhook", async (c) => {
       await sendReply(
         botToken,
         chatId,
-        `✅ Updated <b>${escapeHtml(result.provider || providerName)}</b>\nNew domain: <code>${escapeHtml(result.url || targetUrl)}</code>\nActive immediately on <code>/api/v1/providers/domains</code>.`
+        `✅ Updated <b>${escapeHtml(result.provider || providerName)}</b>\nNew domain: <code>${escapeHtml(result.url || targetUrl)}</code>\nActive immediately for the Android app.\n\nVerify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`
       );
       return c.json({ ok: true });
     }
@@ -204,7 +247,7 @@ telegramRouter.post("/webhook", async (c) => {
       await sendReply(
         botToken,
         chatId,
-        `🗑 Deleted <b>${escapeHtml(result.provider || providerName)}</b>\nRemoved: <code>${escapeHtml(result.previousUrl || "N/A")}</code>\nUse <code>/reset ${escapeHtml(result.provider || providerName)}</code> anytime to restore it.`
+        `🗑 Deleted <b>${escapeHtml(result.provider || providerName)}</b>\nRemoved: <code>${escapeHtml(result.previousUrl || "N/A")}</code>\nUse <code>/reset ${escapeHtml(result.provider || providerName)}</code> anytime to restore it.\n\nVerify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`
       );
       return c.json({ ok: true });
     }
@@ -324,7 +367,7 @@ telegramRouter.post("/webhook", async (c) => {
     await sendReply(
       botToken,
       chatId,
-      `✅ Updated <b>${escapeHtml(result.provider || providerArg)}</b>\nNew domain: <code>${escapeHtml(result.url || urlArg)}</code>\nActive immediately for the Android app.`
+      `✅ Updated <b>${escapeHtml(result.provider || providerArg)}</b>\nNew domain: <code>${escapeHtml(result.url || urlArg)}</code>\nActive immediately for the Android app.\n\nVerify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`
     );
     return c.json({ ok: true });
   }
@@ -378,7 +421,7 @@ telegramRouter.post("/webhook", async (c) => {
     await sendReply(
       botToken,
       chatId,
-      `↩️ Reset <b>${escapeHtml(result.provider || providerArg)}</b> to env.PROVIDERS: ${fallbackNote}`
+      `↩️ Reset <b>${escapeHtml(result.provider || providerArg)}</b> to env.PROVIDERS: ${fallbackNote}\n\nVerify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`
     );
     return c.json({ ok: true });
   }

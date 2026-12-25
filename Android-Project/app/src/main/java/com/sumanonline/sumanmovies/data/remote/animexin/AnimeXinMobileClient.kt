@@ -1,22 +1,27 @@
 package com.sumanonline.sumanmovies.data.remote.animexin
 
+import android.util.Base64
 import com.sumanonline.sumanmovies.data.models.AnimeXinGenre
 import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 class AnimeXinMobileClient {
+    private val previewSlots = Semaphore(2)
     private val cookieStore = mutableMapOf<String, MutableList<Cookie>>()
 
     private val client = OkHttpClient.Builder()
@@ -25,6 +30,7 @@ class AnimeXinMobileClient {
         .followRedirects(true)
         .followSslRedirects(true)
         .cookieJar(object : CookieJar {
+            @Synchronized
             override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
                 val host = url.host
                 val existing = cookieStore.getOrPut(host) { mutableListOf() }
@@ -32,8 +38,9 @@ class AnimeXinMobileClient {
                 existing.addAll(cookies)
             }
 
+            @Synchronized
             override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                return cookieStore[url.host] ?: emptyList()
+                return cookieStore[url.host]?.toList() ?: emptyList()
             }
         })
         .build()
@@ -315,6 +322,12 @@ class AnimeXinMobileClient {
             }
 
             var serverIndex = 1
+            val dailymotionStreams = resolveDailymotionStreams(epHtml, serverStartIndex = serverIndex)
+            if (dailymotionStreams.isNotEmpty()) {
+                streams.addAll(dailymotionStreams)
+                serverIndex += dailymotionStreams.size
+            }
+
             if (englishBlock != null) {
                 val mfMatches = Regex("""href="([^"]*mediafire\.com/file/[^"]+)"""", RegexOption.IGNORE_CASE).findAll(englishBlock)
                 val mediafireLink = mfMatches.map { it.groupValues[1] }
@@ -330,6 +343,7 @@ class AnimeXinMobileClient {
                                 label = "Server $serverIndex (Mediafire Fast CDN$sizeLabel)",
                                 mirrorName = "Mediafire Fast CDN",
                                 url = directMf.first,
+                                sizeFormatted = directMf.second,
                                 quality = "1080p",
                                 format = "mp4",
                                 provider = "animexin",
@@ -347,52 +361,90 @@ class AnimeXinMobileClient {
                 if (!mirrorLink.isNullOrBlank()) {
                     val mirrorStreams = resolveMirrorHosts(mirrorLink, serverStartIndex = serverIndex)
                     streams.addAll(mirrorStreams)
+                    serverIndex += mirrorStreams.size
                 }
             }
 
-            if (streams.isNotEmpty()) {
-                probeTracker?.recordRawStreamsFound(streams.size)
+            val orderedStreams = streams.sortedWith(
+                compareByDescending<StreamSource> { streamQualityRank(it) }
+                    .thenBy { streamHostRank(it) }
+            )
+
+            if (orderedStreams.isNotEmpty()) {
+                probeTracker?.recordRawStreamsFound(orderedStreams.size)
             }
-            streams
+            orderedStreams
         } catch (e: Exception) {
             probeTracker?.recordStreamException(e)
             emptyList()
         }
     }
 
-    private fun findEpisodeUrlOnSeriesPage(seriesUrl: String, targetEpisode: Int): String? {
-        return try {
-            val req = Request.Builder()
-                .url(seriesUrl)
-                .header("User-Agent", mobileUserAgent)
-                .header("Referer", baseUrl)
-                .build()
-
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val html = resp.body?.string() ?: return null
-                val epLinkPattern = Pattern.compile("""<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)</a>""", Pattern.CASE_INSENSITIVE)
-                val matcher = epLinkPattern.matcher(html)
-                val candidates = mutableListOf<Pair<Int, String>>()
-
-                while (matcher.find()) {
-                    val href = matcher.group(1) ?: continue
-                    val text = matcher.group(2)?.replace(Regex("""<[^>]+>"""), "")?.trim() ?: ""
-                    if (href.contains("-episode-", ignoreCase = true)) {
-                        val numMatch = Regex("""episode[ -]?0*(\d+)""", RegexOption.IGNORE_CASE).find(href)
-                            ?: Regex("""\b0*(\d+)\b""").find(text)
-                        val num = numMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                        candidates.add(Pair(num, href))
-                    }
-                }
-
-                candidates.firstOrNull { it.first == targetEpisode }?.second
-                    ?: candidates.firstOrNull { it.first == 1 }?.second
-                    ?: candidates.firstOrNull()?.second
-            }
-        } catch (_: Exception) {
-            null
+    private fun streamQualityRank(source: StreamSource): Int {
+        val q = source.quality.lowercase().trim()
+        return when {
+            q.contains("2160") || q.contains("4k") -> 2160
+            q.contains("1440") -> 1440
+            q.contains("1080") || q == "fhd" -> 1080
+            q.contains("720") || q == "hd" -> 720
+            q.contains("480") || q == "sd" -> 480
+            q.contains("360") -> 360
+            else -> Regex("""(\d{3,4})""").find(q)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         }
+    }
+
+    private fun streamHostRank(source: StreamSource): Int {
+        val key = "${source.mirrorName.orEmpty()} ${source.title.orEmpty()} ${source.label}".lowercase()
+        return when {
+            key.contains("dailymotion") -> 1
+            key.contains("mediafire") -> 2
+            key.contains("gofile") -> 3
+            key.contains("fileditch") -> 4
+            key.contains("viking") -> 5
+            else -> 6
+        }
+    }
+
+    private fun fetchPage(url: String): org.jsoup.nodes.Document {
+        val request = Request.Builder().url(url)
+            .header("User-Agent", mobileUserAgent)
+            .header("Referer", baseUrl)
+            .build()
+        return client.newCall(request).execute().use { response ->
+            check(response.isSuccessful)
+            org.jsoup.Jsoup.parse(response.body?.string().orEmpty(), response.request.url.toString())
+        }
+    }
+
+    suspend fun getDetails(id: String, fallback: MediaItem?): AnimeXinDetails = withContext(Dispatchers.IO) {
+        require(id.startsWith("animexin:"))
+        val url = java.net.URLDecoder.decode(id.removePrefix("animexin:"), "UTF-8")
+        val page = fetchPage(url)
+        val requested = AnimeXinParser.episodeNumber(page.location())
+        if (requested != null) {
+            val parent = AnimeXinParser.seriesLink(page)
+            if (parent != null) {
+                val series = runCatching { AnimeXinParser.parse(fetchPage(parent), fallback, requested) }.getOrNull()
+                if (series != null && requested in series.episodes) return@withContext series
+            }
+        }
+        AnimeXinParser.parse(page, fallback, requested)
+    }
+
+    suspend fun loadPreview(show: AnimeXinDetails, number: Int): AnimeXinEpisodePreview? {
+        val preview = show.previews[number] ?: return null
+        if (preview.url == show.pageUrl || (preview.thumbnail != null && preview.description != null && preview.title != null)) return preview
+        if (java.net.URI(preview.url).host != java.net.URI(show.pageUrl).host) return preview
+        return previewSlots.withPermit {
+            withContext(Dispatchers.IO) {
+                AnimeXinParser.enrich(fetchPage(preview.url), preview)
+            }
+        }
+    }
+
+    private fun findEpisodeUrlOnSeriesPage(seriesUrl: String, targetEpisode: Int): String? {
+        val links = AnimeXinParser.episodeLinks(fetchPage(seriesUrl))
+        return (links[targetEpisode] ?: links.values.firstOrNull()?.takeIf { targetEpisode <= 1 })?.url
     }
 
     private fun resolveMediafireDirect(fileUrl: String): Pair<String, String?>? {
@@ -509,8 +561,8 @@ class AnimeXinMobileClient {
 
             val sortedHosts = hostCandidates.sortedBy {
                 when (it.first) {
-                    "fileditch" -> 1
-                    "gofile" -> 2
+                    "gofile" -> 1
+                    "fileditch" -> 2
                     "viking" -> 3
                     else -> 4
                 }
@@ -570,6 +622,184 @@ class AnimeXinMobileClient {
             }
         } catch (_: Exception) {}
         return list
+    }
+
+    private fun resolveDailymotionStreams(epHtml: String, serverStartIndex: Int): List<StreamSource> {
+        val candidates = mutableListOf<Triple<Int, String, String>>()
+        val optionRegex = Regex("""<option[^>]+value=["']([^"']+)["'][^>]*>([^<]+)</option>""", RegexOption.IGNORE_CASE)
+        val idRegex = Regex("""dailymotion\.com/(?:embed/)?video/([a-zA-Z0-9]+)""", RegexOption.IGNORE_CASE)
+
+        for (match in optionRegex.findAll(epHtml)) {
+            val rawValue = match.groupValues[1].trim()
+            val label = match.groupValues[2].trim()
+            val lowerLabel = label.lowercase()
+            if (!lowerLabel.contains("dailymotion")) continue
+            if (lowerLabel.contains("indonesia") || lowerLabel.contains("indo")) continue
+
+            val decoded = try {
+                String(Base64.decode(rawValue, Base64.DEFAULT), Charsets.UTF_8)
+            } catch (_: Exception) {
+                rawValue
+            }
+            val videoId = idRegex.find(decoded)?.groupValues?.get(1) ?: continue
+            val priority = when {
+                lowerLabel.contains("english") || lowerLabel.contains("eng") -> 1
+                lowerLabel.contains("all sub") || lowerLabel.contains("allsub") -> 2
+                else -> 3
+            }
+            candidates.add(Triple(priority, label, videoId))
+        }
+
+        if (candidates.isEmpty()) return emptyList()
+
+        val sortedCandidates = candidates
+            .distinctBy { it.third }
+            .sortedBy { it.first }
+
+        for ((_, optionLabel, videoId) in sortedCandidates) {
+            val resolved = fetchDailymotionMasterStreams(videoId, optionLabel, serverStartIndex)
+            if (resolved.isNotEmpty()) {
+                return resolved
+            }
+        }
+        return emptyList()
+    }
+
+    private fun fetchDailymotionMasterStreams(
+        videoId: String,
+        optionLabel: String,
+        serverStartIndex: Int
+    ): List<StreamSource> {
+        return try {
+            val embedUrl = "https://www.dailymotion.com/embed/video/$videoId"
+            val metaReq = Request.Builder()
+                .url("https://www.dailymotion.com/player/metadata/video/$videoId")
+                .header("User-Agent", mobileUserAgent)
+                .header("Referer", embedUrl)
+                .header("Accept", "application/json")
+                .build()
+
+            val masterUrl = client.newCall(metaReq).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val body = resp.body?.string() ?: return emptyList()
+                val json = JSONObject(body)
+                if (json.has("error") && !json.isNull("error")) return emptyList()
+                val qualities = json.optJSONObject("qualities") ?: return emptyList()
+                val autoArr = qualities.optJSONArray("auto") ?: return emptyList()
+                if (autoArr.length() == 0) return emptyList()
+                autoArr.optJSONObject(0)?.optString("url")?.takeIf { it.startsWith("http") }
+            } ?: return emptyList()
+
+            val playbackHeaders = mapOf(
+                "User-Agent" to mobileUserAgent,
+                "Referer" to "https://www.dailymotion.com/",
+                "Origin" to "https://www.dailymotion.com",
+                "Accept" to "*/*",
+                "Sec-Fetch-Site" to "same-site",
+                "Sec-Fetch-Mode" to "cors",
+                "Sec-Fetch-Dest" to "empty"
+            )
+
+            val manifestReqBuilder = Request.Builder().url(masterUrl)
+            for ((k, v) in playbackHeaders) {
+                manifestReqBuilder.header(k, v)
+            }
+
+            val manifestText = client.newCall(manifestReqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val body = resp.body?.string() ?: return emptyList()
+                if (!body.contains("#EXTM3U")) return emptyList()
+                body
+            }
+
+            val streamInfoRegex = Regex(
+                """#EXT-X-STREAM-INF:([^\r\n]+)""",
+                RegexOption.IGNORE_CASE
+            )
+            val variantsByLabel = linkedMapOf<String, Triple<Int, String, Int>>()
+            val resRegex = Regex("""RESOLUTION=(\d+)x(\d+)""", RegexOption.IGNORE_CASE)
+            val bwRegex = Regex("""BANDWIDTH=(\d+)""", RegexOption.IGNORE_CASE)
+            val codecRegex = Regex("CODECS=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
+
+            for (m in streamInfoRegex.findAll(manifestText)) {
+                val attrs = m.groupValues[1]
+                val height = resRegex.find(attrs)?.groupValues?.get(2)?.toIntOrNull() ?: continue
+                val bitrate = bwRegex.find(attrs)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val codecs = codecRegex.find(attrs)?.groupValues?.get(1).orEmpty()
+                val qualityLabel = when {
+                    height >= 1000 -> "1080p"
+                    height >= 700 -> "720p"
+                    height >= 460 -> "480p"
+                    else -> "360p"
+                }
+                val isAvc = codecs.contains("avc1", ignoreCase = true)
+                val existing = variantsByLabel[qualityLabel]
+                val existingIsAvc = existing?.second?.contains("avc1", ignoreCase = true) == true
+                val shouldReplace = existing == null ||
+                    (isAvc && !existingIsAvc) ||
+                    (isAvc == existingIsAvc && bitrate > existing.third)
+                if (shouldReplace) {
+                    variantsByLabel[qualityLabel] = Triple(height, codecs, bitrate)
+                }
+            }
+
+            val sourceTag = if (optionLabel.contains("all sub", ignoreCase = true)) {
+                "Dailymotion All Sub"
+            } else {
+                "Dailymotion EN"
+            }
+
+            val results = mutableListOf<StreamSource>()
+            var idx = serverStartIndex
+
+            val orderedLabels = listOf("1080p", "720p", "480p", "360p").filter { variantsByLabel.containsKey(it) }
+            if (orderedLabels.isEmpty()) {
+                results.add(
+                    StreamSource(
+                        title = "Server $idx ($sourceTag Auto HLS)",
+                        label = "Server $idx ($sourceTag Auto HLS)",
+                        mirrorName = "Dailymotion HLS",
+                        url = masterUrl,
+                        quality = "Auto",
+                        category = "1080p",
+                        format = "HLS",
+                        directFile = false,
+                        provider = "animexin",
+                        headers = playbackHeaders,
+                        isStreamable = true
+                    )
+                )
+            } else {
+                for (qualityLabel in orderedLabels) {
+                    val (height, codecs, bitrate) = variantsByLabel[qualityLabel] ?: continue
+                    val headersWithVariant = playbackHeaders.toMutableMap().apply {
+                        put("__hls_variant_height", height.toString())
+                        if (bitrate > 0) put("__hls_variant_bitrate", bitrate.toString())
+                        if (codecs.isNotBlank()) put("__hls_variant_codec", codecs)
+                    }
+                    results.add(
+                        StreamSource(
+                            title = "Server $idx ($sourceTag $qualityLabel HLS)",
+                            label = "Server $idx ($sourceTag $qualityLabel HLS)",
+                            mirrorName = "Dailymotion HLS",
+                            url = masterUrl,
+                            quality = qualityLabel,
+                            category = qualityLabel,
+                            format = "HLS",
+                            directFile = false,
+                            provider = "animexin",
+                            headers = headersWithVariant,
+                            codec = if (codecs.contains("avc1", ignoreCase = true)) "H264" else if (codecs.contains("av01", ignoreCase = true)) "AV1" else null,
+                            isStreamable = true
+                        )
+                    )
+                    idx++
+                }
+            }
+            results
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun fetchGetLinkDestination(getLinkUrl: String, referer: String): String? {

@@ -361,58 +361,61 @@ fun PlayerScreenClassic(
 
                         Spacer(modifier = Modifier.width(8.dp))
 
+                        val audioTracksActive = uiState.availableAudioTracks.size > 1 || uiState.isAudioTracksModalOpen
                         IconButton(
                             onClick = { viewModel.toggleAudioTracksModal() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (uiState.isAudioTracksModalOpen) accent.copy(alpha = 0.35f)
+                                    if (audioTracksActive) accent
                                     else Color.Black.copy(alpha = 0.5f)
                                 )
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Audiotrack,
                                 contentDescription = "Audio Tracks",
-                                tint = if (uiState.availableAudioTracks.size > 1 || uiState.isAudioTracksModalOpen) accent else Color.White
+                                tint = if (audioTracksActive) accent.contrastInk else Color.White
                             )
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
 
+                        val subtitlesActive = uiState.isSubtitlesEnabled || uiState.isSubtitlesModalOpen
                         IconButton(
                             onClick = { viewModel.toggleSubtitlesModal() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (uiState.isSubtitlesModalOpen) accent.copy(alpha = 0.35f)
+                                    if (subtitlesActive) accent
                                     else Color.Black.copy(alpha = 0.5f)
                                 )
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Subtitles,
                                 contentDescription = "Subtitles",
-                                tint = if (uiState.isSubtitlesEnabled || uiState.isSubtitlesModalOpen) accent else Color.White
+                                tint = if (subtitlesActive) accent.contrastInk else Color.White
                             )
                         }
 
                         Spacer(modifier = Modifier.width(8.dp))
 
+                        val streamsActive = uiState.isStreamsDrawerOpen
                         IconButton(
                             onClick = { viewModel.toggleStreamsDrawer() },
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (uiState.isStreamsDrawerOpen) accent.copy(alpha = 0.35f)
+                                    if (streamsActive) accent
                                     else Color.Black.copy(alpha = 0.5f)
                                 )
                         ) {
                             Icon(
                                 imageVector = Icons.Default.VideoSettings,
                                 contentDescription = "Quality",
-                                tint = if (uiState.isStreamsDrawerOpen) accent else Color.White
+                                tint = if (streamsActive) accent.contrastInk else Color.White
                             )
                         }
                     }

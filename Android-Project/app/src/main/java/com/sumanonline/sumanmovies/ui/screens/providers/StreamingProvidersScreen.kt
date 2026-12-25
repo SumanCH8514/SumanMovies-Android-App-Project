@@ -78,6 +78,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +126,7 @@ fun StreamingProvidersScreen(
     modifier: Modifier = Modifier,
     onNavigateToKMDL: (() -> Unit)? = null,
     onNavigateToAnimeXin: (() -> Unit)? = null,
+    onNavigateToXanime: (() -> Unit)? = null,
     onNavigateToReAnime: (() -> Unit)? = null,
     onNavigateToHDHub4u: (() -> Unit)? = null,
     onNavigateToFourKHdHub: (() -> Unit)? = null,
@@ -236,8 +238,8 @@ fun StreamingProvidersScreen(
             if (showExplicitContent) add("18+")
         }
     }
-    var selectedFilter by remember { mutableStateOf("All") }
-    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by rememberSaveable { mutableStateOf("All") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(showExplicitContent) {
         if (!showExplicitContent && selectedFilter == "18+") {
@@ -293,6 +295,15 @@ fun StreamingProvidersScreen(
                         categories = setOf("Anime"),
                         searchKeywords = "animexin donghua chinese 3d anime mediafire gofile",
                         onAction = { onNavigateToAnimeXin?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
+                        id = "xanime",
+                        name = "Xanime",
+                        subtitle = "1080p HLS · Anime & 18+ filters",
+                        icon = Icons.Default.AutoAwesome,
+                        categories = if (showExplicitContent) setOf("Anime", "18+") else setOf("Anime"),
+                        searchKeywords = "xanime anime hls 1080p 720p ecchi sub dub",
+                        onAction = { onNavigateToXanime?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
                         id = "hdhub4u",
@@ -446,7 +457,7 @@ fun StreamingProvidersScreen(
 
     val filteredProviders = remember(providers, selectedFilter, searchQuery) {
         val byCategory = if (selectedFilter == "All") {
-            providers.filter { !it.isExplicit && "18+" !in it.categories }
+            providers.filter { !it.isExplicit }
         } else {
             providers.filter { selectedFilter in it.categories }
         }
