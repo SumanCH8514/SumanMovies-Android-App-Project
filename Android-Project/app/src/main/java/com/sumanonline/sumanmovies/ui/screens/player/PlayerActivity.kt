@@ -10,7 +10,7 @@ import android.os.Bundle
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import com.sumanonline.sumanmovies.ui.theme.setAppearanceContent
 import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.core.view.WindowCompat
@@ -135,7 +135,7 @@ class PlayerActivity : ComponentActivity() {
             playFromStart = savedInstanceState == null && intent.getBooleanExtra("EXTRA_PLAY_FROM_START", false)
         )
 
-        setContent {
+        setAppearanceContent {
             val prefs = (application as? SumanMoviesApp)?.preferencesManager
             val applyPalette = prefs?.applyPaletteToPlayer?.collectAsState()?.value ?: false
             val savedAccent = prefs?.selectedAccent?.collectAsState()?.value ?: AppAccent.SUNSET_GOLD
@@ -179,7 +179,11 @@ class PlayerActivity : ComponentActivity() {
             }
 
             val amoledBlack = prefs?.amoledBlack?.collectAsState()?.value ?: false
-            SumanMoviesTheme(accent = accent, amoledBlack = amoledBlack) {
+            SumanMoviesTheme(
+                accent = accent,
+                amoledBlack = amoledBlack,
+                animationSpeedScale = prefs?.animationSpeed?.collectAsState()?.value?.scale ?: 1f
+            ) {
                 PlayerScreen(
                     viewModel = viewModel,
                     onBack = {

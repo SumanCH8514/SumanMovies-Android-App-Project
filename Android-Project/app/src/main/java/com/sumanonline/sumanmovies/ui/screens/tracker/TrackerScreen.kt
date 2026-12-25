@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.tracker
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -989,7 +990,7 @@ private fun DiscoverPosterCard(
                 Icon(
                     imageVector = if (item.existingEntry != null) Icons.Default.Check else Icons.Default.Add,
                     contentDescription = "Add",
-                    tint = Color.Black,
+                    tint = if (item.existingEntry != null) colors.completed.contrastInk else colors.onAccent,
                     modifier = Modifier.size(16.dp)
                 )
             }

@@ -45,7 +45,7 @@ data class SettingsUiState(
     val wifiOnly: Boolean = false,
     val directPlayerProvider: StreamingServer? = null,
     val directDownloadProvider: StreamingServer? = null,
-    val downloadsFolder: String = "Movies/SumanMovies",
+    val downloadsFolder: String = "Download/SumanOnline Web Services/SumanMovies",
     val downloadStorage: String = "…",
     val cacheSize: String = "…",
     val isCheckingForUpdates: Boolean = false,

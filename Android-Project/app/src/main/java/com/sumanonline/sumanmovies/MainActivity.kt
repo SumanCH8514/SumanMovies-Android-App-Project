@@ -10,7 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
+import com.sumanonline.sumanmovies.ui.theme.setAppearanceContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -19,7 +19,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModel
@@ -69,7 +68,7 @@ class MainActivity : ComponentActivity() {
         val authMgr = app.googleAuthManager
         val syncMgr = app.userSyncManager
 
-        setContent {
+        setAppearanceContent {
             val customizationViewModel: CustomizationViewModel = viewModel(
                 factory = object : ViewModelProvider.Factory {
                     @Suppress("UNCHECKED_CAST")
@@ -87,8 +86,10 @@ class MainActivity : ComponentActivity() {
             val auroraBackground by prefs.auroraBackground.collectAsState()
             val showLabels by prefs.showLabels.collectAsState()
             val animationSpeed by prefs.animationSpeed.collectAsState()
-            var showCinematicSplash by remember {
-                mutableStateOf(pendingTvLoginUri == null && pendingAniListToken == null && pendingShareTarget == null && !pendingMusicPlayer)
+            val playerPalette by prefs.applyPaletteToPlayer.collectAsState()
+            val allowSplash = animationSpeed.scale > 0f && com.sumanonline.sumanmovies.ui.theme.LocalSystemMotionEnabled.current
+            var showCinematicSplash by androidx.compose.runtime.saveable.rememberSaveable {
+                mutableStateOf(allowSplash && pendingTvLoginUri == null && pendingAniListToken == null && pendingShareTarget == null && !pendingMusicPlayer)
             }
 
             val isDark = amoledBlack || when (appearanceMode) {
@@ -124,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 card3DDepth = card3DDepth,
                 auroraBackground = auroraBackground,
                 showLabels = showLabels,
+                applyPaletteToPlayer = playerPalette,
                 animationSpeedScale = animationSpeed.scale
             ) {
                 val navController = rememberNavController()

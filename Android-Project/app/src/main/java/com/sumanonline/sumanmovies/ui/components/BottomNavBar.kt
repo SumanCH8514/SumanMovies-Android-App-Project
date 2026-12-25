@@ -1,5 +1,9 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.glassSurface
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -74,13 +78,13 @@ sealed class NavTab(
     val route: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
-    val label: String
+    val labelRes: Int
 ) {
-    object Home : NavTab(Screen.Home.route, Icons.Filled.Home, Icons.Outlined.Home, "Home")
-    object Providers : NavTab(Screen.StreamingProviders.route, Icons.Filled.GridView, Icons.Outlined.GridView, "Provider")
-    object Activity : NavTab(Screen.Activity.route, Icons.Filled.History, Icons.Outlined.History, "Activity")
-    object Library : NavTab(Screen.Library.route, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, "Library")
-    object Profile : NavTab(Screen.Profile.route, Icons.Filled.Person, Icons.Outlined.PersonOutline, "Profile")
+    object Home : NavTab(Screen.Home.route, Icons.Filled.Home, Icons.Outlined.Home, R.string.ui_home)
+    object Providers : NavTab(Screen.StreamingProviders.route, Icons.Filled.GridView, Icons.Outlined.GridView, R.string.ui_provider)
+    object Activity : NavTab(Screen.Activity.route, Icons.Filled.History, Icons.Outlined.History, R.string.ui_activity)
+    object Library : NavTab(Screen.Library.route, Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder, R.string.ui_library)
+    object Profile : NavTab(Screen.Profile.route, Icons.Filled.Person, Icons.Outlined.PersonOutline, R.string.ui_profile)
 }
 
 internal val bottomTabs = listOf(
@@ -99,19 +103,14 @@ fun BottomNavBar(
     downloadsCount: Int = 0
 ) {
     val tabs = bottomTabs
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val barStyle = LocalBottomBarStyle.current
-    val blurGlass = LocalBlurGlassEnabled.current
-    val showGlow = barStyle.hasGlow && !com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current
+    val showGlow = barStyle.hasGlow
     val showLabels = LocalShowLabels.current
     val speedScale = LocalAnimationSpeedScale.current
     val animMs = (180 * speedScale).roundToInt().coerceAtLeast(0)
     val topBorderColor = if (showGlow) accent.copy(alpha = 0.45f) else BorderDark
-    val surfaceColor = if (blurGlass) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val surfaceColor = MaterialTheme.colorScheme.surface
 
     val containerModifier = if (barStyle.isFloating) {
         modifier
@@ -125,7 +124,7 @@ fun BottomNavBar(
                 spotColor = if (showGlow) accent else Color.Black
             )
             .clip(RoundedCornerShape(28.dp))
-            .background(surfaceColor)
+            .glassSurface(surfaceColor)
             .border(
                 BorderStroke(
                     width = 1.dp,
@@ -143,6 +142,7 @@ fun BottomNavBar(
     } else {
         modifier
             .fillMaxWidth()
+            .glassSurface(surfaceColor)
             .drawBehind {
                 if (showGlow) {
                     drawRect(
@@ -158,7 +158,6 @@ fun BottomNavBar(
                     strokeWidth = if (showGlow) 2f else 1f
                 )
             }
-            .background(surfaceColor)
             .navigationBarsPadding()
             .height(if (showLabels) 62.dp else 56.dp)
     }
@@ -170,7 +169,7 @@ fun BottomNavBar(
         label = "bottomTabIndicator"
     )
     val rowWidth = remember { mutableIntStateOf(0) }
-    val indicatorColor = accent.copy(alpha = if (showGlow) 0.22f else 0.16f)
+    val indicatorColor = accent.copy(alpha = if (showGlow) 0.15f else 0.10f)
 
     Box(modifier = containerModifier) {
         Row(
@@ -183,11 +182,12 @@ fun BottomNavBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->
+                val label = appText(tab.labelRes)
                 val isSelected = currentRoute == tab.route
                 val interactionSource = remember { MutableInteractionSource() }
 
                 val iconTint by animateColorAsState(
-                    targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    targetValue = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                     animationSpec = tween(durationMillis = animMs),
                     label = "navIconTint"
                 )
@@ -244,7 +244,7 @@ fun BottomNavBar(
                                 badge = {
                                     Badge(
                                         containerColor = accent,
-                                        contentColor = Color.White
+                                        contentColor = accent.contrastInk
                                     ) {
                                         Text(
                                             text = if (downloadsCount > 99) "99+" else downloadsCount.toString(),
@@ -256,7 +256,7 @@ fun BottomNavBar(
                             ) {
                                 Icon(
                                     imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.label,
+                                    contentDescription = label,
                                     tint = iconTint,
                                     modifier = Modifier
                                         .size(24.dp)
@@ -266,7 +266,7 @@ fun BottomNavBar(
                         } else {
                             Icon(
                                 imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.label,
+                                contentDescription = label,
                                 tint = iconTint,
                                 modifier = Modifier
                                     .size(24.dp)
@@ -277,7 +277,7 @@ fun BottomNavBar(
                     if (showLabels) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = tab.label,
+                            text = label,
                             color = iconTint,
                             fontSize = 10.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,

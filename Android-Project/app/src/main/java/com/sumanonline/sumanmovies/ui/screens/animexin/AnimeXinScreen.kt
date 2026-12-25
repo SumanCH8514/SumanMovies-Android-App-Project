@@ -84,7 +84,7 @@ fun AnimeXinScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState()
 
     val lastVisibleIndex by remember {

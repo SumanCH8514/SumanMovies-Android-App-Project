@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 import com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack
 
@@ -290,9 +292,9 @@ internal fun MusicPlayerScreen(
         ) {
             Text(if (music.failed) "Could not connect to the music player" else "No audio is playing", color = Color.White)
             if (music.failed) {
-                androidx.compose.material3.TextButton(onClick = music::retry) { Text("Retry") }
+                androidx.compose.material3.TextButton(onClick = music::retry) { Text(appText(R.string.action_retry)) }
             }
-            androidx.compose.material3.TextButton(onClick = onBack) { Text("Back") }
+            androidx.compose.material3.TextButton(onClick = onBack) { Text(appText(R.string.ap_back)) }
         }
         return
     }

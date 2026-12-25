@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.play4u
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +95,7 @@ fun Play4UScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState()
 
     val shouldLoadMore by remember {
@@ -303,14 +304,14 @@ fun Play4UScreen(
                                 }
                                 Text(
                                     text = platformLabel,
-                                    color = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    color = if (isPlatformSelected) accent.contrastInk else TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isPlatformSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Select Platform",
-                                    tint = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    tint = if (isPlatformSelected) accent.contrastInk else TextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -656,7 +657,7 @@ private fun Play4UFilterTabChip(
     ) {
         Text(
             text = label,
-            color = if (isSelected) Color.Black else TextSecondary,
+            color = if (isSelected) accent.contrastInk else TextSecondary,
             fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )
@@ -688,14 +689,14 @@ private fun Play4UDropdownChip(
         ) {
             Text(
                 text = label,
-                color = if (isSelected) Color.Black else TextSecondary,
+                color = if (isSelected) accent.contrastInk else TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = contentDescription,
-                tint = if (isSelected) Color.Black else TextSecondary,
+                tint = if (isSelected) accent.contrastInk else TextSecondary,
                 modifier = Modifier.size(16.dp)
             )
         }

@@ -1,5 +1,9 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.ui.theme.posterDepth
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import androidx.compose.foundation.BorderStroke
@@ -52,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -104,7 +107,7 @@ fun SectionHeader(
                     .padding(4.dp)
             ) {
                 Text(
-                    text = "See All",
+                    text = appText(R.string.ui_see),
                     color = TextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -148,48 +151,15 @@ fun VerticalPosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     rank: Int? = null,
-    accentColor: Color = LocalAppAccent.current.color,
+    accentColor: Color = LocalAppAccent.current.adaptive,
     showProviderBadge: Boolean = true
 ) {
     val accent = accentColor
-    val card3DDepth = com.sumanonline.sumanmovies.ui.theme.LocalCard3DDepth.current
     val showLabels = com.sumanonline.sumanmovies.ui.theme.LocalShowLabels.current
-    val posterModifier = if (card3DDepth) {
-        Modifier
-            .width(115.dp)
-            .height(165.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = RoundedCornerShape(12.dp),
-                ambientColor = accent.copy(alpha = 0.55f),
-                spotColor = accent.copy(alpha = 0.55f)
-            )
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardDark)
-            .border(
-                BorderStroke(
-                    1.2.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.32f),
-                            BorderDark.copy(alpha = 0.5f),
-                            accent.copy(alpha = 0.25f)
-                        )
-                    )
-                ),
-                RoundedCornerShape(12.dp)
-            )
-    } else {
-        Modifier
-            .width(115.dp)
-            .height(165.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardDark)
-            .border(
-                BorderStroke(1.dp, BorderDark.copy(alpha = 0.5f)),
-                RoundedCornerShape(12.dp)
-            )
-    }
+    val shape = RoundedCornerShape(12.dp)
+    val posterModifier = Modifier.width(115.dp).height(165.dp)
+        .posterDepth(shape).clip(shape).background(CardDark)
+        .border(BorderStroke(1.dp, BorderDark.copy(alpha = 0.5f)), shape)
     Column(
         modifier = modifier
             .width(115.dp)
@@ -245,7 +215,7 @@ fun VerticalPosterCard(
                 ) {
                     Text(
                         text = "#$rank",
-                        color = Color.White,
+                        color = accent.contrastInk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -302,7 +272,7 @@ fun ContinueWatchingCard(
     onMoreClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     var menuExpanded by remember { mutableStateOf(false) }
 
     val progress = if (item.durationMs > 0) {
@@ -460,7 +430,7 @@ fun ContinueWatchingCard(
                         .fillMaxWidth()
                         .height(3.5.dp)
                         .align(Alignment.BottomCenter),
-                    color = accent,
+                    color = LocalAppAccent.current.onDark,
                     trackColor = Color.White.copy(alpha = 0.22f)
                 )
             }
@@ -550,7 +520,7 @@ fun ContinueWatchingOptionsSheet(
     onMarkWatchedClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val isSeries = item.mediaType.equals("SERIES", ignoreCase = true) ||
@@ -918,6 +888,7 @@ fun LandscapeCard(
             modifier = Modifier
                 .width(220.dp)
                 .height(124.dp)
+                .posterDepth(RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
                 .background(CardDark)
                 .border(

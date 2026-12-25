@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.tracker
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -116,7 +119,7 @@ data class TrackerColors(
 fun trackerColors(): TrackerColors {
     val isDark = LocalThemeIsDark.current
     val amoled = LocalAmoledBlack.current
-    val appAccent = LocalAppAccent.current.color
+    val appAccent = LocalAppAccent.current.adaptive
     val scheme = MaterialTheme.colorScheme
     return remember(isDark, amoled, appAccent, scheme) {
         if (isDark) {
@@ -127,9 +130,9 @@ fun trackerColors(): TrackerColors {
                 border = Color(0xFF2D2D36),
                 primary = Color.White,
                 secondary = Color(0xFFB8B8C4),
-                muted = Color(0xFF818190),
+                muted = Color(0xFF9696A5),
                 accent = appAccent,
-                onAccent = Color.Black,
+                onAccent = appAccent.contrastInk,
                 watching = appAccent,
                 completed = Color(0xFF69DBA6),
                 planning = Color(0xFFB9A6F5),
@@ -145,9 +148,9 @@ fun trackerColors(): TrackerColors {
                 border = scheme.outline.copy(alpha = 0.55f),
                 primary = scheme.onBackground,
                 secondary = scheme.onSurfaceVariant,
-                muted = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                muted = scheme.onSurfaceVariant,
                 accent = appAccent,
-                onAccent = Color.Black,
+                onAccent = appAccent.contrastInk,
                 watching = appAccent,
                 completed = Color(0xFF168A5C),
                 planning = Color(0xFF6348B8),
@@ -742,7 +745,7 @@ fun QuickAddTrackerSheet(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Cancel", color = colors.secondary)
+                    Text(appText(R.string.action_cancel), color = colors.secondary)
                 }
                 Button(
                     onClick = {
@@ -810,7 +813,7 @@ fun RatingDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text(appText(R.string.action_save), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -861,12 +864,12 @@ fun NotesDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent)
             ) {
-                Text("Save", fontWeight = FontWeight.Bold)
+                Text(appText(R.string.action_save), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", color = colors.secondary)
+                Text(appText(R.string.action_cancel), color = colors.secondary)
             }
         }
     )
@@ -988,7 +991,7 @@ fun LiveSyncStatusBanner(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = statusColor,
-                        contentColor = Color.Black
+                        contentColor = statusColor.contrastInk
                     )
                 ) {
                     Text(if (state.isError) "Close" else "Done", fontWeight = FontWeight.Bold)

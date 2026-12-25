@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.library
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -70,7 +72,7 @@ internal fun PlaylistSheet(
     }
     val dark = LocalThemeIsDark.current
     val accent = if (dark && LocalAppAccent.current == AppAccent.SUNSET_GOLD) Color(0xFFFFCC00)
-        else LocalAppAccent.current.color
+        else LocalAppAccent.current.adaptive
     val surface = if (dark) amoledSurface(Color(0xFF0B0C11)) else SurfaceDark
     val secondary = if (dark) Color(0xFFAAAAB8) else TextSecondary
     ModalBottomSheet(
@@ -171,7 +173,7 @@ internal fun PlaylistSheet(
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextButton(onClick = dismiss, modifier = Modifier.weight(.85f)) {
-                    Text("Cancel", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(appText(R.string.action_cancel), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
                 Button(
                     onClick = {
@@ -212,6 +214,6 @@ private fun PlaylistChoice(item: MediaItem, selected: Boolean, secondary: Color,
                 color = secondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
         Icon(if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-            null, Modifier.size(20.dp), tint = if (selected) LocalAppAccent.current.color else secondary)
+            null, Modifier.size(20.dp), tint = if (selected) LocalAppAccent.current.adaptive else secondary)
     }
 }

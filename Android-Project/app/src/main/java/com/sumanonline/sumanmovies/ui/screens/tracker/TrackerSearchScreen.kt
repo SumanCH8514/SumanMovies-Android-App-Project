@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.tracker
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -202,7 +205,7 @@ fun TrackerSearchScreen(
                     Text(error.orEmpty(), color = colors.destructive, fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "Retry",
+                        appText(R.string.action_retry),
                         color = colors.accent,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { viewModel.triggerSearch(query, activeCategory) }
@@ -330,7 +333,7 @@ private fun SearchResultRow(
             Icon(
                 imageVector = if (item.existingEntry != null) Icons.Default.Check else Icons.Default.Add,
                 contentDescription = "Add",
-                tint = Color.Black,
+                tint = if (item.existingEntry != null) colors.completed.contrastInk else colors.onAccent,
                 modifier = Modifier.size(20.dp)
             )
         }

@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.tracker
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -219,7 +221,7 @@ fun TrackerStatisticsScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(stats.episodesWatched.toString(), color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(5.dp))
-                            Text("Episodes", color = colors.secondary, fontSize = 13.sp)
+                            Text(appText(R.string.action_episodes), color = colors.secondary, fontSize = 13.sp)
                         }
                         Box(Modifier.width(1.dp).height(24.dp).background(colors.border))
                         Row(

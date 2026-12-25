@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -47,7 +49,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 
-private val yellow = Color(0xFFFFC000)
+private val yellow: Color @Composable get() = MaterialTheme.colorScheme.primary
 private val tagPattern = Regex("""(?i)\b(blu[ .-]?ray|web[ .-]?dl|web[ .-]?rip|bdrip|hdtv|dvdrip)\b""")
 private val pixels = Regex("""(?i)\b(4320|2160|1440|1080|900|720|576|540|480|360|240|144)p?\b""")
 
@@ -258,7 +260,7 @@ fun DownloadFullScreenModal(
                                     Text(state?.errorMessage?.takeIf(String::isNotBlank) ?: "Try another provider or refresh the links.",
                                         Modifier.padding(vertical = 12.dp), color = colors.muted)
                                     Button(onClick = onRefresh, colors = ButtonDefaults.buttonColors(
-                                        containerColor = yellow, contentColor = Color.Black)) { Text("Retry") }
+                                        containerColor = yellow, contentColor = yellow.contrastInk)) { Text(appText(R.string.action_retry)) }
                                 }
                             }
                             else -> groups.forEach { (quality, rows) ->
@@ -362,7 +364,7 @@ private fun ProviderHeader(
                                 if (active) yellow else colors.muted.copy(alpha = 0.48f), shape)
                             .padding(horizontal = 3.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
                             Text(label, fontSize = 14.sp, lineHeight = 17.sp,
-                                color = if (!active) colors.muted else if (colors.dark) Color(0xFFFFD04B) else Color(0xFF784700),
+                                color = if (!active) colors.muted else yellow,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
@@ -480,8 +482,8 @@ private fun DownloadRow(
         }
         IconButton(onClick = { onAction(source, false) }, enabled = busy == null, modifier = Modifier.size(42.dp)) {
             Box(Modifier.size(33.dp).background(yellow, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                if (busy == source.url) CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
-                else Icon(Icons.Default.Download, "Download $name from $host", Modifier.size(23.dp), tint = Color.Black)
+                if (busy == source.url) CircularProgressIndicator(Modifier.size(18.dp), color = yellow.contrastInk, strokeWidth = 2.dp)
+                else Icon(Icons.Default.Download, "Download $name from $host", Modifier.size(23.dp), tint = yellow.contrastInk)
             }
         }
         IconButton(onClick = { onAction(source, true) }, enabled = busy == null, modifier = Modifier.size(41.dp)) {

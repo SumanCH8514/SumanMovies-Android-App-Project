@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.library
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -36,7 +38,7 @@ internal fun FavoriteEntity.media() = MediaItem(
 @Composable
 internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyListState,
     vm: LibraryViewModel, open: (MediaItem) -> Unit, openPlaylist: (String) -> Unit) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val owner = state.playlistOwner
     val favorites = remember(state.favorites) { state.favorites.map { it.media() } }
     val matches = remember(favorites, query) { favorites.filter { it.title.contains(query, true) } }
@@ -56,7 +58,7 @@ internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyList
         item {
             LibraryHeading("Favorite titles", matches.size) {
                 if (matches.isNotEmpty()) TextButton(onClick = { expanded = true }) {
-                    Text("See all", color = accent)
+                    Text(appText(R.string.ui_see), color = accent)
                     Icon(Icons.Default.ChevronRight, null, tint = accent)
                 }
             }
@@ -132,7 +134,7 @@ internal fun FavoriteList(state: LibraryUiState, query: String, scroll: LazyList
                         Icon(Icons.Default.Favorite, "Remove from favorites", tint = accent)
                     }
                 }
-            } } }, confirmButton = { TextButton(onClick = { expanded = false }) { Text("Done") } })
+            } } }, confirmButton = { TextButton(onClick = { expanded = false }) { Text(appText(R.string.action_done)) } })
     }
     val mode = action ?: return
     if (owner == null || (mode != PlaylistAction.CREATE && selected == null)) return
@@ -203,12 +205,12 @@ internal fun PlaylistDialog(mode: PlaylistAction, list: LibraryPlaylist,
                 }
             }
         }
-    }, dismissButton = { TextButton(onClick = close) { Text("Cancel") } }, confirmButton = {
+    }, dismissButton = { TextButton(onClick = close) { Text(appText(R.string.action_cancel)) } }, confirmButton = {
         TextButton(enabled = !naming || (name.isNotBlank() && !duplicate), onClick = {
             if (mode == PlaylistAction.DELETE) save(null)
             else save(list.copy(name = name.trim(), titles = titles))
         }) {
-            if (mode == PlaylistAction.DELETE) Text("Delete", color = libraryRed) else Text("Save")
+            if (mode == PlaylistAction.DELETE) Text(appText(R.string.action_delete), color = libraryRed) else Text(appText(R.string.action_save))
         }
     })
 }

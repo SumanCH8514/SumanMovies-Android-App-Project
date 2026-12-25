@@ -8,7 +8,9 @@ import { tvAuthRouter } from "./routes/tvAuth";
 import { reanimeRouter } from "./routes/reanime";
 import { iptvRouter } from "./routes/iptv";
 import { shareRouter } from "./routes/share";
+import { telegramRouter } from "./routes/telegramWebhook";
 import { getApiDocsJson, renderApiDocsHtml } from "./docs/apiDocs";
+import { getEffectiveProviderDomains, runProviderHealthCheck } from "./services/providerMonitor";
 
 const app = new Hono();
 
@@ -319,40 +321,51 @@ app.get("/api/v1/providers", (c) => {
   });
 });
 
-app.get("/api/v1/providers/domains", (c) => {
+app.get("/api/v1/providers/domains", async (c) => {
   const envObj = (c.env || {}) as Record<string, unknown>;
-  const raw = envObj.PROVIDERS ?? envObj.providers;
-  let parsed: Record<string, string> = {};
-
-  if (typeof raw === "string" && raw.trim().length > 0) {
-    try {
-      const candidate = JSON.parse(raw);
-      if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
-        parsed = candidate as Record<string, string>;
-      }
-    } catch {
-    }
-  } else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    parsed = raw as Record<string, string>;
-  }
-
-  const providers: Record<string, string> = {};
-  for (const [k, v] of Object.entries(parsed)) {
-    if (typeof v === "string" && v.trim().startsWith("http")) {
-      providers[k.trim()] = v.trim();
-    }
-  }
+  const { providers, overrides } = await getEffectiveProviderDomains(envObj);
 
   if (Object.keys(providers).length === 0) {
     return c.json({ error: "Provider domains are not configured in backend environment" }, 503);
   }
 
-  c.header("Cache-Control", "public, max-age=300");
+  c.header("Cache-Control", "public, max-age=60");
   return c.json({
     providers,
-    source: "env",
-    ttlSeconds: 21600,
+    overridesCount: Object.keys(overrides).length,
+    source: Object.keys(overrides).length > 0 ? "env+kv" : "env",
+    ttlSeconds: 3600,
   });
+});
+
+app.get("/api/v1/providers/health", async (c) => {
+  const envObj = (c.env || {}) as Record<string, unknown>;
+  const summary = await runProviderHealthCheck(envObj, { sendAlerts: false });
+  return c.json(summary);
+});
+
+app.post("/api/v1/providers/health/check", async (c) => {
+  const envObj = (c.env || {}) as Record<string, unknown>;
+  const configuredSecret =
+    typeof envObj.ADMIN_ALERT_SECRET === "string" ? envObj.ADMIN_ALERT_SECRET.trim() : "";
+
+  if (!configuredSecret) {
+    return c.json({ error: "ADMIN_ALERT_SECRET is not configured in backend environment" }, 503);
+  }
+
+  const authHeader = c.req.header("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token || token !== configuredSecret) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const forceAlert = Boolean(body?.forceAlert);
+  const summary = await runProviderHealthCheck(envObj, {
+    sendAlerts: true,
+    forceAlert,
+  });
+  return c.json(summary);
 });
 
 app.get("/api/v1/anilist/config", (c) => {
@@ -379,6 +392,7 @@ app.route("/api/v1/tv", tvRouter);
 app.route("/api/v1/tv-auth", tvAuthRouter);
 app.route("/api/v1/reanime", reanimeRouter);
 app.route("/api/v1/iptv", iptvRouter);
+app.route("/api/v1/telegram", telegramRouter);
 app.route("/share", shareRouter);
 
 app.notFound((c) => {
@@ -389,4 +403,13 @@ app.onError((err, c) => {
   return c.json({ error: err.message || "Internal server error" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled(
+    _controller: ScheduledController,
+    env: Record<string, unknown>,
+    ctx: ExecutionContext
+  ) {
+    ctx.waitUntil(runProviderHealthCheck(env, { sendAlerts: true }));
+  },
+};

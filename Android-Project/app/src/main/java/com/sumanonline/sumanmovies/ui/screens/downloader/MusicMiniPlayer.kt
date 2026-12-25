@@ -53,7 +53,7 @@ internal fun MusicMiniPlayer(music: MusicSession, open: () -> Unit) {
             updateProgress()
         }
     }
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),

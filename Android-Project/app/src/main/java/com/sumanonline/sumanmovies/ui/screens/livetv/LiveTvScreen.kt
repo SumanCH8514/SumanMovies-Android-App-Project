@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.livetv
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +83,7 @@ fun LiveTvScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     Box(
@@ -233,7 +236,7 @@ fun LiveTvScreen(
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.White else TextSecondary,
+                            color = if (isSelected) accent.contrastInk else TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -283,13 +286,13 @@ fun LiveTvScreen(
                                 modifier = Modifier
                                     .size(56.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.05f)),
+                                    .background(TextPrimary.copy(alpha = 0.05f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.LiveTv,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.4f),
+                                    tint = TextSecondary,
                                     modifier = Modifier.size(28.dp)
                                 )
                             }
@@ -319,7 +322,7 @@ fun LiveTvScreen(
                             ) {
                                 Text(
                                     text = "Reset Channels",
-                                    color = Color.White,
+                                    color = accent.contrastInk,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -464,7 +467,7 @@ private fun LiveChannelCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Play",
+                        text = appText(R.string.action_play),
                         color = accentColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold

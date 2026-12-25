@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
@@ -631,7 +632,7 @@ fun MusicDownloaderScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Search",
+                            text = appText(R.string.ui_search),
                             color = Color.Black,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
@@ -1323,7 +1324,7 @@ fun MusicDownloaderScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = appText(R.string.action_cancel),
                         color = Color(0xFFCBD5E1),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1742,7 +1743,7 @@ private fun MusicNeonProgressCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "Cancel",
+                text = appText(R.string.action_cancel),
                 color = Color(0xFFF87171),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

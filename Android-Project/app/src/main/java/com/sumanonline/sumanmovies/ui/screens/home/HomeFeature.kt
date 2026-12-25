@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.home
 
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.posterDepth
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.*
@@ -34,11 +37,10 @@ import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.ui.components.HeroBannerCarousel
 import com.sumanonline.sumanmovies.ui.components.homeGold
 import com.sumanonline.sumanmovies.ui.screens.customization.HomeTabsStyle
-import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 
-private val homeAction: Color @Composable get() = if (LocalThemeIsDark.current) homeGold else Color(0xFF895100)
+private val homeAction: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 @Composable
 internal fun HomeFeature(
@@ -79,7 +81,7 @@ internal fun HomeFeature(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     HomeCast()
                     IconButton(search, Modifier.size(38.dp)) {
-                        Icon(Icons.Default.Search, "Search", Modifier.size(23.dp), tint = Color.White)
+                        Icon(Icons.Default.Search, appText(R.string.ui_search), Modifier.size(23.dp), tint = Color.White)
                     }
                 }
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 21.dp)) {
@@ -89,7 +91,13 @@ internal fun HomeFeature(
                             if (!active) viewModel.selectCategory(category)
                         }, contentAlignment = Alignment.Center) {
                             Column(Modifier.width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(category, color = Color.White, fontSize = 12.5.sp, lineHeight = 16.sp,
+                                Text(when (category) {
+                                    "Movies" -> appText(R.string.ui_movies)
+                                    "Series" -> appText(R.string.ui_series)
+                                    "Anime" -> appText(R.string.ui_anime)
+                                    "Drama" -> appText(R.string.ui_drama)
+                                    else -> category
+                                }, color = Color.White, fontSize = 12.5.sp, lineHeight = 16.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                                 Spacer(Modifier.padding(top = 3.dp).fillMaxWidth().height(2.5.dp)
                                     .background(if (active) homeGold else Color.Transparent, CircleShape))
@@ -104,6 +112,7 @@ internal fun HomeFeature(
 
 @Composable
 private fun FilmMark() {
+    val logoColor = homeGold
     Canvas(Modifier.size(29.dp, 23.dp)) {
         val w = size.width
         val h = size.height
@@ -115,11 +124,11 @@ private fun FilmMark() {
             lineTo(x(0.04f, 0.95f), h * 0.95f)
             close()
         }
-        drawPath(frame, homeGold, style = androidx.compose.ui.graphics.drawscope.Stroke(
+        drawPath(frame, logoColor, style = androidx.compose.ui.graphics.drawscope.Stroke(
             width = h * 0.10f, join = StrokeJoin.Round))
         listOf(0.11f, 0.89f).forEach { y ->
             repeat(7) { n ->
-                drawLine(homeGold, Offset(x(0.05f + n * 0.15f, y), h * (y - 0.07f)),
+                drawLine(logoColor, Offset(x(0.05f + n * 0.15f, y), h * (y - 0.07f)),
                     Offset(x(0.03f + n * 0.15f, y), h * (y + 0.07f)), w * 0.055f)
             }
         }
@@ -128,7 +137,7 @@ private fun FilmMark() {
             lineTo(w * 0.69f, h * 0.5f)
             lineTo(w * 0.37f, h * 0.72f)
             close()
-        }, homeGold)
+        }, logoColor)
     }
 }
 
@@ -161,12 +170,12 @@ private fun ShelfTitle(title: String, seeAll: () -> Unit, count: Int? = null, cl
                 fontWeight = FontWeight.ExtraBold, color = TextPrimary, fontSize = 14.5.sp, lineHeight = 17.sp)
             if (count != null) Text("  $count", color = TextSecondary, fontSize = 10.sp)
         }
-        if (clear != null) Text("Clear all", Modifier.clickable(role = Role.Button, onClick = clear)
+        if (clear != null) Text(appText(R.string.ui_clear), Modifier.clickable(role = Role.Button, onClick = clear)
             .padding(horizontal = 7.dp, vertical = 7.dp), fontSize = 10.5.sp, color = homeAction,
             fontWeight = FontWeight.SemiBold)
         Row(Modifier.clickable(role = Role.Button, onClick = seeAll).padding(start = 4.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("See all", fontSize = 11.sp, color = homeAction, fontWeight = FontWeight.SemiBold)
+            Text(appText(R.string.ui_see), fontSize = 11.sp, color = homeAction, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Default.ChevronRight, null, Modifier.size(13.dp), tint = homeAction)
         }
     }
@@ -177,7 +186,7 @@ internal fun ContinueShelf(
     history: List<WatchHistoryEntity>, seeAll: () -> Unit, clear: () -> Unit,
     play: (WatchHistoryEntity) -> Unit, more: (WatchHistoryEntity) -> Unit
 ) {
-    ShelfTitle("Continue Watching", seeAll, history.size, clear)
+    ShelfTitle(appText(R.string.ui_continue), seeAll, history.size, clear)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = ((maxWidth - 23.dp) / 2).coerceAtMost(268.dp)
         LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -192,7 +201,7 @@ internal fun ContinueShelf(
                     else -> "Movie"
                 }
                 Column(Modifier.width(width).clickable(onClickLabel = "Resume $title") { play(item) }) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(1.75f).clip(RoundedCornerShape(7.dp)).background(Color(0xFF1C1C22))) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1.75f).posterDepth(RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp)).background(Color(0xFF1C1C22))) {
                         HomeArt(listOf(item.stillUrl, item.backdropUrl, item.posterUrl))
                         Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
                             0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.66f))))
@@ -246,7 +255,7 @@ internal fun TrendingMoviesShelf(
     movies: List<MediaItem>, featured: List<MediaItem>, details: (MediaItem) -> Unit,
     seeAll: (String, String) -> Unit
 ) {
-    val title = "Top 10 Trending Movies"
+    val title = appText(R.string.ui_top)
     val logos = remember(featured) { featured.associate { it.id to it.logoUrl } }
     val ranked = remember(movies) { movies.distinctBy { it.id }.take(10) }
     ShelfTitle(title, { seeAll("top_10_trending_movies", title) })
@@ -261,7 +270,7 @@ internal fun TrendingMoviesShelf(
                 Box(Modifier.width(width + 6.dp).height(width * 1.5f)
                     .semantics { contentDescription = "Number $rank, ${item.title}" }
                     .clickable(role = Role.Button) { details(item) }) {
-                    Box(Modifier.padding(start = 6.dp).fillMaxSize().clip(RoundedCornerShape(6.dp))
+                    Box(Modifier.padding(start = 6.dp).fillMaxSize().posterDepth(RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFF16161C))) {
                         if (useLogo) {
                             HomeArt(listOf(item.backdropUrl, item.posterUrl))
@@ -294,6 +303,7 @@ private fun RankNumber(rank: Int) {
             strokeJoin = Paint.Join.ROUND
         }
     }
+    val outline = homeGold.toArgb()
     Canvas(Modifier.fillMaxSize()) {
         paint.textSize = size.height * if (rank == 10) 0.28f else 0.34f
         val x = 0.9.dp.toPx()
@@ -301,7 +311,7 @@ private fun RankNumber(rank: Int) {
         val canvas = drawContext.canvas.nativeCanvas
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.8.dp.toPx()
-        paint.color = homeGold.toArgb()
+        paint.color = outline
         canvas.drawText(number, x, baseline, paint)
         paint.style = Paint.Style.FILL
         paint.color = android.graphics.Color.BLACK

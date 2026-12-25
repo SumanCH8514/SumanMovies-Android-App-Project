@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.home
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -196,12 +198,12 @@ fun HomeScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
                     ) {
-                        Text("Clear All", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(appText(R.string.ui_clear), color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showClearContinueWatchingDialog = false }) {
-                        Text("Cancel", color = TextSecondary)
+                        Text(appText(R.string.action_cancel), color = TextSecondary)
                     }
                 },
                 containerColor = CardElevated,

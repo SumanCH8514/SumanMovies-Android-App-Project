@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.library
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -140,9 +142,9 @@ internal fun PlaylistPage(
                 TextButton(onClick = {
                     removing = null
                     save(playlist.copy(titles = playlist.titles.filterNot { it.id == item.id }))
-                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }) { Text(appText(R.string.action_remove), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } })
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(appText(R.string.action_cancel)) } })
     }
     val mode = action ?: return
     key(mode) {
@@ -168,7 +170,7 @@ private fun PlaylistArtwork(item: MediaItem?, url: String?, modifier: Modifier) 
 private fun PlaylistHeader(playlist: LibraryPlaylist, cover: MediaItem?, artwork: String?, edit: (PlaylistAction) -> Unit) {
     val bg = BgDark
     val accent = if (LocalThemeIsDark.current && LocalAppAccent.current == AppAccent.SUNSET_GOLD)
-        Color(0xFFFFCC00) else LocalAppAccent.current.color
+        Color(0xFFFFCC00) else LocalAppAccent.current.adaptive
     val count = playlist.titles.size
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
         PlaylistArtwork(cover, artwork, Modifier.fillMaxWidth().heightIn(max = 300.dp).aspectRatio(1.74f))

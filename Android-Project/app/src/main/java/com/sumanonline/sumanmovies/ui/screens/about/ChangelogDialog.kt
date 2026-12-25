@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.about
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -35,7 +37,7 @@ import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 internal fun ChangelogDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as SumanMoviesApp
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val version = BuildConfig.VERSION_NAME
     var attempt by remember { mutableIntStateOf(0) }
     val result by produceState<Changelog?>(null, attempt) {
@@ -62,7 +64,7 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
                 }
                 result?.message?.let { message -> item { Text(message) } }
                 if (result?.canRetry == true) {
-                    item { TextButton(onClick = { attempt++ }) { Text("Retry", color = accent) } }
+                    item { TextButton(onClick = { attempt++ }) { Text(appText(R.string.action_retry), color = accent) } }
                 }
                 items(blocks) { ReleaseNoteContent(it, accent) }
             }
@@ -75,6 +77,6 @@ internal fun ChangelogDialog(onDismiss: () -> Unit) {
                 }
             }) { Text("View on GitHub", color = TextSecondary) }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close", color = accent) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(appText(R.string.ap_close), color = accent) } }
     )
 }

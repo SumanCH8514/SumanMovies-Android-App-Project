@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.seasons
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,7 @@ fun SeasonsEpisodesScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val context = LocalContext.current
 
     Column(
@@ -121,7 +122,7 @@ fun SeasonsEpisodesScreen(
                 ) {
                     Text(
                         text = s.name.ifBlank { "Season ${s.seasonNumber}" },
-                        color = if (isSelected) Color.White else TextSecondary,
+                        color = if (isSelected) accent.contrastInk else TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )

@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.yoturkish
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.content.Intent
@@ -125,7 +128,7 @@ fun YoTurkishScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = viewModel.savedScrollIndex,
         initialFirstVisibleItemScrollOffset = viewModel.savedScrollOffset
@@ -317,7 +320,7 @@ fun YoTurkishScreen(
             ) {
                 Text(
                     text = "All",
-                    color = if (allActive) Color.Black else TextSecondary,
+                    color = if (allActive) accent.contrastInk else TextSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = if (allActive) FontWeight.Bold else FontWeight.Medium
                 )
@@ -333,8 +336,8 @@ fun YoTurkishScreen(
                     .padding(horizontal = 16.dp, vertical = 7.dp)
             ) {
                 Text(
-                    text = "Episodes",
-                    color = if (episodesActive) Color.Black else TextSecondary,
+                    text = appText(R.string.action_episodes),
+                    color = if (episodesActive) accent.contrastInk else TextSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = if (episodesActive) FontWeight.Bold else FontWeight.Medium
                 )
@@ -351,7 +354,7 @@ fun YoTurkishScreen(
             ) {
                 Text(
                     text = "Completed",
-                    color = if (completedActive) Color.Black else TextSecondary,
+                    color = if (completedActive) accent.contrastInk else TextSecondary,
                     fontSize = 12.5.sp,
                     fontWeight = if (completedActive) FontWeight.Bold else FontWeight.Medium
                 )
@@ -373,7 +376,7 @@ fun YoTurkishScreen(
                 ) {
                     Text(
                         text = genreLabel,
-                        color = if (genreActive) Color.Black else TextSecondary,
+                        color = if (genreActive) accent.contrastInk else TextSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = if (genreActive) FontWeight.Bold else FontWeight.Medium
                     )
@@ -381,7 +384,7 @@ fun YoTurkishScreen(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = if (genreActive) Color.Black else TextSecondary,
+                        tint = if (genreActive) accent.contrastInk else TextSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -423,7 +426,7 @@ fun YoTurkishScreen(
                 ) {
                     Text(
                         text = yearLabel,
-                        color = if (yearActive) Color.Black else TextSecondary,
+                        color = if (yearActive) accent.contrastInk else TextSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = if (yearActive) FontWeight.Bold else FontWeight.Medium
                     )
@@ -431,7 +434,7 @@ fun YoTurkishScreen(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
-                        tint = if (yearActive) Color.Black else TextSecondary,
+                        tint = if (yearActive) accent.contrastInk else TextSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -540,7 +543,7 @@ fun YoTurkishScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = accent),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
+                                Text(appText(R.string.action_retry), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -734,7 +737,7 @@ fun YoTurkishScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = accent),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Close", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(appText(R.string.ap_close), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -972,7 +975,7 @@ fun YoTurkishScreen(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Share",
+                                            text = appText(R.string.action_share),
                                             color = Color.White,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold
@@ -1036,7 +1039,7 @@ fun YoTurkishScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
-                                            text = "Episodes",
+                                            text = appText(R.string.action_episodes),
                                             color = Color.White,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold

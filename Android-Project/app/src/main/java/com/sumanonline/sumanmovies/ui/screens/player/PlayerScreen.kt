@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.app.Activity
@@ -103,7 +106,7 @@ import com.sumanonline.sumanmovies.data.models.getDisplayTitle
 import com.sumanonline.sumanmovies.ui.screens.customization.PlayerUiStyle
 import com.sumanonline.sumanmovies.ui.screens.player.thumbnail.SeekPreviewView
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
@@ -146,7 +149,7 @@ fun PlayerScreenClassic(
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
     val previewFrame by viewModel.thumbnailPreviewManager.previewFrame.collectAsState()
     val showPlayerBackdrop by viewModel.preferencesManager.showPlayerBackdrop.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalPlayerAccent.current
     val context = LocalContext.current
     var isDraggingSlider by remember { mutableStateOf(false) }
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -445,7 +448,7 @@ fun PlayerScreenClassic(
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = "Play/Pause",
-                            tint = Color.White,
+                            tint = accent.contrastInk,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -1302,7 +1305,7 @@ fun PlayerScreenClassic(
                                     checked = uiState.isSubtitlesEnabled,
                                     onCheckedChange = { viewModel.toggleSubtitlesEnabled() },
                                     colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
+                                        checkedThumbColor = accent.contrastInk,
                                         checkedTrackColor = accent,
                                         uncheckedThumbColor = Color.White.copy(alpha = 0.6f),
                                         uncheckedTrackColor = Color.White.copy(alpha = 0.15f)
@@ -1526,7 +1529,7 @@ fun PlayerScreenClassic(
                             onClick = { viewModel.retryCurrentStream() }
                         ) {
                             Text(
-                                text = "Retry",
+                                text = appText(R.string.action_retry),
                                 color = accent,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1540,7 +1543,7 @@ fun PlayerScreenClassic(
                             onBack()
                         }
                     ) {
-                        Text(text = "Close", color = TextMuted)
+                        Text(text = appText(R.string.ap_close), color = TextMuted)
                     }
                 },
                 containerColor = CardElevated

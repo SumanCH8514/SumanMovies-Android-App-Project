@@ -14,6 +14,7 @@ const staticRoutes = [
   "/about",
   "/support",
   "/privacy-policy",
+  "/bot-privacy",
   "/terms",
   "/disclaimer",
 ];

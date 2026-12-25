@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.activity
 
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,8 +82,8 @@ private fun historyColors(): HistoryColors {
             secondary = Color(0xFFBDBDC7),
             control = Color(0xFFE2E2EB),
             line = Color(0xFF35353F),
-            accent = Color(0xFF00E5B6),
-            onAccent = Color.Black,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
             track = Color(0xFF414149),
             destructive = Color(0xFFFF5757)
         ) else HistoryColors(
@@ -93,8 +95,8 @@ private fun historyColors(): HistoryColors {
             secondary = scheme.onSurfaceVariant,
             control = scheme.onSurface,
             line = scheme.outline,
-            accent = Color(0xFF006B58),
-            onAccent = Color.White,
+            accent = scheme.primary,
+            onAccent = scheme.onPrimary,
             track = Color(0xFFCBD8D7),
             destructive = scheme.error
         )
@@ -200,7 +202,7 @@ fun ActivityScreen(
                 if (clear) viewModel.clearAllHistory() else removeId?.let(viewModel::removeHistoryItem)
                 dismiss()
             }) { Text(if (clear) "Clear all" else "Remove", color = colors.destructive) } },
-            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel", color = colors.accent) } }
+            dismissButton = { TextButton(onClick = dismiss) { Text(appText(R.string.action_cancel), color = colors.accent) } }
         )
     }
 }
@@ -214,7 +216,7 @@ private fun HistoryControls(
 ) {
     val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Watch History", Modifier.widthIn(max = 214.dp), fontWeight = FontWeight.Bold,
+        Text(appText(R.string.ui_history), Modifier.widthIn(max = 214.dp), fontWeight = FontWeight.Bold,
             fontSize = 23.sp, lineHeight = 27.sp, letterSpacing = (-0.4).sp)
         Text("  ${state.total}", color = colors.secondary, fontSize = 15.sp)
         Spacer(Modifier.weight(1f))

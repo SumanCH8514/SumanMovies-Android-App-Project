@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sumanonline.sumanmovies.ui.theme.AppAccent
@@ -25,22 +26,23 @@ import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
 
 @Composable
 fun BrandFooterWatermark(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 20.dp
 ) {
     val isDark = LocalThemeIsDark.current
     val accent = LocalAppAccent.current
-    val headlineColor = if (isDark) Color(0xFF4B5160) else Color(0xFF94A3B8)
-    val sublineColor = if (isDark) Color(0xFF404654) else Color(0xFF94A3B8)
+    val headlineColor = if (isDark) Color(0xFF969BA8) else Color(0xFF566175)
+    val sublineColor = headlineColor
     val heartColor = when {
         accent == AppAccent.MONO && isDark -> Color(0xFFEC4899)
         accent == AppAccent.MONO -> Color(0xFFDB2777)
-        else -> accent.color
+        else -> accent.adaptive
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = horizontalPadding, vertical = 28.dp),
         horizontalAlignment = Alignment.Start
     ) {
         Text(
@@ -49,8 +51,7 @@ fun BrandFooterWatermark(
             fontSize = 36.sp,
             fontWeight = FontWeight.Black,
             lineHeight = 36.sp,
-            letterSpacing = (-0.8).sp,
-            maxLines = 1
+            letterSpacing = (-0.8).sp
         )
         Text(
             text = "WORTH WATCHING",
@@ -58,8 +59,7 @@ fun BrandFooterWatermark(
             fontSize = 32.sp,
             fontWeight = FontWeight.Black,
             lineHeight = 36.sp,
-            letterSpacing = (-0.8).sp,
-            maxLines = 1
+            letterSpacing = (-0.8).sp
         )
         Spacer(modifier = Modifier.height(10.dp))
         Row(
@@ -76,7 +76,7 @@ fun BrandFooterWatermark(
             )
             Icon(
                 imageVector = Icons.Default.Favorite,
-                contentDescription = null,
+                contentDescription = "love",
                 tint = heartColor,
                 modifier = Modifier.size(16.dp)
             )

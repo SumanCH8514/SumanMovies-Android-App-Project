@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -348,7 +351,7 @@ fun UpdateAvailableDialog(
                             onClick = onPauseResume,
                             colors = ButtonDefaults.buttonColors(containerColor = accent)
                         ) {
-                            Text("Pause", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(appText(R.string.action_pause), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -357,7 +360,7 @@ fun UpdateAvailableDialog(
                         onClick = { (onPauseResume ?: onDownloadNow).invoke() },
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) {
-                        Text(if (isFailed) "Retry" else "Resume", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(if (isFailed) "Retry" else "Resume", color = accent.contrastInk, fontWeight = FontWeight.Bold)
                     }
                 }
                 else -> {
@@ -365,7 +368,7 @@ fun UpdateAvailableDialog(
                         onClick = onDownloadNow,
                         colors = ButtonDefaults.buttonColors(containerColor = accent)
                     ) {
-                        Text("Download now", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Download now", color = accent.contrastInk, fontWeight = FontWeight.Bold)
                     }
                 }
             }

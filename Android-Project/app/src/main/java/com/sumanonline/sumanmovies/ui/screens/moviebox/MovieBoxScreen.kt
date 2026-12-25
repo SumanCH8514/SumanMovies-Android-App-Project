@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.moviebox
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import androidx.compose.foundation.BorderStroke
@@ -87,7 +88,7 @@ fun MovieBoxScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState()
 
     val lastVisibleIndex by remember {
@@ -272,7 +273,7 @@ fun MovieBoxScreen(
                         state.selectedGenre == null &&
                         state.query.isBlank()
                     val pillBg = if (isSelected) accent else CardDark
-                    val pillTextColor = if (isSelected) Color.White else TextSecondary
+                    val pillTextColor = if (isSelected) pillBg.contrastInk else TextSecondary
                     val pillBorder = if (isSelected) accent else CardElevated
 
                     Box(
@@ -297,7 +298,7 @@ fun MovieBoxScreen(
                     val hasGenre = selectedGenre != null
                     val genreColor = if (selectedGenre?.isAdult == true) Color(0xFFE5534B) else accent
                     val pillBg = if (hasGenre) genreColor else CardDark
-                    val pillTextColor = if (hasGenre) Color.White else TextSecondary
+                    val pillTextColor = if (hasGenre) pillBg.contrastInk else TextSecondary
                     val pillBorder = if (hasGenre) genreColor else CardElevated
 
                     Box(
@@ -323,14 +324,14 @@ fun MovieBoxScreen(
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .background(pillTextColor.copy(alpha = .14f))
                                         .clickable { viewModel.clearGenre() },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Clear Genre",
-                                        tint = Color.White,
+                                        tint = pillTextColor,
                                         modifier = Modifier.size(10.dp)
                                     )
                                 }
@@ -350,7 +351,7 @@ fun MovieBoxScreen(
                     val selectedLang = state.selectedLanguage
                     val hasLang = !selectedLang.isNullOrBlank()
                     val pillBg = if (hasLang) accent else CardDark
-                    val pillTextColor = if (hasLang) Color.White else TextSecondary
+                    val pillTextColor = if (hasLang) pillBg.contrastInk else TextSecondary
                     val pillBorder = if (hasLang) accent else CardElevated
 
                     Box(
@@ -376,14 +377,14 @@ fun MovieBoxScreen(
                                     modifier = Modifier
                                         .size(16.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.24f))
+                                        .background(pillTextColor.copy(alpha = .14f))
                                         .clickable { viewModel.clearLanguage() },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Clear Language",
-                                        tint = Color.White,
+                                        tint = pillTextColor,
                                         modifier = Modifier.size(10.dp)
                                     )
                                 }

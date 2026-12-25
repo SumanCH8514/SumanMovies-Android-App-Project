@@ -17,5 +17,16 @@
   ],
   "observability": {
     "enabled": true
+  },
+  "kv_namespaces": [
+    {
+      "binding": "PROVIDER_MONITOR_KV",
+      "id": "c119fab963d245b6902082869860fa34"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/30 * * * *"
+    ]
   }
 }

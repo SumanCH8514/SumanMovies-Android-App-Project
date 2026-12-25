@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.settings
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -90,7 +92,7 @@ internal fun CacheHistorySection(state: SettingsUiState, onClear: (CleanupAction
                 )
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text("Cancel", color = TextPrimary) }
+                TextButton(onClick = { pending = null }) { Text(appText(R.string.action_cancel), color = TextPrimary) }
             },
             confirmButton = {
                 Button(

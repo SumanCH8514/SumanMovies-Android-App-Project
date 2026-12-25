@@ -16,7 +16,7 @@ internal val genres = listOf("Action", "Adventure", "Animation", "Comedy", "Crim
     "History", "Music", "Western", "War")
 internal val providers = listOf(StreamingServer.HISTREAM, StreamingServer.HDHUB4U,
     StreamingServer.MOVIEBOX, StreamingServer.REANIME)
-internal val sorts = listOf("Relevance", "Highest rated", "Newest release", "Oldest release", "Title A–Z")
+internal val sorts = listOf("Relevance", "Newest first", "Oldest first", "Highest rated", "Title A–Z")
 
 internal data class SearchFilters(
     val type: String = "All",
@@ -201,8 +201,8 @@ class CatalogViewModel(private val repository: MediaRepository) : ViewModel() {
         }
         return when (filters.sort) {
             "Highest rated" -> rows.sortedByDescending { it.item.rating }
-            "Newest release" -> rows.sortedByDescending { it.item.year?.toIntOrNull() }
-            "Oldest release" -> rows.sortedBy { it.item.year?.toIntOrNull() ?: Int.MAX_VALUE }
+            "Newest first" -> rows.sortedByDescending { it.item.year?.take(4)?.toIntOrNull() }
+            "Oldest first" -> rows.sortedBy { it.item.year?.take(4)?.toIntOrNull() ?: Int.MAX_VALUE }
             "Title A–Z" -> rows.sortedBy { it.item.title.lowercase() }
             else -> rows
         }

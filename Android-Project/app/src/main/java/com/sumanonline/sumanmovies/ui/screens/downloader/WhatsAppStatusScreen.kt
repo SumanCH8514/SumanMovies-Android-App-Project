@@ -1,20 +1,61 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
-import android.widget.MediaController
 import android.widget.Toast
-import android.widget.VideoView
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -54,12 +95,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
@@ -151,14 +191,15 @@ fun WhatsAppStatusScreen(
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val waGreen = Color(0xFF1FC45B)
 
-    var appMode by remember { mutableStateOf(WaAppMode.WHATSAPP) }
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var appMode by rememberSaveable { mutableStateOf(WaAppMode.WHATSAPP) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showInfoDialog by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var hasFolderAccess by remember { mutableStateOf(true) }
     var recentItems by remember { mutableStateOf<List<WaStatusItem>>(emptyList()) }
     var savedItems by remember { mutableStateOf<List<WaStatusItem>>(emptyList()) }
-    var previewItem by remember { mutableStateOf<WaStatusItem?>(null) }
+    var previewKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var savingKey by remember { mutableStateOf<String?>(null) }
     var refreshTrigger by remember { mutableIntStateOf(0) }
 
     val folderPicker = rememberLauncherForActivityResult(
@@ -224,31 +265,59 @@ fun WhatsAppStatusScreen(
     }
 
     fun saveStatus(item: WaStatusItem) {
+        if (savingKey != null) return
+        savingKey = item.key
         scope.launch {
-            val savedFile = withContext(Dispatchers.IO) {
-                saveStatusToDevice(context, item)
-            }
-            if (savedFile != null) {
-                Toast.makeText(context, "Saved to Downloads", Toast.LENGTH_SHORT).show()
-                if (previewItem?.key == item.key) {
-                    previewItem = item.copy(isSaved = true, localFile = savedFile)
+            try {
+                val savedFile = withContext(Dispatchers.IO) {
+                    saveStatusToDevice(context, item)
                 }
-                refreshTrigger++
-            } else {
-                Toast.makeText(context, "Failed to save status", Toast.LENGTH_SHORT).show()
+                if (savedFile != null) {
+                    Toast.makeText(
+                        context,
+                        if (item.isVideo) "Video saved" else "Image saved",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    recentItems = recentItems.map { if (it.key == item.key) it.copy(isSaved = true) else it }
+                    refreshTrigger++
+                } else {
+                    Toast.makeText(context, "Failed to save status", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                savingKey = null
+            }
+        }
+    }
+
+    fun saveStatusAsImage(item: WaStatusItem, position: Long) {
+        if (savingKey != null) return
+        savingKey = item.key
+        scope.launch {
+            try {
+                val savedFile = withContext(Dispatchers.IO) {
+                    saveVideoFrameAsImage(context, item, position)
+                }
+                if (savedFile != null) {
+                    Toast.makeText(context, "Image saved", Toast.LENGTH_SHORT).show()
+                    refreshTrigger++
+                } else {
+                    Toast.makeText(context, "Failed to extract image", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                savingKey = null
             }
         }
     }
 
     fun deleteSavedStatus(item: WaStatusItem) {
         val file = item.localFile ?: return
-        try {
-            file.delete()
-            Toast.makeText(context, "Deleted", Toast.LENGTH_SHORT).show()
-            previewItem = null
-            refreshTrigger++
-        } catch (_: Exception) {
-            Toast.makeText(context, "Unable to delete file", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) { runCatching { file.delete() }.getOrDefault(false) }
+            if (deleted) {
+                if (previewKey == item.key) previewKey = null
+                refreshTrigger++
+            }
+            Toast.makeText(context, if (deleted) "Deleted" else "Unable to delete file", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -265,6 +334,7 @@ fun WhatsAppStatusScreen(
             }
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = if (item.isVideo) "video/*" else "image/*"
+                clipData = android.content.ClipData.newRawUri(item.name, shareUri)
                 putExtra(Intent.EXTRA_STREAM, shareUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -502,10 +572,10 @@ fun WhatsAppStatusScreen(
                             items(activeList, key = { it.key }) { item ->
                                 WaStatusGridCard(
                                     item = item,
-                                    onClick = { previewItem = item },
+                                    onClick = { previewKey = item.key },
                                     onDownloadClick = {
-                                        if (item.isSaved && selectedTab == 1) {
-                                            previewItem = item
+                                        if (item.isSaved) {
+                                            previewKey = item.key
                                         } else {
                                             saveStatus(item)
                                         }
@@ -520,15 +590,19 @@ fun WhatsAppStatusScreen(
                 }
             }
         }
-        previewItem?.let { current ->
+        val selectedIndex = previewKey?.let { key -> activeList.indexOfFirst { it.key == key } } ?: -1
+        if (selectedIndex >= 0) {
             WaStatusPreviewDialog(
-                item = current,
-                isSavedTab = selectedTab == 1,
-                accentGreen = waGreen,
-                onDismiss = { previewItem = null },
-                onSave = { saveStatus(current) },
-                onShare = { shareStatus(current) },
-                onDelete = { deleteSavedStatus(current) }
+                statuses = activeList,
+                initialPage = selectedIndex,
+                savedTab = selectedTab == 1,
+                savingKey = savingKey,
+                onSelect = { previewKey = it },
+                onDismiss = { previewKey = null },
+                onSave = ::saveStatus,
+                onFrame = ::saveStatusAsImage,
+                onShare = ::shareStatus,
+                onDelete = ::deleteSavedStatus
             )
         }
     }
@@ -745,162 +819,352 @@ private fun WaStatusGridCard(
     }
 }
 
+private val statusGreen = Color(0xFF1CDD63)
+
 @Composable
 private fun WaStatusPreviewDialog(
-    item: WaStatusItem,
-    isSavedTab: Boolean,
-    accentGreen: Color,
+    statuses: List<WaStatusItem>,
+    initialPage: Int,
+    savedTab: Boolean,
+    savingKey: String?,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onDelete: () -> Unit
+    onSave: (WaStatusItem) -> Unit,
+    onFrame: (WaStatusItem, Long) -> Unit,
+    onShare: (WaStatusItem) -> Unit,
+    onDelete: (WaStatusItem) -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = Color.White
-                )
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            if (window != null) {
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
             }
+            onDispose { }
         }
+        val pager = rememberPagerState(initialPage = initialPage) { statuses.size }
+        val index = pager.currentPage.coerceIn(statuses.indices)
+        val item = statuses[index]
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        val prefs = remember(context) { context.getSharedPreferences("wa_status_prefs", Context.MODE_PRIVATE) }
+        val favoriteKey = "favorite_${item.name}"
+        var favorite by remember(favoriteKey) { mutableStateOf(prefs.getBoolean(favoriteKey, false)) }
+        var menu by remember(item.key) { mutableStateOf(false) }
+        var confirmDelete by remember(item.key) { mutableStateOf(false) }
+        var details by remember(item.key) { mutableStateOf(false) }
+        var videoPosition by remember(item.key) { mutableStateOf(0L) }
+        val timestamp = statusTimestamp(item.lastModified)
+        val count = statuses.size
+        LaunchedEffect(item.key) { onSelect(item.key) }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (item.isVideo) {
-                AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setVideoURI(item.localFile?.let { Uri.fromFile(it) } ?: item.uri)
-                            val mc = MediaController(ctx)
-                            mc.setAnchorView(this)
-                            setMediaController(mc)
-                            setOnPreparedListener { mp ->
-                                mp.isLooping = true
-                                start()
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val compact = maxHeight < 490.dp
+            val short = maxHeight < 360.dp
+            key(item.key, item.lastModified) {
+                StatusArtwork(item, Modifier.fillMaxSize().blur(32.dp), backdrop = true)
+            }
+            Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Black, .14f to Color.Black, .32f to Color(0x8C000000),
+                .53f to Color(0x66000000), .68f to Color(0x99000000),
+                .81f to Color(0xFA000000), 1f to Color.Black
+            )))
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 60.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, appText(R.string.ap_back), tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                        Text("Status preview", color = Color.White, fontSize = 18.sp,
+                            lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(timestamp, color = Color(0xFF969699), fontSize = 12.sp,
+                            lineHeight = 16.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconToggleButton(checked = favorite, onCheckedChange = {
+                        favorite = it
+                        prefs.edit().putBoolean(favoriteKey, it).apply()
+                    }) {
+                        Icon(if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            "Favorite", Modifier.size(23.dp), tint = if (favorite) statusGreen else Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }) {
+                            Icon(Icons.Default.MoreVert, "More options", tint = Color.White)
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(appText(R.string.action_details)) },
+                                onClick = { menu = false; details = true })
+                            if (item.isVideo) {
+                                DropdownMenuItem(text = { Text("Save frame as image") },
+                                    enabled = savingKey == null,
+                                    onClick = { menu = false; onFrame(item, videoPosition) })
+                            }
+                            if (savedTab) {
+                                DropdownMenuItem(text = { Text(appText(R.string.action_delete)) },
+                                    enabled = savingKey == null,
+                                    onClick = { menu = false; confirmDelete = true })
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = (-16).dp)
-                )
-            } else {
-                AsyncImage(
-                    model = item.localFile ?: item.uri,
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .offset(y = (-16).dp)
-                )
+                    }
+                }
+                // Window the segments so even a large folder keeps legible progress markers.
+                val segments = minOf(count, 24)
+                val first = (index - segments / 2).coerceIn(0, count - segments)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 2.dp else 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (segments > 12) 2.dp else 5.dp)) {
+                    repeat(segments) { n ->
+                        Spacer(Modifier.weight(1f).height(4.dp).background(
+                            if (first + n == index) statusGreen else Color(0xFF636466), CircleShape))
+                    }
+                }
+                HorizontalPager(
+                    state = pager, key = { statuses[it].key },
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) { page ->
+                    val status = statuses[page]
+                    Box(Modifier.fillMaxSize().padding(4.dp),
+                        contentAlignment = BiasAlignment(0f, if (compact) 0f else .36f)) {
+                        if (status.isVideo && page == pager.settledPage) {
+                            StatusVideo(status, paused = menu || details || confirmDelete || pager.isScrollInProgress) {
+                                videoPosition = it
+                            }
+                        } else {
+                            StatusArtwork(status, Modifier.fillMaxSize(), backdrop = false)
+                        }
+                    }
+                }
+                Text("${index + 1} of $count", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    color = Color(0xFFC6C6C8), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                if (!short) {
+                    StatusStrip(statuses, index, compact) { target ->
+                        scope.launch {
+                            if (kotlin.math.abs(target - pager.currentPage) > 3) pager.scrollToPage(target)
+                            else pager.animateScrollToPage(target)
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
+                    top = if (compact) 6.dp else 40.dp, bottom = if (compact) 4.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val saved = savedTab || item.isSaved
+                    val saving = savingKey == item.key
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                        .background(statusGreen)
+                        .clickable(enabled = !saved && savingKey == null, role = Role.Button) { onSave(item) }
+                        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        if (saving) CircularProgressIndicator(Modifier.size(18.dp), color = Color.Black, strokeWidth = 2.dp)
+                        else Icon(if (saved) Icons.Default.CheckCircle else Icons.Default.Download,
+                            null, Modifier.size(23.dp), tint = Color.Black)
+                        Text(if (saving) "Saving…" else if (saved) "Saved" else appText(R.string.action_save),
+                            color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
+                        .background(Color(0xFF101011)).border(1.dp, Color(0xFF737373), CircleShape)
+                        .clickable(role = Role.Button) { onShare(item) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        Icon(Icons.Outlined.Share, null, Modifier.size(22.dp), tint = Color.White)
+                        Text(appText(R.string.action_share), color = Color.White, fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold)
+                    }
+                }
             }
         }
+        if (confirmDelete || details) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false; details = false },
+                title = { Text(if (confirmDelete) "Delete saved status?" else appText(R.string.action_details)) },
+                text = { Text(if (confirmDelete) item.name else "${item.name}\n$timestamp" +
+                    if (item.durationMs > 0) "\n${android.text.format.DateUtils.formatElapsedTime(item.durationMs / 1000)}" else "") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (confirmDelete) onDelete(item)
+                        confirmDelete = false
+                        details = false
+                    }) { Text(appText(if (confirmDelete) R.string.action_delete else R.string.ap_close)) }
+                },
+                dismissButton = {
+                    if (confirmDelete) TextButton(onClick = { confirmDelete = false }) {
+                        Text(appText(R.string.action_cancel))
+                    }
+                }
+            )
+        }
+    }
+}
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-                if (!item.isSaved && !isSavedTab) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(accentGreen)
-                            .clickable { onSave() }
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Download,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Save",
-                            color = Color.White,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+@Composable
+private fun statusTimestamp(millis: Long): String {
+    if (millis <= 0) return "Date unavailable"
+    val context = LocalContext.current
+    val date = java.util.Date(millis)
+    val day = when (java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()) {
+        java.time.LocalDate.now() -> "Today"
+        java.time.LocalDate.now().minusDays(1) -> "Yesterday"
+        else -> android.text.format.DateFormat.getMediumDateFormat(context).format(date)
+    }
+    return "$day, ${android.text.format.DateFormat.getTimeFormat(context).format(date)}"
+}
+
+@Composable
+private fun StatusStrip(
+    statuses: List<WaStatusItem>, index: Int, compact: Boolean, select: (Int) -> Unit
+) {
+    val strip = rememberLazyListState(initialFirstVisibleItemIndex = (index - 2).coerceAtLeast(0))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 22.dp)) {
+        val side = if (compact) 42.dp else (maxWidth * .153f).coerceIn(48.dp, 72.dp)
+        val gap = 6.dp
+        val visible = minOf(5, statuses.size)
+        val inset = ((maxWidth - side * visible - gap * (visible - 1)) / 2).coerceAtLeast(8.dp)
+        LaunchedEffect(index, statuses.size, side) {
+            val first = (index - visible / 2).coerceIn(0, statuses.size - visible)
+            if (kotlin.math.abs(first - strip.firstVisibleItemIndex) > 5) strip.scrollToItem(first)
+            else strip.animateScrollToItem(first)
+        }
+        LazyRow(state = strip, modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = inset),
+            horizontalArrangement = Arrangement.spacedBy(gap)) {
+            items(statuses.size, key = { statuses[it].key }) { i ->
+                val active = i == index
+                val shape = RoundedCornerShape(9.dp)
+                Box(Modifier.size(side, side * 1.04f).clip(shape)
+                    .border(if (active) 2.dp else .5.dp, if (active) statusGreen else Color.Gray, shape)
+                    .selectable(active, role = Role.Button) { select(i) }
+                    .padding(if (active) 3.dp else .5.dp).clip(RoundedCornerShape(7.dp))
+                    .background(Color(0xFF202123))) {
+                    StatusArtwork(statuses[i], Modifier.fillMaxSize(), backdrop = false, thumbnail = true)
+                    if (statuses[i].isVideo) Icon(Icons.Default.Videocam, "Video",
+                        Modifier.align(Alignment.BottomEnd).padding(3.dp).size(16.dp)
+                            .background(Color.Black.copy(alpha = .55f), CircleShape).padding(2.dp),
+                        tint = Color.White)
                 }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(amoledSurface(Color(0xFF1F242C)))
-                        .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(50))
-                        .clickable { onShare() }
-                        .padding(horizontal = 20.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusArtwork(
+    item: WaStatusItem, modifier: Modifier, backdrop: Boolean, thumbnail: Boolean = false
+) {
+    val context = LocalContext.current
+    var failed by remember(item.key, item.lastModified) { mutableStateOf(false) }
+    val model = if (item.isVideo) {
+        val frame by produceState<Bitmap?>(null, item.key, item.lastModified) {
+            value = withContext(Dispatchers.IO) { loadVideoThumb(context, item.uri, item.localFile) }
+            failed = value == null
+        }
+        frame
+    } else item.localFile ?: item.uri
+    if (failed) {
+        if (!backdrop) Box(modifier, contentAlignment = Alignment.Center) {
+            if (thumbnail) Icon(Icons.Default.Image, "Unavailable", tint = Color.Gray)
+            else Text("Status unavailable", color = Color.White)
+        }
+        return
+    }
+    if (model == null) return
+    val request = remember(model, item.lastModified, backdrop) {
+        coil.request.ImageRequest.Builder(context).data(model).apply {
+            if (backdrop) {
+                // A tiny filtered image also softens the backdrop before Android 12.
+                size(14, 28)
+                precision(coil.size.Precision.EXACT)
+            }
+        }.build()
+    }
+    var ratio by remember(item.key, item.lastModified) { mutableStateOf<Float?>(null) }
+    val full = !backdrop && !thumbnail
+    val bounds = ratio?.takeIf { full }?.let { Modifier.aspectRatio(it).clip(RoundedCornerShape(6.dp)) } ?: modifier
+    AsyncImage(request, if (backdrop) null else item.name, bounds,
+        contentScale = if (full) ContentScale.Fit else ContentScale.Crop,
+        onSuccess = { state ->
+            val drawable = state.result.drawable
+            if (full && drawable.intrinsicHeight > 0 && drawable.intrinsicWidth > 0) {
+                ratio = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight
+            }
+        },
+        onError = { failed = true })
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun StatusVideo(item: WaStatusItem, paused: Boolean, onPaused: (Long) -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var resumed by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var failed by remember(item.key) { mutableStateOf(false) }
+    var playing by remember(item.key) { mutableStateOf(true) }
+    var scrubPosition by remember(item.key) { mutableStateOf(0f) }
+    var ratio by remember(item.key) { mutableStateOf(16f / 9f) }
+    val player = remember(item.key) { ExoPlayer.Builder(context).build() }
+    DisposableEffect(player, owner) {
+        val observer = LifecycleEventObserver { source, _ ->
+            resumed = source.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!resumed) player.pause()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(player) {
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { failed = true }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+        })
+        player.repeatMode = Player.REPEAT_MODE_ONE
+        player.setMediaItem(MediaItem.fromUri(item.uri))
+        player.prepare()
+        onDispose { player.release() }
+    }
+    LaunchedEffect(player, resumed, paused, playing) {
+        player.playWhenReady = resumed && !paused && playing
+        if (!playing) scrubPosition = player.currentPosition.coerceAtLeast(0L).toFloat()
+        if (paused) onPaused(player.currentPosition.coerceAtLeast(0L))
+    }
+    if (failed) {
+        TextButton(onClick = { failed = false; player.prepare() }) {
+            Text("Video unavailable · Retry", color = Color.White)
+        }
+    } else {
+        Box(Modifier.aspectRatio(ratio).clip(RoundedCornerShape(6.dp))
+            .background(Color.Black).clickable(role = Role.Button,
+                onClickLabel = if (playing) "Pause" else "Play") { playing = !playing },
+            contentAlignment = Alignment.Center) {
+            AndroidView(factory = { ctx -> PlayerView(ctx).also { video ->
+                video.useController = false
+                video.isClickable = false
+                video.player = player
+            } }, modifier = Modifier.fillMaxSize(), onRelease = { it.player = null })
+            if (!playing) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(48.dp)
+                    .background(Color.Black.copy(alpha = .6f), CircleShape).padding(8.dp), tint = Color.White)
+                val duration = player.duration.takeIf { it > 0 } ?: item.durationMs
+                if (duration > 0) {
+                    Slider(
+                        value = scrubPosition.coerceIn(0f, duration.toFloat()),
+                        onValueChange = { scrubPosition = it },
+                        onValueChangeFinished = { player.seekTo(scrubPosition.toLong()) },
+                        valueRange = 0f..duration.toFloat(),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp),
+                        colors = SliderDefaults.colors(thumbColor = statusGreen, activeTrackColor = statusGreen)
                     )
-                    Text(
-                        text = "Share",
-                        color = Color.White,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
-                if (isSavedTab && item.localFile != null) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xFF2B1416))
-                            .border(BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.4f)), RoundedCornerShape(50))
-                            .clickable { onDelete() }
-                            .padding(horizontal = 18.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = null,
-                            tint = Color(0xFFF87171),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Delete",
-                            color = Color(0xFFF87171),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+            }
         }
     }
 }
@@ -1013,25 +1277,150 @@ private fun loadRecentStatuses(
     return true to items
 }
 
+// Publish only complete files so failed copies do not appear as saved statuses.
+private fun writeStatusFile(dir: File, name: String, write: (FileOutputStream) -> Unit): File {
+    require(name.isNotBlank() && File(name).name == name && name != "." && name != "..")
+    val pending = File.createTempFile(".status-", ".tmp", dir)
+    try {
+        FileOutputStream(pending).use(write)
+        check(pending.length() > 0)
+        val target = File(dir, name)
+        java.nio.file.Files.move(pending.toPath(), target.toPath())
+        return target
+    } finally {
+        pending.delete()
+    }
+}
+
 private fun saveStatusToDevice(context: Context, item: WaStatusItem): File? {
     return try {
         val base = getSavedStatusBaseDir(context)
         val sub = File(base, if (item.isVideo) "Videos" else "Images").apply {
             if (!exists()) mkdirs()
         }
-        val dest = File(sub, item.name)
-        if (item.localFile != null && item.localFile.exists()) {
-            item.localFile.copyTo(dest, overwrite = true)
-        } else {
-            context.contentResolver.openInputStream(item.uri)?.use { input ->
-                FileOutputStream(dest).use { output ->
-                    input.copyTo(output)
-                }
-            } ?: return null
+        val dest = writeStatusFile(sub, item.name) { output ->
+            val source = item.localFile?.inputStream() ?: context.contentResolver.openInputStream(item.uri)
+            checkNotNull(source).use { it.copyTo(output) }
         }
         MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), null, null)
         dest
     } catch (_: Exception) {
+        null
+    }
+}
+
+private fun saveVideoFrameAsImage(context: Context, item: WaStatusItem, positionMs: Long): File? {
+    val retriever = MediaMetadataRetriever()
+    var frame: Bitmap? = null
+    var upscaled: Bitmap? = null
+    return try {
+        val file = item.localFile
+        if (file != null && file.exists()) retriever.setDataSource(file.absolutePath)
+        else retriever.setDataSource(context, item.uri)
+
+        frame = retriever.getFrameAtTime(positionMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.getFrameAtTime(-1L)
+            ?: return null
+
+        upscaled = upscaleStatusBitmap(frame)
+        val outputBitmap = upscaled ?: frame
+
+        val base = getSavedStatusBaseDir(context)
+        val sub = File(base, "Images").apply {
+            if (!exists()) mkdirs()
+        }
+        val baseName = item.name.substringBeforeLast('.').ifBlank { "status_${System.currentTimeMillis()}" }
+        val dest = writeStatusFile(sub, baseName + "_" + System.currentTimeMillis() + ".jpg") { out ->
+            check(outputBitmap.compress(Bitmap.CompressFormat.JPEG, 100, out))
+        }
+        MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf("image/jpeg"), null)
+        dest
+    } catch (_: Exception) {
+        null
+    } finally {
+        if (upscaled != null && upscaled !== frame) {
+            try { upscaled.recycle() } catch (_: Exception) {}
+        }
+        try { frame?.recycle() } catch (_: Exception) {}
+        try { retriever.release() } catch (_: Exception) {}
+    }
+}
+
+private fun upscaleStatusBitmap(src: Bitmap): Bitmap? {
+    val srcW = src.width
+    val srcH = src.height
+    if (srcW <= 0 || srcH <= 0) return null
+    val maxDim = maxOf(srcW, srcH)
+    val scale = when {
+        maxDim < 1280 -> 2.0f
+        maxDim < 2160 -> (2560f / maxDim).coerceAtMost(2.0f)
+        else -> 1.0f
+    }
+    if (scale <= 1.01f) return null
+    val targetW = (srcW * scale).toInt().coerceAtLeast(srcW)
+    val targetH = (srcH * scale).toInt().coerceAtLeast(srcH)
+    return try {
+        val scaled = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(scaled)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        canvas.drawBitmap(src, Rect(0, 0, srcW, srcH), Rect(0, 0, targetW, targetH), paint)
+        val sharpened = sharpenStatusBitmap(scaled)
+        if (sharpened != null && sharpened !== scaled) {
+            scaled.recycle()
+            sharpened
+        } else {
+            scaled
+        }
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+}
+
+private fun sharpenStatusBitmap(src: Bitmap): Bitmap? {
+    val w = src.width
+    val h = src.height
+    if (w < 3 || h < 3) return null
+    return try {
+        val total = w * h
+        val pixels = IntArray(total)
+        val outPixels = IntArray(total)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        System.arraycopy(pixels, 0, outPixels, 0, total)
+        val strength = 0.22f
+        val centerWeight = 1f + 4f * strength
+        for (y in 1 until h - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                val c = pixels[idx]
+                val up = pixels[idx - w]
+                val down = pixels[idx + w]
+                val left = pixels[idx - 1]
+                val right = pixels[idx + 1]
+
+                val a = (c ushr 24) and 0xFF
+                val r = (((c ushr 16) and 0xFF) * centerWeight -
+                    (((up ushr 16) and 0xFF) + ((down ushr 16) and 0xFF) +
+                        ((left ushr 16) and 0xFF) + ((right ushr 16) and 0xFF)) * strength)
+                    .toInt().coerceIn(0, 255)
+                val g = (((c ushr 8) and 0xFF) * centerWeight -
+                    (((up ushr 8) and 0xFF) + ((down ushr 8) and 0xFF) +
+                        ((left ushr 8) and 0xFF) + ((right ushr 8) and 0xFF)) * strength)
+                    .toInt().coerceIn(0, 255)
+                val b = ((c and 0xFF) * centerWeight -
+                    ((up and 0xFF) + (down and 0xFF) +
+                        (left and 0xFF) + (right and 0xFF)) * strength)
+                    .toInt().coerceIn(0, 255)
+
+                outPixels[idx] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        result.setPixels(outPixels, 0, w, 0, 0, w, h)
+        result
+    } catch (_: OutOfMemoryError) {
         null
     }
 }
@@ -1067,7 +1456,11 @@ private fun loadVideoThumb(context: Context, uri: Uri, file: File?): Bitmap? {
     return try {
         if (file != null && file.exists()) retriever.setDataSource(file.absolutePath)
         else retriever.setDataSource(context, uri)
-        retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        if (Build.VERSION.SDK_INT >= 27) {
+            retriever.getScaledFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320)
+        } else {
+            retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        }
     } catch (_: Exception) {
         null
     } finally {

@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.library
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -41,7 +44,7 @@ import com.sumanonline.sumanmovies.data.models.StreamSource
 import com.sumanonline.sumanmovies.ui.theme.*
 import org.json.JSONObject
 
-private val inactiveTabColor = Color(0xFF878B9B)
+private val inactiveTabColor: Color @Composable get() = TextSecondary
 internal val libraryRed = Color(0xFFFF514B)
 
 @Composable
@@ -55,7 +58,7 @@ fun LibraryScreen(
     val state by viewModel.uiState.collectAsState()
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val favoritesScroll = rememberLazyListState()
     val downloadsScroll = rememberLazyListState()
     fun closeSearch() {
@@ -84,17 +87,17 @@ fun LibraryScreen(
                     placeholder = { Text("Search library") },
                     trailingIcon = { IconButton(onClick = ::closeSearch) { Icon(Icons.Default.Close, "Close search") } })
             } else {
-                Text("Library", Modifier.weight(1f).padding(start = 6.dp), color = TextPrimary,
+                Text(appText(R.string.ui_library), Modifier.weight(1f).padding(start = 6.dp), color = TextPrimary,
                     fontWeight = FontWeight.Bold, fontSize = 29.sp)
                 IconButton(onClick = { searching = true }) { Icon(Icons.Default.Search, "Search library", tint = TextPrimary) }
             }
-            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = TextPrimary) }
+            IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, appText(R.string.ui_settings), tint = TextPrimary) }
         }
         Row {
             LibraryTab.entries.forEach { tab ->
                 val selected = state.selectedTab == tab
                 Tab(selected, onClick = { viewModel.selectTab(tab) }, modifier = Modifier.weight(1f)) {
-                    Text(if (tab == LibraryTab.FAVORITES) "Favorites" else "Downloads",
+                    Text(if (tab == LibraryTab.FAVORITES) appText(R.string.ui_favorites) else appText(R.string.ui_downloads),
                         Modifier.padding(vertical = 12.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold,
                         color = if (selected) TextPrimary else inactiveTabColor)
                     Box(Modifier.fillMaxWidth().height(2.dp).background(if (selected) accent else Color.Transparent))
@@ -131,7 +134,7 @@ private fun DownloadList(
     state: LibraryUiState, query: String, scroll: LazyListState, viewModel: LibraryViewModel,
     play: (MediaItem, StreamSource, Int, Int) -> Unit
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     var filter by rememberSaveable { mutableStateOf("All") }
     var sort by rememberSaveable { mutableStateOf(SortOrder.NEWEST) }
     var menu by remember { mutableStateOf(false) }
@@ -182,7 +185,7 @@ private fun DownloadList(
                         Box(Modifier.heightIn(min = 48.dp).clickable { filter = name }, contentAlignment = Alignment.Center) {
                             Text(name, Modifier.clip(CircleShape).background(if (selected) accent else CardElevated)
                                 .padding(horizontal = 18.dp, vertical = 7.dp),
-                                color = if (selected) Color.Black else TextSecondary, fontSize = 14.sp)
+                                color = if (selected) accent.contrastInk else TextSecondary, fontSize = 14.sp)
                         }
                     }
                 }
@@ -214,9 +217,9 @@ private fun DownloadList(
     deleting?.let { file ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete download?") },
             text = { Text("Remove “" + file.title + "” from this device?") },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(appText(R.string.action_cancel)) } },
             confirmButton = { TextButton(onClick = { viewModel.deleteDownload(file); deleting = null }) {
-                Text("Delete", color = libraryRed)
+                Text(appText(R.string.action_delete), color = libraryRed)
             } })
     }
 }
@@ -226,7 +229,7 @@ private fun StorageCard(used: Long) {
     val context = LocalContext.current
     val prefs = SumanMoviesApp.get().preferencesManager
     val autoDelete by prefs.autoDeleteWatchedDownloads.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val free by produceState<Long?>(null, context) {
         while (true) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -251,7 +254,7 @@ private fun StorageCard(used: Long) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Auto-delete watched episodes", Modifier.weight(1f), color = TextPrimary, fontSize = 14.sp)
             Switch(checked = autoDelete, onCheckedChange = prefs::setAutoDeleteWatchedDownloads,
-                colors = SwitchDefaults.colors(checkedTrackColor = accent))
+                colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = accent.contrastInk))
         }
     }
 }
@@ -259,7 +262,7 @@ private fun StorageCard(used: Long) {
 @Composable
 private fun ActiveDownloadItem(row: DownloadRow, vm: LibraryViewModel, delete: () -> Unit) {
     val file = row.file
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val processing = row.status == "FETCHING_PLAYLIST" || row.status == "MERGING"
     val pause = processing || row.status == "DOWNLOADING"
     val description = remember(file, row.audio, row.format, processing, row.totalSegments > 0) {

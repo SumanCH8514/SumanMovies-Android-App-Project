@@ -7,8 +7,13 @@ MovieBox-Tui/
 **/.wrangler/
 **/dist/
 **/.dev.vars
+**/.dev.vars.*
 **/.env
 **/.env.*
+**/*service-account*.json
+**/*firebase-adminsdk*.json
+**/*.secret
+**/secrets.json
 
 # Android / Gradle / Build
 **/.gradle/

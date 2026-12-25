@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.about
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -72,7 +74,7 @@ fun AboutProjectScreen(
     onCheckForUpdates: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val context = LocalContext.current
 
     var showChangelogDialog by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -428,7 +430,7 @@ fun AboutProjectScreen(
                     onClick = { showLicensesDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
                 ) {
-                    Text("Close", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(appText(R.string.ap_close), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = CardElevated,
@@ -464,7 +466,7 @@ fun AboutProjectScreen(
                     onClick = { showDisclaimerDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
                 ) {
-                    Text("Understood", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Understood", color = accent.contrastInk, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = CardElevated,

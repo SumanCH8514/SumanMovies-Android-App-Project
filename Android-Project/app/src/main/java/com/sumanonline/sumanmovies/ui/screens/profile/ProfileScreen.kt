@@ -1,11 +1,10 @@
 package com.sumanonline.sumanmovies.ui.screens.profile
 
-import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -14,37 +13,46 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,47 +62,51 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.sumanonline.sumanmovies.BuildConfig
-import com.sumanonline.sumanmovies.ui.theme.BorderDark
-import com.sumanonline.sumanmovies.ui.theme.CardDark
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.SumanMoviesApp
+import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
+import com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog
 import com.sumanonline.sumanmovies.ui.theme.CardElevated
 import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
 import com.sumanonline.sumanmovies.ui.theme.TextMuted
 import com.sumanonline.sumanmovies.ui.theme.TextPrimary
 import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import com.sumanonline.sumanmovies.ui.theme.appText
 
 @Composable
 fun ProfileScreen(
@@ -111,17 +123,20 @@ fun ProfileScreen(
     onNavigateTrackerSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
-    val themeName = if (com.sumanonline.sumanmovies.ui.theme.LocalAmoledBlack.current) {
-        "AMOLED Black"
-    } else {
-        state.appearanceMode.name.lowercase().replaceFirstChar { it.uppercase() }
-    }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val topPadding = statusBarHeight + 8.dp
-
+    val app = context.applicationContext as SumanMoviesApp
+    val aniList by app.aniListAuthManager.accountState.collectAsStateWithLifecycle()
+    val dark = LocalThemeIsDark.current
+    val accent = LocalAppAccent.current.adaptive
+    val colors = ProfileColors(
+        accent = accent,
+        ink = if (dark) Color.White else Color(0xFF15171B),
+        muted = if (dark) Color(0xFFCECDD0) else Color(0xFF535863),
+        line = if (dark) Color(0xFF39393B) else Color(0xFFD6D9DE),
+        panel = if (dark) Color(0xFF0D0D0E) else Color.White,
+        action = if (dark) Color(0xFF1D1C1F) else Color(0xFFF1F3F5)
+    )
     LaunchedEffect(state.userToastMessage) {
         state.userToastMessage?.let { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -129,600 +144,136 @@ fun ProfileScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(top = topPadding)
-            .padding(horizontal = 16.dp)
+    Box(
+        modifier.fillMaxSize()
+            .background(if (dark) Color.Black else MaterialTheme.colorScheme.background)
+            .drawWithCache {
+                val glow = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = if (dark) .22f else .15f), Color.Transparent),
+                    center = Offset(size.width * .76f, 66.dp.toPx()),
+                    radius = 106.dp.toPx()
+                )
+                onDrawBehind { drawRect(glow) }
+            }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
     ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Profile",
-                    color = TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(accent.copy(alpha = 0.15f))
-                        .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "v${BuildConfig.VERSION_NAME}",
-                        color = accent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        Column(
+            Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp)
+                .fillMaxSize().padding(horizontal = 14.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(appText(R.string.ui_profile), Modifier.weight(1f).semantics { heading() },
+                    color = colors.ink, fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+                val badge = RoundedCornerShape(6.dp)
+                Text("v" + BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V"),
+                    modifier = Modifier.clip(badge).background(accent.copy(alpha = .10f))
+                        .border(.7.dp, accent.copy(alpha = .80f), badge)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    color = if (dark || accent.luminance() < .35f) accent else colors.ink,
+                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CardElevated)
-                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp)
             ) {
-                if (state.isSignedIn) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(accent, accent.copy(alpha = 0.75f))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = state.avatarLetter,
-                                color = Color.White,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            if (!state.photoUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = state.photoUrl,
-                                    contentDescription = state.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = state.name,
-                                color = TextPrimary,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!state.email.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(1.dp))
-                                Text(
-                                    text = state.email!!,
-                                    color = TextMuted,
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val dotColor = when {
-                                    state.syncError != null -> Color(0xFFEF4444)
-                                    state.isSyncing -> accent
-                                    else -> Color(0xFF10B981)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                val syncSuffix = if (state.lastSyncedAt > 0L && !state.isSyncing) {
-                                    " • ${DateUtils.getRelativeTimeSpanString(state.lastSyncedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}"
-                                } else {
-                                    ""
-                                }
-                                Text(
-                                    text = "${state.statusBadge}$syncSuffix",
-                                    color = TextSecondary,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = { viewModel.setShowEditNameDialog(true) },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(CardDark)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Edit Profile Name",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(BorderDark)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.syncNow() },
-                            enabled = !state.isSyncing && !state.isAuthLoading,
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                        ) {
-                            if (state.isSyncing) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (state.syncError == null) Icons.Default.CloudDone else Icons.Default.Sync,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (state.isSyncing) "Syncing..." else "Sync Now",
-                                color = accent,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = { viewModel.setShowSignOutDialog(true) },
-                            enabled = !state.isAuthLoading,
-                            border = BorderStroke(1.dp, BorderDark),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = null,
-                                tint = TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Sign Out",
-                                color = TextSecondary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    val otherDevicesCount = state.linkedDevices.count { it.deviceId != state.currentDeviceId }
-                    OutlinedButton(
-                        onClick = {
-                            if (otherDevicesCount > 0) {
-                                onNavigateLinkedDevices()
-                            } else {
-                                viewModel.openLinkTvDialog()
-                            }
-                        },
-                        enabled = !state.isAuthLoading,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Tv,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (otherDevicesCount > 0) {
-                                "View Linked Devices ($otherDevicesCount)"
-                            } else {
-                                "Link Android TV (QR / Code)"
-                            },
-                            color = accent,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(CardDark)
-                                .border(1.dp, BorderDark, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Sign in to SumanMovies",
-                                color = TextPrimary,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = "Sync watchlist, watch history & preferences across devices",
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CardDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-                            .clickable(enabled = !state.isAuthLoading) {
-                                viewModel.signInWithGoogle(context)
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (state.isAuthLoading) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                GoogleGLogo(modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = if (state.isAuthLoading) "Signing in..." else "Continue with Google",
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Browsing as guest • Activity is saved locally on this device",
-                        color = TextMuted,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ProfileStatCard(
-                    icon = Icons.Default.Bookmark,
-                    count = state.bookmarksCount,
-                    label = "Watchlist",
-                    accentColor = accent,
-                    onClick = onNavigateBookmarks,
-                    modifier = Modifier.weight(1f)
-                )
-
-                ProfileStatCard(
-                    icon = Icons.Default.History,
-                    count = state.historyCount,
-                    label = "History",
-                    accentColor = Color(0xFFF59E0B),
-                    onClick = onNavigateHistory,
-                    modifier = Modifier.weight(1f)
-                )
-
-                ProfileStatCard(
-                    icon = Icons.Default.FileDownload,
-                    count = state.downloadsCount,
-                    label = "Downloads",
-                    accentColor = Color(0xFF10B981),
-                    onClick = onNavigateDownloads,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "TRACKER",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardElevated)
-                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-            ) {
-                ProfileListItem(
-                    icon = Icons.Default.Bookmark,
-                    title = "Movie, Series, Anime",
-                    subtitle = "Track what you watch, plan & finish with episode progress, ratings and stats",
-                    subtitleMarquee = true,
-                    accentColor = accent,
-                    onClick = { onNavigateTracker?.invoke() }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(BorderDark)
-                )
-
-                ProfileListItem(
-                    icon = Icons.Default.Sync,
-                    title = "Connected Accounts · AniList",
-                    subtitle = "Sync your anime library & tracking settings",
-                    onClick = { onNavigateTrackerSettings?.invoke() }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "MEDIA DOWNLOADER TOOLS",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardElevated)
-                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-            ) {
-                ProfileListItem(
-                    icon = Icons.Default.FileDownload,
-                    title = "Social and All Media Downloader",
-                    subtitle = "Facebook, YouTube, Instagram, Twitter/X, Spotify, LinkedIn, WhatsApp Status & more",
-                    subtitleMarquee = true,
-                    onClick = {
-                        if (onNavigateMediaDownloader != null) {
-                            onNavigateMediaDownloader()
+                item(key = "account") {
+                    ProfilePanel(colors, account = true) {
+                        if (state.isSignedIn) {
+                            MemberCard(state, colors, viewModel, onNavigateLinkedDevices)
                         } else {
-                            Toast.makeText(context, "Social and All Media Downloader coming soon", Toast.LENGTH_SHORT).show()
+                            GuestCard(state.isAuthLoading, colors) { viewModel.signInWithGoogle(context) }
                         }
                     }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "APP PREFERENCES",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardElevated)
-                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-            ) {
-                ProfileListItem(
-                    icon = Icons.Default.Palette,
-                    title = "App Customization",
-                    subtitle = "Theme ($themeName), Accent (${state.selectedAccent.displayName})",
-                    onClick = onNavigateCustomization
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(BorderDark)
-                )
-
-                ProfileListItem(
-                    icon = Icons.Default.Settings,
-                    title = "Settings",
-                    subtitle = "Playback, Storage & Cache",
-                    onClick = onNavigateSettings
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-
-            Text(
-                text = "UPDATES & SYSTEM",
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardElevated)
-                    .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-            ) {
-                ProfileListItem(
-                    icon = Icons.Default.Refresh,
-                    title = "Check for Updates",
-                    subtitle = if (state.isCheckingForUpdates) "Checking GitHub for new releases..." else "Version ${BuildConfig.VERSION_NAME} • Tap to check GitHub releases",
-                    isLoading = state.isCheckingForUpdates,
-                    accentColor = accent,
-                    onClick = {
-                        if (!state.isCheckingForUpdates) {
-                            viewModel.checkForUpdates(BuildConfig.VERSION_NAME)
+                }
+                item(key = "activity") {
+                    Spacer(Modifier.height(12.dp))
+                    ProfilePanel(colors) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            ProfileStat(colors, Icons.Default.Bookmark, state.bookmarksCount, "Watchlist", onNavigateBookmarks)
+                            Spacer(Modifier.width(.6.dp).height(40.dp).background(colors.line))
+                            ProfileStat(colors, Icons.Default.History, state.historyCount, "History", onNavigateHistory)
+                            Spacer(Modifier.width(.6.dp).height(40.dp).background(colors.line))
+                            ProfileStat(colors, Icons.Default.FileDownload, state.downloadsCount,
+                                appText(R.string.ui_downloads), onNavigateDownloads)
                         }
                     }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(BorderDark)
-                )
-
-                ProfileListItem(
-                    icon = Icons.Default.Info,
-                    title = "About Project",
-                    subtitle = "Version, architecture, licenses & legal",
-                    accentColor = accent,
-                    onClick = onNavigateAbout
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(BorderDark)
-                )
-
-                ProfileListItem(
-                    icon = Icons.Default.Public,
-                    title = "Visit website",
-                    subtitle = "https://v1.cinema.sumanonline.com/",
-                    onClick = {
-                        val browserIntent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("https://v1.cinema.sumanonline.com/")
-                        )
-                        context.startActivity(browserIntent)
+                }
+                item(key = "tools") {
+                    ProfileHeading("Tracking & tools", colors)
+                    ProfilePanel(colors) {
+                        ProfileOption(colors, Icons.Outlined.BookmarkBorder, "Watch tracker",
+                            onNavigateTracker, subtitle = "Movies, series & anime")
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Default.Refresh, "Connected accounts",
+                            onNavigateTrackerSettings, accessory = {
+                                Text("AL", color = Color(0xFF28ABF4), fontWeight = FontWeight.Black,
+                                    fontSize = 13.sp, letterSpacing = (-1).sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("AniList", color = colors.muted, fontSize = 12.5.sp)
+                                if (aniList.connected) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Default.CloudDone, "AniList connected", Modifier.size(12.dp),
+                                        tint = Color(0xFF25C884))
+                                }
+                            })
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Default.FileDownload, "Media downloader",
+                            onNavigateMediaDownloader, subtitle = "Social media & WhatsApp status")
                     }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            BrandFooterWatermark()
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 90.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "SumanMovies • Version ${BuildConfig.VERSION_NAME} (Official Build)",
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "A SumanOnline Project",
-                    color = TextMuted.copy(alpha = 0.7f),
-                    fontSize = 11.sp
-                )
+                }
+                item(key = "preferences") {
+                    ProfileHeading("Preferences", colors)
+                    ProfilePanel(colors) {
+                        ProfileOption(colors, Icons.Outlined.Palette, appText(R.string.ap_title), onNavigateCustomization,
+                            accessory = {
+                                Spacer(Modifier.size(16.dp).background(accent, CircleShape)
+                                    .border(.5.dp, colors.line, CircleShape))
+                            })
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Default.Settings, appText(R.string.ui_settings), onNavigateSettings)
+                    }
+                }
+                item(key = "support") {
+                    ProfileHeading("App & support", colors)
+                    ProfilePanel(colors) {
+                        ProfileOption(colors, Icons.Default.Refresh, "Check for updates",
+                            { viewModel.checkForUpdates(BuildConfig.VERSION_NAME) }, busy = state.isCheckingForUpdates)
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Outlined.Info, "About project", onNavigateAbout)
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.AutoMirrored.Filled.OpenInNew, "Visit website", {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://v1.cinema.sumanonline.com/"))
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
+                            }
+                        })
+                    }
+                }
+                item(key = "brand_footer") {
+                    BrandFooterWatermark(horizontalPadding = 4.dp)
+                    Text(
+                        text = "${appText(R.string.app_name)} • v${BuildConfig.VERSION_NAME} • Build ${BuildConfig.VERSION_CODE}",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        color = colors.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
             }
         }
     }
 
     if (state.showLinkTvDialog) {
-        LinkTvDialog(viewModel = viewModel, state = state, accent = accent)
+        LinkTvDialog(viewModel, state)
     }
 
     if (state.showSignOutDialog) {
-        var keepLocalActivity by remember { mutableStateOf(true) }
+        var keepLocalActivity by rememberSaveable { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { viewModel.setShowSignOutDialog(false) },
             title = {
@@ -754,6 +305,7 @@ fun ProfileScreen(
                             onCheckedChange = { keepLocalActivity = it },
                             colors = CheckboxDefaults.colors(
                                 checkedColor = accent,
+                                checkmarkColor = accent.contrastInk,
                                 uncheckedColor = TextMuted
                             )
                         )
@@ -769,7 +321,7 @@ fun ProfileScreen(
             confirmButton = {
                 Button(
                     onClick = { viewModel.signOut(keepLocalActivity) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBD2438))
                 ) {
                     Text("Sign Out", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -778,7 +330,7 @@ fun ProfileScreen(
                 TextButton(
                     onClick = { viewModel.setShowSignOutDialog(false) }
                 ) {
-                    Text("Cancel", color = TextSecondary)
+                    Text(appText(R.string.action_cancel), color = TextSecondary)
                 }
             },
             containerColor = CardElevated,
@@ -823,7 +375,7 @@ fun ProfileScreen(
                     onClick = { viewModel.dismissUpdateDialog() },
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
                 ) {
-                    Text("OK", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("OK", color = accent.contrastInk, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = CardElevated,
@@ -833,61 +385,10 @@ fun ProfileScreen(
     }
 
     if (state.showEditNameDialog && state.isSignedIn) {
-        var tempName by remember(state.name) { mutableStateOf(state.name) }
-        val isNameValid = tempName.trim().isNotBlank()
-        AlertDialog(
-            onDismissRequest = { viewModel.setShowEditNameDialog(false) },
-            title = {
-                Text(
-                    text = "Edit Profile Name",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Enter your display name:",
-                        color = TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = tempName,
-                        onValueChange = { tempName = it },
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = accent,
-                            unfocusedIndicatorColor = BorderDark
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.setUserName(tempName) },
-                    enabled = isNameValid,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) {
-                    Text("Save", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { viewModel.setShowEditNameDialog(false) }
-                ) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            },
-            containerColor = CardElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary
+        EditProfileNameDialog(
+            name = state.name,
+            dismiss = { viewModel.setShowEditNameDialog(false) },
+            save = viewModel::setUserName
         )
     }
 }
@@ -946,270 +447,236 @@ private fun GoogleGLogo(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun ProfileStatCard(
-    icon: ImageVector,
-    count: Int,
-    label: String,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private data class ProfileColors(
+    val accent: Color, val ink: Color, val muted: Color,
+    val line: Color, val panel: Color, val action: Color
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardElevated)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = count.toString(),
-                color = TextPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
-            )
-            Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = label,
-                color = TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
+    val onAccent: Color get() = accent.contrastInk
 }
 
 @Composable
-private fun ProfileListItem(
+private fun ProfilePanel(
+    colors: ProfileColors,
+    account: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(if (account) 18.dp else 16.dp)
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(shape)
+            .background(colors.panel.copy(alpha = if (account) .68f else .98f))
+            .border(.7.dp, colors.line, shape),
+        content = content
+    )
+}
+
+@Composable
+private fun ProfileHeading(title: String, colors: ProfileColors) {
+    Text(title, Modifier.padding(start = 4.dp, top = 20.dp, bottom = 10.dp).semantics { heading() },
+        color = colors.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+}
+
+@Composable
+private fun ProfileRule(colors: ProfileColors) {
+    Spacer(Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(.5.dp).background(colors.line))
+}
+
+@Composable
+private fun ProfileOption(
+    colors: ProfileColors,
     icon: ImageVector,
     title: String,
-    subtitle: String,
-    isLoading: Boolean = false,
-    accentColor: Color = Color.White,
-    subtitleMarquee: Boolean = false,
-    onClick: () -> Unit
+    onClick: (() -> Unit)?,
+    subtitle: String? = null,
+    busy: Boolean = false,
+    accessory: @Composable () -> Unit = {}
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (subtitle == null) 54.dp else 64.dp)
+            .clickable(enabled = onClick != null && !busy, role = Role.Button) { onClick?.invoke() }
+            .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = TextPrimary,
-            modifier = Modifier.size(22.dp)
-        )
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                color = TextMuted,
-                fontSize = 12.sp,
-                maxLines = if (subtitleMarquee) 1 else Int.MAX_VALUE,
-                modifier = if (subtitleMarquee) {
-                    Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        initialDelayMillis = 800
-                    )
-                } else {
-                    Modifier
-                }
-            )
+        Icon(icon, null, Modifier.size(22.dp), tint = colors.ink)
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 4.dp)) {
+            Text(title, color = colors.ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) Text(subtitle, color = colors.muted, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
+        accessory()
+        Spacer(Modifier.width(12.dp))
+        if (busy) CircularProgressIndicator(Modifier.size(15.dp), color = colors.accent, strokeWidth = 2.dp)
+        else Icon(Icons.Default.ChevronRight, null, Modifier.size(20.dp), tint = colors.muted)
+    }
+}
 
-        if (isLoading) {
-            CircularProgressIndicator(
-                color = accentColor,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp)
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = null,
-                tint = TextMuted,
-                modifier = Modifier.size(20.dp)
-            )
+@Composable
+private fun RowScope.ProfileStat(
+    colors: ProfileColors, icon: ImageVector, count: Int, label: String, onClick: () -> Unit
+) {
+    Column(
+        Modifier.weight(1f).heightIn(min = 76.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(22.dp), tint = colors.accent)
+            Spacer(Modifier.width(6.dp))
+            Text(count.toString(), color = colors.ink, fontSize = 19.sp, lineHeight = 24.sp,
+                fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = colors.muted, fontSize = 13.sp, lineHeight = 17.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
+private fun GuestCard(loading: Boolean, colors: ProfileColors, onSignIn: () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 198.dp).padding(horizontal = 15.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(62.dp).border(1.dp, colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Person, null, Modifier.size(36.dp), tint = colors.accent)
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Sign in to SumanMovies", color = colors.ink, fontWeight = FontWeight.ExtraBold,
+                    fontSize = 17.sp, lineHeight = 22.sp)
+                Spacer(Modifier.height(3.dp))
+                Text("Sync your watchlist and history across devices.", color = colors.muted,
+                    fontSize = 13.5.sp, lineHeight = 18.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val shape = RoundedCornerShape(12.dp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(Color(0xFFF8F8F9))
+            .border(.5.dp, Color(0xFFDADCE0), shape)
+            .clickable(enabled = !loading, role = Role.Button, onClick = onSignIn).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+            else GoogleGLogo(Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(if (loading) "Signing in…" else "Continue with Google", color = Color.Black,
+                fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Smartphone, null, Modifier.size(16.dp), tint = colors.muted)
+            Spacer(Modifier.width(7.dp))
+            Text("Guest activity stays on this device.", color = colors.muted, fontSize = 12.5.sp, lineHeight = 17.sp)
         }
     }
 }
 
 @Composable
-internal fun LinkTvDialog(
-    viewModel: ProfileViewModel,
-    state: ProfileUiState,
-    accent: Color
+private fun MemberCard(
+    state: ProfileUiState, colors: ProfileColors, viewModel: ProfileViewModel, devices: () -> Unit
 ) {
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = { viewModel.dismissLinkTvDialog() },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Tv,
-                    contentDescription = null,
-                    tint = accent
-                )
-                Text(
-                    text = "Link Android TV",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = TextPrimary
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Scan the QR code displayed on your Android TV or enter the 6-character pairing code.",
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
-
-                Button(
-                    onClick = {
-                        val options = GmsBarcodeScannerOptions.Builder()
-                            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                            .enableAutoZoom()
-                            .build()
-                        GmsBarcodeScanning.getClient(context, options)
-                            .startScan()
-                            .addOnSuccessListener { barcode ->
-                                val raw = barcode.rawValue
-                                if (!raw.isNullOrBlank()) {
-                                    viewModel.onTvQrScanned(raw)
-                                }
-                            }
-                            .addOnFailureListener {
-                                Toast.makeText(
-                                    context,
-                                    "QR scanner unavailable. Enter the 6-character code below.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                    },
-                    enabled = !state.isTvPairingLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCodeScanner,
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Scan TV QR Code",
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-
-                OutlinedTextField(
-                    value = state.tvPairingCode,
-                    onValueChange = { viewModel.onTvPairingCodeChange(it) },
-                    label = { Text("6-Character Code") },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = CardDark,
-                        unfocusedContainerColor = CardDark,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedIndicatorColor = accent,
-                        unfocusedIndicatorColor = BorderDark,
-                        focusedLabelColor = accent,
-                        unfocusedLabelColor = TextMuted
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (state.tvPairingDeviceName != null) {
-                    Text(
-                        text = "Ready to sign in on ${state.tvPairingDeviceName}",
-                        color = accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                state.tvPairingError?.let { err ->
-                    Text(
-                        text = err,
-                        color = Color(0xFFEF4444),
-                        fontSize = 12.sp
-                    )
+    Column(Modifier.fillMaxWidth().heightIn(min = 198.dp)
+        .padding(start = 13.dp, end = 13.dp, top = 15.dp, bottom = 14.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(66.dp).clip(CircleShape).background(colors.accent.copy(alpha = .14f))
+                .border(1.2.dp, colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                Text(state.avatarLetter, color = colors.ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                if (!state.photoUrl.isNullOrBlank()) {
+                    AsyncImage(model = state.photoUrl, contentDescription = null,
+                        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
-        },
-        confirmButton = {
-            if (state.tvPairingDeviceName != null || state.tvPairingSessionId != null) {
-                Button(
-                    onClick = { viewModel.approveTvPairing() },
-                    enabled = !state.isTvPairingLoading,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) {
-                    Text(
-                        text = if (state.isTvPairingLoading) "Approving..." else "Approve Sign-In",
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold
-                    )
+            Column(Modifier.weight(1f).padding(start = 15.dp)) {
+                Text(state.name, color = colors.ink, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp,
+                    lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                state.email?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, Modifier.padding(top = 2.dp).basicMarquee(), color = colors.muted,
+                        fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
                 }
-            } else {
-                Button(
-                    onClick = { viewModel.lookupTvPairingByCode() },
-                    enabled = !state.isTvPairingLoading && state.tvPairingCode.length == 6,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) {
-                    Text(
-                        text = if (state.isTvPairingLoading) "Checking..." else "Verify Code",
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Spacer(Modifier.height(5.dp))
+                SyncStatus(state, colors)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = { viewModel.dismissLinkTvDialog() }) {
-                Text("Cancel", color = TextSecondary)
+            IconButton(onClick = { viewModel.setShowEditNameDialog(true) }, enabled = !state.isAuthLoading,
+                modifier = Modifier.size(48.dp).align(Alignment.Top)) {
+                Icon(Icons.Default.Edit, "Edit profile name", Modifier.size(20.dp), tint = colors.ink)
             }
-        },
-        containerColor = CardElevated,
-        shape = RoundedCornerShape(18.dp)
-    )
+        }
+        Spacer(Modifier.height(10.dp))
+        val shape = RoundedCornerShape(12.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1.05f).heightIn(min = 48.dp).clip(shape)
+                .background(Brush.verticalGradient(listOf(lerp(colors.accent, colors.onAccent, .05f), colors.accent)))
+                .clickable(enabled = !state.isSyncing && !state.isAuthLoading, role = Role.Button) { viewModel.syncNow() }
+                .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                if (state.isSyncing) CircularProgressIndicator(Modifier.size(15.dp), color = colors.onAccent, strokeWidth = 2.dp)
+                else Icon(Icons.Default.Sync, null, Modifier.size(20.dp), tint = colors.onAccent)
+                Spacer(Modifier.width(7.dp))
+                Text(if (state.isSyncing) "Syncing…" else "Sync now", color = colors.onAccent,
+                    fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
+                .background(Brush.verticalGradient(listOf(lerp(colors.action, Color.White, .07f), colors.action)))
+                .border(.7.dp, colors.muted.copy(alpha = .35f), shape)
+                .clickable(enabled = !state.isAuthLoading, role = Role.Button) { viewModel.setShowSignOutDialog(true) }
+                .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.AutoMirrored.Filled.Logout, null, Modifier.size(20.dp), tint = colors.ink)
+                Spacer(Modifier.width(7.dp))
+                Text("Sign out", color = colors.ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        val linked = state.linkedDevices.count { it.deviceId != state.currentDeviceId }
+        Row(Modifier.fillMaxWidth().clip(shape).background(colors.panel.copy(alpha = .75f))
+            .border(.7.dp, colors.muted.copy(alpha = .35f), shape), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                .clickable(enabled = !state.isAuthLoading, role = Role.Button) {
+                    if (linked > 0) devices() else viewModel.openLinkTvDialog()
+                }.padding(start = 16.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Tv, null, Modifier.size(20.dp), tint = colors.accent)
+                Spacer(Modifier.width(8.dp))
+                Text(if (linked > 0) "Linked devices ($linked)" else "Link Android TV",
+                    color = colors.ink, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.width(.7.dp).height(24.dp).background(colors.muted))
+            Box(Modifier.size(52.dp, 48.dp).clickable(enabled = !state.isAuthLoading, role = Role.Button) {
+                viewModel.openLinkTvDialog()
+            }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.QrCode, "Link Android TV by QR or code", Modifier.size(22.dp), tint = colors.accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SyncStatus(state: ProfileUiState, colors: ProfileColors) {
+    val synced = state.lastSyncedAt
+    var now by remember(synced) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(synced, state.isSyncing, state.syncError) {
+        if (synced > 0 && !state.isSyncing && state.syncError == null) {
+            while (true) {
+                now = System.currentTimeMillis()
+                kotlinx.coroutines.delay(DateUtils.MINUTE_IN_MILLIS)
+            }
+        }
+    }
+    val status = when {
+        state.isSyncing -> "Syncing…"
+        state.syncError != null -> "Sync paused"
+        synced <= 0 -> "Ready to sync"
+        now - synced < DateUtils.MINUTE_IN_MILLIS -> "Synced just now"
+        else -> "Synced " + DateUtils.getRelativeTimeSpanString(synced, now,
+            DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val complete = synced > 0 && !state.isSyncing && state.syncError == null
+        Icon(if (complete) Icons.Default.CloudDone else Icons.Default.Sync, null, Modifier.size(20.dp),
+            tint = when {
+                complete -> Color(0xFF25D68A)
+                state.syncError != null -> MaterialTheme.colorScheme.error
+                else -> colors.accent
+            })
+        Spacer(Modifier.width(7.dp))
+        Text(status, color = colors.muted, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2,
+            overflow = TextOverflow.Ellipsis)
+    }
 }

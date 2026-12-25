@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.japanjav
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,7 +94,7 @@ fun JapanJavScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val gridState = rememberLazyGridState()
@@ -279,7 +282,7 @@ fun JapanJavScreen(
                     ) {
                         Text(
                             text = "Home",
-                            color = if (isHomeSelected) Color.Black else TextPrimary,
+                            color = if (isHomeSelected) accent.contrastInk else TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -307,7 +310,7 @@ fun JapanJavScreen(
                                 } else {
                                     group.label
                                 },
-                                color = if (isSelected) Color.Black else TextPrimary,
+                                color = if (isSelected) accent.contrastInk else TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -318,7 +321,7 @@ fun JapanJavScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = if (isSelected) Color.Black else TextSecondary,
+                                    tint = if (isSelected) accent.contrastInk else TextSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -382,10 +385,10 @@ fun JapanJavScreen(
                                         onClick = { viewModel.loadHomeSections() },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = accent,
-                                            contentColor = Color.Black
+                                            contentColor = accent.contrastInk
                                         )
                                     ) {
-                                        Text("Retry", fontWeight = FontWeight.Bold)
+                                        Text(appText(R.string.action_retry), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -430,7 +433,7 @@ fun JapanJavScreen(
                                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                             ) {
                                                 Text(
-                                                    text = "See All",
+                                                    text = appText(R.string.ui_see),
                                                     color = accent,
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.SemiBold
@@ -572,10 +575,10 @@ fun JapanJavScreen(
                                 onClick = { viewModel.retry() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = Color.Black
+                                    contentColor = accent.contrastInk
                                 )
                             ) {
-                                Text("Retry", fontWeight = FontWeight.Bold)
+                                Text(appText(R.string.action_retry), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -755,7 +758,7 @@ fun JapanJavScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = null,
-                                                tint = Color.Black,
+                                                tint = accent.contrastInk,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                         }

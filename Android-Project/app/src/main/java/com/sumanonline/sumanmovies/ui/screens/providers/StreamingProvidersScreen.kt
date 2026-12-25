@@ -1,6 +1,11 @@
 package com.sumanonline.sumanmovies.ui.screens.providers
 
-import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
+import com.sumanonline.sumanmovies.ui.theme.CardElevated
+import com.sumanonline.sumanmovies.ui.theme.CardDark
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
 
 import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
 import android.provider.Settings
@@ -148,7 +153,7 @@ fun StreamingProvidersScreen(
             false
         }
     }
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val uiEaseOut = remember { CubicBezierEasing(0.23f, 1f, 0.32f, 1f) }
@@ -458,7 +463,7 @@ fun StreamingProvidersScreen(
     }
 
     val searchBorderColor by animateColorAsState(
-        targetValue = if (isSearchFocused) accent.copy(alpha = 0.65f) else Color(0xFF282830),
+        targetValue = if (isSearchFocused) accent.copy(alpha = 0.65f) else BorderDark,
         animationSpec = tween(180, easing = uiEaseOut),
         label = "searchBorderColor"
     )
@@ -498,7 +503,7 @@ fun StreamingProvidersScreen(
                         }
                     }
                     Text(
-                        text = "Streaming providers",
+                        text = appText(R.string.ui_providers),
                         color = TextPrimary,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
@@ -516,7 +521,7 @@ fun StreamingProvidersScreen(
                 ) {
                     Text(
                         text = "Choose a provider",
-                        color = Color(0xFFA1A1AA),
+                        color = TextSecondary,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Normal
                     )
@@ -535,7 +540,7 @@ fun StreamingProvidersScreen(
                     ) { count ->
                         Text(
                             text = "$count available",
-                            color = Color(0xFF8E8E98),
+                            color = TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Normal
                         )
@@ -553,7 +558,7 @@ fun StreamingProvidersScreen(
                     .padding(horizontal = 16.dp)
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(amoledSurface(Color(0xFF141418)))
+                    .background(CardDark)
                     .border(BorderStroke(1.dp, searchBorderColor), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -561,7 +566,7 @@ fun StreamingProvidersScreen(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = if (isSearchFocused) accent else Color(0xFF9CA3AF),
+                    tint = if (isSearchFocused) accent else TextSecondary,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -572,7 +577,7 @@ fun StreamingProvidersScreen(
                     if (searchQuery.isEmpty()) {
                         Text(
                             text = "Search providers",
-                            color = Color(0xFF7B7B86),
+                            color = TextSecondary,
                             fontSize = 14.sp
                         )
                     }
@@ -604,7 +609,7 @@ fun StreamingProvidersScreen(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Clear search",
-                            tint = Color(0xFF9CA3AF),
+                            tint = TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -639,16 +644,16 @@ fun StreamingProvidersScreen(
                             label = "providerTabScale"
                         )
                         val chipBg by animateColorAsState(
-                            targetValue = if (isSelected) chipAccent.copy(alpha = 0.24f) else Color.Transparent,
+                            targetValue = if (isSelected) chipAccent.copy(alpha = 0.10f) else Color.Transparent,
                             animationSpec = tween(200, easing = uiEaseOut),
                             label = "providerTabBg"
                         )
                         val chipText by animateColorAsState(
                             targetValue = when {
-                                isSelected && isExplicitChip -> Color(0xFFFCA5A5)
-                                isSelected -> Color(0xFFF5E6C8)
-                                isExplicitChip -> Color(0xFFF87171)
-                                else -> Color(0xFFB4B4BC)
+                                isSelected && isExplicitChip -> (if (LocalThemeIsDark.current) Color(0xFFFCA5A5) else Color(0xFFA41022))
+                                isSelected -> accent
+                                isExplicitChip -> (if (LocalThemeIsDark.current) Color(0xFFF87171) else Color(0xFFA41022))
+                                else -> TextSecondary
                             },
                             animationSpec = tween(200, easing = uiEaseOut),
                             label = "providerTabText"
@@ -715,7 +720,7 @@ fun StreamingProvidersScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(amoledSurface(Color(0xFF1F1F26)))
+                        .background(BorderDark)
                 )
             }
 
@@ -861,12 +866,12 @@ private fun ProviderListCard(
     )
     val tileTint = if (provider.isExplicit) Color(0xFFEF4444) else accent
     val cardBg by animateColorAsState(
-        targetValue = if (isPressed) Color(0xFF1A1A22) else amoledSurface(Color(0xFF131317)),
+        targetValue = if (isPressed) CardElevated else CardDark,
         animationSpec = tween(130, easing = uiEaseOut),
         label = "providerCardBg"
     )
     val cardBorder by animateColorAsState(
-        targetValue = if (isPressed) tileTint.copy(alpha = 0.45f) else Color(0xFF23232B),
+        targetValue = if (isPressed) tileTint.copy(alpha = 0.45f) else BorderDark,
         animationSpec = tween(130, easing = uiEaseOut),
         label = "providerCardBorder"
     )
@@ -920,7 +925,7 @@ private fun ProviderListCard(
         ) {
             Text(
                 text = provider.name,
-                color = Color.White,
+                color = TextPrimary,
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
@@ -952,7 +957,7 @@ private fun ProviderListCard(
                 provider.tagBadge?.let { badgeText ->
                     Text(
                         text = "|",
-                        color = Color(0xFF3F3F46),
+                        color = BorderDark,
                         fontSize = 11.sp
                     )
                     Box(
@@ -966,7 +971,7 @@ private fun ProviderListCard(
                     ) {
                         Text(
                             text = badgeText,
-                            color = if (provider.isExplicit) Color(0xFFFCA5A5) else accent,
+                            color = if (provider.isExplicit) (if (LocalThemeIsDark.current) Color(0xFFFCA5A5) else Color(0xFFA41022)) else accent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1
@@ -977,7 +982,7 @@ private fun ProviderListCard(
 
             Text(
                 text = provider.subtitle,
-                color = Color(0xFF9CA3AF),
+                color = TextSecondary,
                 fontSize = 12.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -989,7 +994,7 @@ private fun ProviderListCard(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = Color(0xFFD4D4D8),
+            tint = TextSecondary,
             modifier = Modifier
                 .size(22.dp)
                 .graphicsLayer {

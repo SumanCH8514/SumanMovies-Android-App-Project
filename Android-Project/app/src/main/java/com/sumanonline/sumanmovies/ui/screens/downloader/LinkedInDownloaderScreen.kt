@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -1012,7 +1013,7 @@ fun LinkedInDownloaderScreen(
                                                     modifier = Modifier.size(15.dp)
                                                 )
                                                 Text(
-                                                    text = "Save",
+                                                    text = appText(R.string.action_save),
                                                     color = Color.White,
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold
@@ -1142,7 +1143,7 @@ fun LinkedInDownloaderScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "Cancel",
+                        text = appText(R.string.action_cancel),
                         color = Color(0xFFF87171),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

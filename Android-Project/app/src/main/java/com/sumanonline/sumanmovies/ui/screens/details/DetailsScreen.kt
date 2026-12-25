@@ -1,5 +1,9 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.ui.theme.GlassHeader
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.content.Intent
@@ -131,7 +135,7 @@ fun DetailsScreen(
     onNavigateToDownloads: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val details = state.details
     val context = LocalContext.current
     var previewScreenshotIndex by remember { mutableStateOf<Int?>(null) }
@@ -174,6 +178,7 @@ fun DetailsScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
+                        GlassHeader(img)
 
                         Box(
                             modifier = Modifier
@@ -733,7 +738,7 @@ fun DetailsScreen(
                                 ) {
                                     Text(
                                         text = s.name.ifBlank { "Season ${s.seasonNumber}" },
-                                        color = if (isSelected) Color.White else TextSecondary,
+                                        color = if (isSelected) accent.contrastInk else TextSecondary,
                                         fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -1201,7 +1206,7 @@ fun DetailsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = accent),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text(text = "Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(text = appText(R.string.action_retry), color = accent.contrastInk, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1253,7 +1258,7 @@ fun DetailsScreen(
                             onClick = { viewModel.retryServer(state.selectedServer) }
                         ) {
                             Text(
-                                text = "Retry",
+                                text = appText(R.string.action_retry),
                                 color = accent,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1264,7 +1269,7 @@ fun DetailsScreen(
                     TextButton(
                         onClick = { viewModel.dismissServerError() }
                     ) {
-                        Text(text = "Cancel", color = TextMuted)
+                        Text(text = appText(R.string.action_cancel), color = TextMuted)
                     }
                 },
                 containerColor = CardElevated
@@ -1456,7 +1461,7 @@ private fun EpisodePreviewCard(
     episode: Episode,
     onClick: () -> Unit
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     Row(
         modifier = Modifier
             .width(280.dp)
@@ -1543,7 +1548,7 @@ private fun ServerCard(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val status = serverState?.status ?: ServerAvailability.CHECKING
 
     val borderColor = if (isSelected) accent else BorderDark
@@ -1590,7 +1595,7 @@ private fun ServerCard(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",
-                            tint = Color.White,
+                            tint = accent.contrastInk,
                             modifier = Modifier.size(11.dp)
                         )
                     }
@@ -1692,7 +1697,7 @@ private fun ServerStatusNoticeBanner(
     onSwitchServer: (StreamingServer) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val (statusColor, statusIcon, statusHeading) = when (serverState.status) {
         ServerAvailability.NOT_FOUND -> Triple(
             Color(0xFFF59E0B),
@@ -1791,7 +1796,7 @@ private fun ServerStatusNoticeBanner(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Retry",
+                    text = appText(R.string.action_retry),
                     color = TextPrimary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
@@ -1810,7 +1815,7 @@ private fun ServerStatusNoticeBanner(
                 ) {
                     Text(
                         text = "Use ${fallbackServer.displayName}",
-                        color = Color.White,
+                        color = accent.contrastInk,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )

@@ -1,6 +1,9 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
-import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
+import com.sumanonline.sumanmovies.ui.theme.TextSecondary
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
+import com.sumanonline.sumanmovies.ui.theme.CardDark
 
 import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
 import android.widget.Toast
@@ -102,7 +105,7 @@ fun MediaDownloaderScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topInset = statusBarHeight + 8.dp
     val pullUpEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
@@ -199,7 +202,7 @@ fun MediaDownloaderScreen(
     }
 
     val searchBorderColor by animateColorAsState(
-        targetValue = if (isSearchFocused) accent.copy(alpha = 0.65f) else Color(0xFF282830),
+        targetValue = if (isSearchFocused) accent.copy(alpha = 0.65f) else BorderDark,
         animationSpec = tween(180, easing = uiEaseOut),
         label = "dlSearchBorder"
     )
@@ -247,7 +250,7 @@ fun MediaDownloaderScreen(
             ) {
                 Text(
                     text = "Choose a platform",
-                    color = Color(0xFFA1A1AA),
+                    color = TextSecondary,
                     fontSize = 13.5.sp
                 )
                 AnimatedContent(
@@ -261,7 +264,7 @@ fun MediaDownloaderScreen(
                 ) { count ->
                     Text(
                         text = "$count available",
-                        color = Color(0xFF8E8E98),
+                        color = TextSecondary,
                         fontSize = 13.sp
                     )
                 }
@@ -273,7 +276,7 @@ fun MediaDownloaderScreen(
                     .padding(horizontal = 16.dp)
                     .height(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(amoledSurface(Color(0xFF141418)))
+                    .background(CardDark)
                     .border(BorderStroke(1.dp, searchBorderColor), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -281,7 +284,7 @@ fun MediaDownloaderScreen(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = if (isSearchFocused) accent else Color(0xFF9CA3AF),
+                    tint = if (isSearchFocused) accent else TextSecondary,
                     modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -292,7 +295,7 @@ fun MediaDownloaderScreen(
                     if (searchQuery.isEmpty()) {
                         Text(
                             text = "Search platforms",
-                            color = Color(0xFF7B7B86),
+                            color = TextSecondary,
                             fontSize = 14.sp
                         )
                     }
@@ -319,7 +322,7 @@ fun MediaDownloaderScreen(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Clear search",
-                            tint = Color(0xFF9CA3AF),
+                            tint = TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -336,12 +339,12 @@ fun MediaDownloaderScreen(
                 itemsIndexed(filterOptions, key = { _, item -> item }) { _, filter ->
                     val isSelected = selectedFilter == filter
                     val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) accent.copy(alpha = 0.24f) else Color.Transparent,
+                        targetValue = if (isSelected) accent.copy(alpha = 0.10f) else Color.Transparent,
                         animationSpec = tween(200, easing = uiEaseOut),
                         label = "dlChipBg"
                     )
                     val chipBorder by animateColorAsState(
-                        targetValue = if (isSelected) accent.copy(alpha = 0.55f) else Color(0xFF282830),
+                        targetValue = if (isSelected) accent.copy(alpha = 0.55f) else BorderDark,
                         animationSpec = tween(200, easing = uiEaseOut),
                         label = "dlChipBorder"
                     )
@@ -356,7 +359,7 @@ fun MediaDownloaderScreen(
                     ) {
                         Text(
                             text = filter,
-                            color = if (isSelected) accent else Color(0xFFA1A1AA),
+                            color = if (isSelected) accent else TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         )
@@ -473,8 +476,8 @@ private fun MediaDownloaderCard(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(16.dp))
-            .background(amoledSurface(Color(0xFF141418)))
-            .border(BorderStroke(1.dp, Color(0xFF23232C)), RoundedCornerShape(16.dp))
+            .background(CardDark)
+            .border(BorderStroke(1.dp, BorderDark), RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -510,7 +513,7 @@ private fun MediaDownloaderCard(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = platform.subtitle,
-                color = Color(0xFF9CA3AF),
+                color = TextSecondary,
                 fontSize = 12.5.sp,
                 maxLines = 1,
                 modifier = Modifier
@@ -533,7 +536,7 @@ private fun MediaDownloaderCard(
                 )
                 Text(
                     text = "Available",
-                    color = Color(0xFF34D399),
+                    color = if (LocalThemeIsDark.current) Color(0xFF34D399) else Color(0xFF006747),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -543,7 +546,7 @@ private fun MediaDownloaderCard(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = Color(0xFF7B7B86),
+            tint = TextSecondary,
             modifier = Modifier.size(22.dp)
         )
     }

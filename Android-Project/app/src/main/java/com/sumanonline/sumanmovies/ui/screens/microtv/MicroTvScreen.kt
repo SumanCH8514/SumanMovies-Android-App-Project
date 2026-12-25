@@ -1,6 +1,10 @@
 package com.sumanonline.sumanmovies.ui.screens.microtv
 
-import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.BorderDark
+import com.sumanonline.sumanmovies.ui.theme.CardDark
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -91,7 +95,7 @@ fun MicroTvScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = viewModel.savedScrollIndex,
         initialFirstVisibleItemScrollOffset = viewModel.savedScrollOffset
@@ -143,7 +147,7 @@ fun MicroTvScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White
+                    tint = TextPrimary
                 )
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -197,8 +201,8 @@ fun MicroTvScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(amoledSurface(Color(0xFF14151B)))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .background(CardDark)
+                .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp)
         ) {
             Row(
@@ -268,10 +272,10 @@ fun MicroTvScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (isSelected) accent else amoledSurface(Color(0xFF171820)))
+                        .background(if (isSelected) accent else CardDark)
                         .border(
                             1.dp,
-                            if (isSelected) accent else Color.White.copy(alpha = 0.08f),
+                            if (isSelected) accent else BorderDark,
                             RoundedCornerShape(50)
                         )
                         .clickable { viewModel.selectFilter(filter) }
@@ -279,7 +283,7 @@ fun MicroTvScreen(
                 ) {
                     Text(
                         text = filter.label,
-                        color = if (isSelected) Color.Black else TextSecondary,
+                        color = if (isSelected) accent.contrastInk else TextSecondary,
                         fontSize = 12.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -333,7 +337,7 @@ fun MicroTvScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = accent),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
+                                Text(appText(R.string.action_retry), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -462,8 +466,8 @@ private fun MicroTvStoryCard(
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(amoledSurface(Color(0xFF15161D)))
-                .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                .background(CardDark)
+                .border(0.8.dp, BorderDark, RoundedCornerShape(10.dp))
         ) {
             if (!item.posterUrl.isNullOrBlank()) {
                 AsyncImage(

@@ -3,6 +3,9 @@
 
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.app.Activity
@@ -259,7 +262,6 @@ class ChamferedCornerShape(private val cornerSize: Float = 14f) : Shape {
 
 private val TileChamferShape = ChamferedCornerShape(12f)
 private val LimeActive = Color(0xFFA3E635)
-internal val GoldenAccent = Color(0xFFFFAD32)
 internal val PlayerDrawerBg: Color @Composable get() = amoledSurface(Color(0xFF121217))
 internal val AmberFiller = Color(0xFFF59E0B)
 private val DarkTileBg: Color @Composable get() = amoledSurface(Color(0xFF161618))
@@ -803,7 +805,7 @@ fun ReAnimeDetailsScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     TextButton(onClick = { viewModel.refresh() }) {
-                        Text("Retry", color = LimeActive, fontWeight = FontWeight.Bold)
+                        Text(appText(R.string.action_retry), color = LimeActive, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1282,6 +1284,7 @@ private fun EmbeddedAnimePlayer(
     onVideoAspectRatioChanged: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val coroutineScope = rememberCoroutineScope()
@@ -1974,7 +1977,7 @@ private fun EmbeddedAnimePlayer(
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(
-                            color = GoldenAccent,
+                            color = playerAccent,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(32.dp)
                         )
@@ -2039,10 +2042,10 @@ private fun EmbeddedAnimePlayer(
                             val segmentLength = totalLength * 0.34f
                             val segmentPath = Path()
                             val neonColors = listOf(
-                                GoldenAccent,
+                                playerAccent,
                                 Color(0xFF22D3EE),
                                 Color(0xFFFBBF24),
-                                GoldenAccent
+                                playerAccent
                             )
                             val neonBrush = Brush.sweepGradient(
                                 colors = neonColors,
@@ -2116,7 +2119,7 @@ private fun EmbeddedAnimePlayer(
                     Spacer(modifier = Modifier.height(if (isFullscreen) 10.dp else 8.dp))
                     CircularProgressIndicator(
                         modifier = Modifier.size(if (isFullscreen) 30.dp else 24.dp),
-                        color = GoldenAccent,
+                        color = playerAccent,
                         strokeWidth = 2.5.dp
                     )
 
@@ -2157,7 +2160,7 @@ private fun EmbeddedAnimePlayer(
                     Icon(
                         imageVector = Icons.Default.Warning,
                         contentDescription = "Error",
-                        tint = GoldenAccent,
+                        tint = playerAccent,
                         modifier = Modifier.size(34.dp)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -2175,7 +2178,7 @@ private fun EmbeddedAnimePlayer(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color(0xFF1F1F27))
                         ) {
-                            Text("Retry", color = GoldenAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(appText(R.string.action_retry), color = playerAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         if (!state.playbackInfo?.servers.isNullOrEmpty()) {
                             TextButton(
@@ -2454,7 +2457,7 @@ private fun EmbeddedAnimePlayer(
                     .clip(RoundedCornerShape(8.dp))
                     .background(amoledSurface(Color(0xE6141824)))
                     .border(
-                        BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.75f)),
+                        BorderStroke(1.dp, playerAccent.copy(alpha = 0.75f)),
                         RoundedCornerShape(8.dp)
                     )
                     .clickable(onClick = onNextEpisode)
@@ -2473,7 +2476,7 @@ private fun EmbeddedAnimePlayer(
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = "Next Episode",
-                        tint = GoldenAccent,
+                        tint = playerAccent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -2549,7 +2552,7 @@ private fun EmbeddedAnimePlayer(
                     )
                     Text(
                         text = "Start Over",
-                        color = GoldenAccent,
+                        color = playerAccent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable {
@@ -2626,7 +2629,7 @@ private fun EmbeddedAnimePlayer(
         if (isCastPickerOpen) {
             CastDevicePickerDialog(
                 castState = castState,
-                accent = GoldenAccent,
+                accent = playerAccent,
                 onSelectDevice = { routeId -> castManager.selectDevice(routeId) },
                 onDisconnect = { castManager.disconnect() },
                 onVolumeChange = { vol -> castManager.setVolume(vol) },
@@ -3480,7 +3483,7 @@ private fun EpisodesHeaderAndControls(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Episodes",
+                    text = appText(R.string.action_episodes),
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold

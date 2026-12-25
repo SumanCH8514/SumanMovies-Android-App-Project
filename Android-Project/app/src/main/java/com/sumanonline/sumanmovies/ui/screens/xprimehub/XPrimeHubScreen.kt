@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.xprimehub
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +91,7 @@ fun XPrimeHubScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val gridState = rememberLazyGridState()
@@ -350,7 +353,7 @@ fun XPrimeHubScreen(
                                 onClick = { viewModel.refresh() },
                                 colors = ButtonDefaults.buttonColors(containerColor = accent)
                             ) {
-                                Text("Retry", color = Color.White)
+                                Text(appText(R.string.action_retry), color = accent.contrastInk)
                             }
                         }
                     }

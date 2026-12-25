@@ -32,7 +32,7 @@ internal fun FilteredProviderCatalog(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     var picker by rememberSaveable { mutableStateOf<String?>(null) }
 
     ProviderCatalogScreenContent(

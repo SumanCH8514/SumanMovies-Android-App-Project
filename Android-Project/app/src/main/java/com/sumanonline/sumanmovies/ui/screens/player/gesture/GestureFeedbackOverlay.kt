@@ -46,14 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sumanonline.sumanmovies.ui.theme.LocalAppAccent
+import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
 
 @Composable
 fun GestureFeedbackOverlay(
     state: PlayerGestureUiState,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalPlayerAccent.current
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(

@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.home
 
+import com.sumanonline.sumanmovies.ui.theme.posterDepth
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -518,7 +519,7 @@ fun LazyListScope.animeHomeSections(
                         .width(3.dp)
                         .height(18.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(LocalAppAccent.current.color)
+                        .background(LocalAppAccent.current.adaptive)
                 )
                 Text(
                     text = "Explore Anime Catalog 🎌",
@@ -575,7 +576,7 @@ fun LazyListScope.animeHomeSections(
                     contentAlignment = Alignment.Center
                 ) {
                     androidx.compose.material3.CircularProgressIndicator(
-                        color = LocalAppAccent.current.color,
+                        color = LocalAppAccent.current.adaptive,
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.5.dp
                     )
@@ -592,7 +593,7 @@ private fun AnimeSectionHeader(
     actionLabel: String,
     onActionClick: () -> Unit
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -768,6 +769,7 @@ private fun AnimePosterCard(
             modifier = Modifier
                 .width(114.dp)
                 .height(162.dp)
+                .posterDepth(RoundedCornerShape(12.dp))
                 .clip(RoundedCornerShape(12.dp))
                 .background(CardDark)
                 .border(BorderStroke(1.dp, BorderDark.copy(alpha = 0.55f)), RoundedCornerShape(12.dp))

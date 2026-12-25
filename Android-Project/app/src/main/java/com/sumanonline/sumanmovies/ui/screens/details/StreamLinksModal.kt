@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.details
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -35,7 +38,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 
-private val gold = Color(0xFFFFB400)
+private val gold: Color @Composable get() = MaterialTheme.colorScheme.primary
 private val resolution = Regex("""(?i)\b(4320|2160|1440|1080|900|720|576|540|480|360|240|144)p?\b""")
 private val releaseTag = Regex("""(?i)\b(blu[ .-]?ray|web[ .-]?dl|web[ .-]?rip|bdrip|hdtv|dvdrip)\b""")
 
@@ -156,7 +159,7 @@ internal fun StreamLinksModal(
                             item("info") {
                                 Row(Modifier.padding(start = 7.dp, end = 6.dp, top = 2.dp, bottom = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    val providerColor = if (dark) gold else Color(0xFF875100)
+                                    val providerColor = gold
                                     Text(buildAnnotatedString {
                                         append(title)
                                         append("  ·  ")
@@ -187,7 +190,7 @@ internal fun StreamLinksModal(
                                             ?: "Try refreshing or choose another provider.",
                                             Modifier.padding(vertical = 12.dp))
                                         Button(onClick = onRefresh, colors = ButtonDefaults.buttonColors(
-                                            containerColor = gold, contentColor = Color.Black)) { Text("Retry") }
+                                            containerColor = gold, contentColor = gold.contrastInk)) { Text(appText(R.string.action_retry)) }
                                         fallbackServers.forEach { other ->
                                             TextButton(onClick = { onSwitchServer(other) }) {
                                                 Text("Use ${other.displayName}", color = ink)
@@ -248,7 +251,7 @@ private fun QualityChip(label: String, active: Boolean, card: Color, edge: Color
         .clickable(role = Role.Tab, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, Modifier.background(if (active) gold else card, shape)
             .border(1.dp, if (active) gold else edge, shape).padding(horizontal = 15.dp, vertical = 7.dp),
-            color = if (active) Color.Black else LocalContentColor.current, fontWeight = FontWeight.Bold,
+            color = if (active) gold.contrastInk else LocalContentColor.current, fontWeight = FontWeight.Bold,
             fontSize = 14.sp, lineHeight = 18.sp)
     }
 }
@@ -323,8 +326,8 @@ private fun LinkRow(link: Link, title: String, card: Color, edge: Color, first: 
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(29.dp).background(gold, CircleShape), contentAlignment = Alignment.Center) {
-                    if (resolving) CircularProgressIndicator(Modifier.size(16.dp), color = Color.Black, strokeWidth = 2.dp)
-                    else Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp), tint = Color.Black)
+                    if (resolving) CircularProgressIndicator(Modifier.size(16.dp), color = gold.contrastInk, strokeWidth = 2.dp)
+                    else Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp), tint = gold.contrastInk)
                 }
             }
         }

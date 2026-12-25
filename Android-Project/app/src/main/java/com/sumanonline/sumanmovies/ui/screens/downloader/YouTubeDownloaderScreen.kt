@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import com.sumanonline.sumanmovies.ui.components.BrandFooterWatermark
@@ -1047,7 +1048,7 @@ fun YouTubeDownloaderScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "Retry",
+                        text = appText(R.string.action_retry),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -1391,7 +1392,7 @@ fun YouTubeDownloaderScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = appText(R.string.action_cancel),
                         color = Color(0xFFCBD5E1),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1656,7 +1657,7 @@ private fun YtdlNeonProgressCard(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "Cancel",
+                text = appText(R.string.action_cancel),
                 color = Color(0xFFF87171),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,

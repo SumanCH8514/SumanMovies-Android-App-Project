@@ -3,6 +3,9 @@
 
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.widget.Toast
@@ -162,6 +165,7 @@ internal fun ReAnimePlayerControlsOverlay(
     onOpenCast: () -> Unit = {},
     onTogglePlayPause: (() -> Unit)? = null
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val statusBarInset = if (isFullscreen) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
     val navBarInset = if (isFullscreen) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
 
@@ -203,7 +207,7 @@ internal fun ReAnimePlayerControlsOverlay(
                     .padding(top = if (isFullscreen) 60.dp else 44.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.Black.copy(alpha = 0.7f))
-                    .border(BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                    .border(BorderStroke(1.dp, playerAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
                     .clickable { onOpenCast() }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +216,7 @@ internal fun ReAnimePlayerControlsOverlay(
                 Icon(
                     imageVector = Icons.Default.CastConnected,
                     contentDescription = null,
-                    tint = GoldenAccent,
+                    tint = playerAccent,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -312,6 +316,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
     isCasting: Boolean = false,
     onOpenCast: () -> Unit = {}
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -375,7 +380,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
                         )
                         Text(
                             text = activeAudioSummary,
-                            color = GoldenAccent,
+                            color = playerAccent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -393,9 +398,9 @@ private fun BoxScope.ReAnimePlayerTopBar(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isCasting) GoldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                        .background(if (isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
                         .border(
-                            BorderStroke(1.dp, if (isCasting) GoldenAccent else Color.White.copy(alpha = 0.22f)),
+                            BorderStroke(1.dp, if (isCasting) playerAccent else Color.White.copy(alpha = 0.22f)),
                             CircleShape
                         )
                         .clickable { onOpenCast() },
@@ -404,7 +409,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
                     Icon(
                         imageVector = if (isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                         contentDescription = "Chromecast",
-                        tint = if (isCasting) GoldenAccent else Color.White,
+                        tint = if (isCasting) playerAccent else Color.White,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -462,7 +467,7 @@ private fun BoxScope.ReAnimePlayerTopBar(
                     }
                     Text(
                         text = activeAudioSummary,
-                        color = GoldenAccent,
+                        color = playerAccent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -551,6 +556,7 @@ private fun BoxScope.ReAnimePlayerBottomBar(
     onOpenSettings: () -> Unit = {},
     onTogglePlayPause: (() -> Unit)? = null
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -594,7 +600,7 @@ private fun BoxScope.ReAnimePlayerBottomBar(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Previous",
+                                text = appText(R.string.action_previous),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -619,7 +625,7 @@ private fun BoxScope.ReAnimePlayerBottomBar(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Next Episode",
+                                text = appText(R.string.action_next_episode),
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
@@ -653,7 +659,7 @@ private fun BoxScope.ReAnimePlayerBottomBar(
             } else {
                 0f
             }
-            val reAnimeActiveColor = if (isSeekable) GoldenAccent else Color.Gray
+            val reAnimeActiveColor = if (isSeekable) playerAccent else Color.Gray
             com.sumanonline.sumanmovies.ui.components.BufferedSeekBar(
                 value = progressFraction,
                 bufferedFraction = bufferedFraction,
@@ -758,6 +764,7 @@ private fun ReAnimeFullscreenBottomActions(
     onOpenSettings: () -> Unit = {},
     onTogglePlayPause: (() -> Unit)? = null
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -907,7 +914,7 @@ private fun ReAnimeFullscreenBottomActions(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "EPISODES",
+                        text = appText(R.string.action_episodes),
                         color = Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
@@ -926,18 +933,18 @@ private fun ReAnimeFullscreenBottomActions(
                 Icon(
                     imageVector = Icons.Default.Mic,
                     contentDescription = "Audio Track",
-                    tint = GoldenAccent,
+                    tint = playerAccent,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = audioBadgeCode,
-                    color = GoldenAccent,
+                    color = playerAccent,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            val subColor = if (isSubtitlesEnabled) GoldenAccent else Color.White
+            val subColor = if (isSubtitlesEnabled) playerAccent else Color.White
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1014,6 +1021,7 @@ private fun ReAnimeInlineBottomActions(
     onOpenAudio: () -> Unit,
     onOpenSubtitles: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1119,18 +1127,18 @@ private fun ReAnimeInlineBottomActions(
                 Icon(
                     imageVector = Icons.Default.Mic,
                     contentDescription = "Audio Track",
-                    tint = GoldenAccent,
+                    tint = playerAccent,
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
                     text = audioBadgeCode,
-                    color = GoldenAccent,
+                    color = playerAccent,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            val subColor = if (isSubtitlesEnabled) GoldenAccent else Color.White
+            val subColor = if (isSubtitlesEnabled) playerAccent else Color.White
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1184,6 +1192,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
     onSelectSeason: (ReAnimeSeasonRelation) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val drawerListState = rememberLazyListState()
     var isGridView by remember { mutableStateOf(false) }
     val orderedAll = state.orderedEpisodes
@@ -1259,7 +1268,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                             modifier = Modifier.clickable { onSelectTab("EPISODES") }
                         ) {
                             Text(
-                                text = "EPISODES",
+                                text = appText(R.string.action_episodes),
                                 color = if (isEpisodesTab) Color.White else Color(0xFF9CA3AF),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold
@@ -1269,7 +1278,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 modifier = Modifier
                                     .height(2.5.dp)
                                     .width(52.dp)
-                                    .background(if (isEpisodesTab) GoldenAccent else Color.Transparent)
+                                    .background(if (isEpisodesTab) playerAccent else Color.Transparent)
                             )
                         }
 
@@ -1298,7 +1307,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 modifier = Modifier.clickable { onSelectTab("SEASONS") }
                             ) {
                                 Text(
-                                    text = "SEASONS",
+                                    text = appText(R.string.action_seasons),
                                     color = if (isSeasonsTab) Color.White else Color(0xFF9CA3AF),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
@@ -1308,7 +1317,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                     modifier = Modifier
                                         .height(2.5.dp)
                                         .width(52.dp)
-                                        .background(if (isSeasonsTab) GoldenAccent else Color.Transparent)
+                                        .background(if (isSeasonsTab) playerAccent else Color.Transparent)
                                 )
                             }
                         }
@@ -1330,7 +1339,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                     modifier = Modifier
                                         .height(2.5.dp)
                                         .width(52.dp)
-                                        .background(if (isRelatedTab) GoldenAccent else Color.Transparent)
+                                        .background(if (isRelatedTab) playerAccent else Color.Transparent)
                                 )
                             }
                         }
@@ -1406,7 +1415,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 onValueChange = onSearchQueryChange,
                                 singleLine = true,
                                 textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
-                                cursorBrush = SolidColor(GoldenAccent),
+                                cursorBrush = SolidColor(playerAccent),
                                 decorationBox = { inner ->
                                     if (drawerSearchQuery.isEmpty()) {
                                         Text(
@@ -1455,9 +1464,9 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 modifier = Modifier
                                     .size(26.dp)
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(if (isGridView) GoldenAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
+                                    .background(if (isGridView) playerAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
                                     .border(
-                                        BorderStroke(1.dp, if (isGridView) GoldenAccent else Color.White.copy(alpha = 0.08f)),
+                                        BorderStroke(1.dp, if (isGridView) playerAccent else Color.White.copy(alpha = 0.08f)),
                                         RoundedCornerShape(5.dp)
                                     )
                                     .clickable { isGridView = !isGridView },
@@ -1466,7 +1475,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 Icon(
                                     imageVector = if (isGridView) Icons.AutoMirrored.Filled.FormatListBulleted else Icons.Default.GridView,
                                     contentDescription = if (isGridView) "Switch to List View" else "Switch to Grid View",
-                                    tint = if (isGridView) GoldenAccent else Color(0xFFCBD5E1),
+                                    tint = if (isGridView) playerAccent else Color(0xFFCBD5E1),
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -1476,9 +1485,9 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(if (sel) GoldenAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
+                                        .background(if (sel) playerAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
                                         .border(
-                                            BorderStroke(1.dp, if (sel) GoldenAccent else Color.Transparent),
+                                            BorderStroke(1.dp, if (sel) playerAccent else Color.Transparent),
                                             RoundedCornerShape(5.dp)
                                         )
                                         .clickable { onSelectEpisodeFilter(f) }
@@ -1486,7 +1495,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 ) {
                                     Text(
                                         text = f.label,
-                                        color = if (sel) GoldenAccent else Color(0xFF9CA3AF),
+                                        color = if (sel) playerAccent else Color(0xFF9CA3AF),
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1575,11 +1584,11 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isCurrentEp) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                        .background(if (isCurrentEp) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                         .border(
                                             BorderStroke(
                                                 1.dp,
-                                                if (isCurrentEp) GoldenAccent else Color.White.copy(alpha = 0.06f)
+                                                if (isCurrentEp) playerAccent else Color.White.copy(alpha = 0.06f)
                                             ),
                                             RoundedCornerShape(8.dp)
                                         )
@@ -1629,7 +1638,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                                 .align(Alignment.BottomEnd)
                                                 .padding(4.dp)
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(if (isCurrentEp) GoldenAccent else Color.Black.copy(alpha = 0.78f))
+                                                .background(if (isCurrentEp) playerAccent else Color.Black.copy(alpha = 0.78f))
                                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                         ) {
                                             Text(
@@ -1646,7 +1655,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "$epNumText ${ep.title}",
-                                            color = if (isCurrentEp) GoldenAccent else Color.White,
+                                            color = if (isCurrentEp) playerAccent else Color.White,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 2,
@@ -1671,10 +1680,10 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(4.dp))
-                                                        .background(GoldenAccent.copy(alpha = 0.16f))
+                                                        .background(playerAccent.copy(alpha = 0.16f))
                                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                                 ) {
-                                                    Text("DUB", color = GoldenAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                    Text("DUB", color = playerAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                                 }
                                             }
                                             if (ep.isFiller) {
@@ -1726,11 +1735,11 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) GoldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
+                                    .background(if (isSelected) playerAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
                                     .border(
                                         BorderStroke(
                                             if (isSelected) 1.5.dp else 1.dp,
-                                            if (isSelected) GoldenAccent else Color.White.copy(alpha = 0.06f)
+                                            if (isSelected) playerAccent else Color.White.copy(alpha = 0.06f)
                                         ),
                                         RoundedCornerShape(10.dp)
                                     )
@@ -1762,7 +1771,7 @@ internal fun ReAnimeFullscreenEpisodesDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = rel.relationType.replace("_", " "),
-                                        color = GoldenAccent,
+                                        color = playerAccent,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1811,6 +1820,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
     onSwitchServer: (ReAnimeServerOption) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1848,20 +1858,20 @@ internal fun ReAnimeFullscreenAudioDrawer(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(GoldenAccent.copy(alpha = 0.14f))
-                                .border(BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.28f)), RoundedCornerShape(10.dp)),
+                                .background(playerAccent.copy(alpha = 0.14f))
+                                .border(BorderStroke(1.dp, playerAccent.copy(alpha = 0.28f)), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Mic,
                                 contentDescription = null,
-                                tint = GoldenAccent,
+                                tint = playerAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Column {
                             Text(
-                                text = "Audio",
+                                text = appText(R.string.action_audio),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1944,9 +1954,9 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSel) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                                    .background(if (isSel) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                                     .border(
-                                        BorderStroke(1.dp, if (isSel) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                                        BorderStroke(1.dp, if (isSel) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                                         RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
@@ -1967,9 +1977,9 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(9.dp))
-                                        .background(if (isSel) GoldenAccent.copy(alpha = 0.22f) else Color(0xFF23232E))
+                                        .background(if (isSel) playerAccent.copy(alpha = 0.22f) else Color(0xFF23232E))
                                         .border(
-                                            BorderStroke(1.dp, if (isSel) GoldenAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.06f)),
+                                            BorderStroke(1.dp, if (isSel) playerAccent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.06f)),
                                             RoundedCornerShape(9.dp)
                                         ),
                                     contentAlignment = Alignment.Center
@@ -1982,7 +1992,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.languageName,
-                                        color = if (isSel) GoldenAccent else Color.White,
+                                        color = if (isSel) playerAccent else Color.White,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
@@ -2003,9 +2013,9 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSel) GoldenAccent else Color.Transparent)
+                                        .background(if (isSel) playerAccent else Color.Transparent)
                                         .border(
-                                            BorderStroke(1.5.dp, if (isSel) GoldenAccent else Color(0xFF475569)),
+                                            BorderStroke(1.5.dp, if (isSel) playerAccent else Color(0xFF475569)),
                                             CircleShape
                                         ),
                                     contentAlignment = Alignment.Center
@@ -2063,7 +2073,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(
                                         when {
-                                            isHighlighted -> GoldenAccent.copy(alpha = 0.13f)
+                                            isHighlighted -> playerAccent.copy(alpha = 0.13f)
                                             isCurrentServer -> Color(0xFF1A1F26)
                                             else -> amoledSurface(Color(0xFF181820))
                                         }
@@ -2072,7 +2082,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                         BorderStroke(
                                             1.dp,
                                             when {
-                                                isHighlighted -> GoldenAccent.copy(alpha = 0.85f)
+                                                isHighlighted -> playerAccent.copy(alpha = 0.85f)
                                                 isCurrentServer -> Color(0xFF10B981).copy(alpha = 0.45f)
                                                 else -> Color.White.copy(alpha = 0.06f)
                                             }
@@ -2095,7 +2105,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                         .clip(RoundedCornerShape(9.dp))
                                         .background(
                                             when {
-                                                isHighlighted -> GoldenAccent.copy(alpha = 0.22f)
+                                                isHighlighted -> playerAccent.copy(alpha = 0.22f)
                                                 isDub -> Color(0xFF3B82F6).copy(alpha = 0.16f)
                                                 else -> Color(0xFFA855F7).copy(alpha = 0.16f)
                                             }
@@ -2104,7 +2114,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                             BorderStroke(
                                                 1.dp,
                                                 when {
-                                                    isHighlighted -> GoldenAccent.copy(alpha = 0.55f)
+                                                    isHighlighted -> playerAccent.copy(alpha = 0.55f)
                                                     isDub -> Color(0xFF3B82F6).copy(alpha = 0.32f)
                                                     else -> Color(0xFFA855F7).copy(alpha = 0.32f)
                                                 }
@@ -2125,7 +2135,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = serverAudioTitle,
-                                        color = if (isHighlighted) GoldenAccent else Color.White,
+                                        color = if (isHighlighted) playerAccent else Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = if (isCurrentServer) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
@@ -2163,7 +2173,7 @@ internal fun ReAnimeFullscreenAudioDrawer(
                                     ) {
                                         Text(
                                             text = "SWITCH",
-                                            color = GoldenAccent,
+                                            color = playerAccent,
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -2232,6 +2242,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
     onEnableDefaultSubtitle: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2278,20 +2289,20 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(GoldenAccent.copy(alpha = 0.14f))
-                                .border(BorderStroke(1.dp, GoldenAccent.copy(alpha = 0.28f)), RoundedCornerShape(10.dp)),
+                                .background(playerAccent.copy(alpha = 0.14f))
+                                .border(BorderStroke(1.dp, playerAccent.copy(alpha = 0.28f)), RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ClosedCaption,
                                 contentDescription = null,
-                                tint = GoldenAccent,
+                                tint = playerAccent,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                         Column {
                             Text(
-                                text = "Subtitles",
+                                text = appText(R.string.action_subtitles),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2351,7 +2362,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                             onValueChange = { searchQuery = it },
                             singleLine = true,
                             textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
-                            cursorBrush = SolidColor(GoldenAccent),
+                            cursorBrush = SolidColor(playerAccent),
                             modifier = Modifier.weight(1f),
                             decorationBox = { inner ->
                                 if (searchQuery.isEmpty()) {
@@ -2382,9 +2393,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (!isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                        .background(if (!isSubtitlesEnabled) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                         .border(
-                            BorderStroke(1.dp, if (!isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                            BorderStroke(1.dp, if (!isSubtitlesEnabled) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                             RoundedCornerShape(12.dp)
                         )
                         .clickable {
@@ -2404,7 +2415,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                         modifier = Modifier
                             .width(42.dp)
                             .clip(RoundedCornerShape(7.dp))
-                            .background(if (!isSubtitlesEnabled) GoldenAccent else Color(0xFF23232E))
+                            .background(if (!isSubtitlesEnabled) playerAccent else Color(0xFF23232E))
                             .padding(vertical = 5.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2419,7 +2430,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Off",
-                            color = if (!isSubtitlesEnabled) GoldenAccent else Color.White,
+                            color = if (!isSubtitlesEnabled) playerAccent else Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = if (!isSubtitlesEnabled) FontWeight.Bold else FontWeight.SemiBold
                         )
@@ -2433,9 +2444,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                         modifier = Modifier
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(if (!isSubtitlesEnabled) GoldenAccent else Color.Transparent)
+                            .background(if (!isSubtitlesEnabled) playerAccent else Color.Transparent)
                             .border(
-                                BorderStroke(1.5.dp, if (!isSubtitlesEnabled) GoldenAccent else Color(0xFF475569)),
+                                BorderStroke(1.5.dp, if (!isSubtitlesEnabled) playerAccent else Color(0xFF475569)),
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
@@ -2477,9 +2488,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isTrackActive) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                                    .background(if (isTrackActive) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                                     .border(
-                                        BorderStroke(1.dp, if (isTrackActive) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                                        BorderStroke(1.dp, if (isTrackActive) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                                         RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
@@ -2500,7 +2511,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     modifier = Modifier
                                         .width(42.dp)
                                         .clip(RoundedCornerShape(7.dp))
-                                        .background(if (isTrackActive) GoldenAccent else Color(0xFF23232E))
+                                        .background(if (isTrackActive) playerAccent else Color(0xFF23232E))
                                         .padding(vertical = 5.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2519,7 +2530,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     ) {
                                         Text(
                                             text = item.languageName,
-                                            color = if (isTrackActive) GoldenAccent else Color.White,
+                                            color = if (isTrackActive) playerAccent else Color.White,
                                             fontSize = 13.5.sp,
                                             fontWeight = if (isTrackActive) FontWeight.Bold else FontWeight.SemiBold,
                                             maxLines = 1,
@@ -2530,13 +2541,13 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(4.dp))
                                                     .background(
-                                                        if (isTrackActive) GoldenAccent.copy(alpha = 0.22f) else Color(0xFF23232E)
+                                                        if (isTrackActive) playerAccent.copy(alpha = 0.22f) else Color(0xFF23232E)
                                                     )
                                                     .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                             ) {
                                                 Text(
                                                     text = item.badgeText,
-                                                    color = if (isTrackActive) GoldenAccent else Color(0xFFCBD5E1),
+                                                    color = if (isTrackActive) playerAccent else Color(0xFFCBD5E1),
                                                     fontSize = 9.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -2558,9 +2569,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(if (isTrackActive) GoldenAccent else Color.Transparent)
+                                        .background(if (isTrackActive) playerAccent else Color.Transparent)
                                         .border(
-                                            BorderStroke(1.5.dp, if (isTrackActive) GoldenAccent else Color(0xFF475569)),
+                                            BorderStroke(1.5.dp, if (isTrackActive) playerAccent else Color(0xFF475569)),
                                             CircleShape
                                         ),
                                     contentAlignment = Alignment.Center
@@ -2591,9 +2602,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                                    .background(if (isSubtitlesEnabled) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                                     .border(
-                                        BorderStroke(1.dp, if (isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                                        BorderStroke(1.dp, if (isSubtitlesEnabled) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                                         RoundedCornerShape(12.dp)
                                     )
                                     .clickable {
@@ -2608,7 +2619,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     modifier = Modifier
                                         .width(42.dp)
                                         .clip(RoundedCornerShape(7.dp))
-                                        .background(if (isSubtitlesEnabled) GoldenAccent else Color(0xFF23232E))
+                                        .background(if (isSubtitlesEnabled) playerAccent else Color(0xFF23232E))
                                         .padding(vertical = 5.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2623,7 +2634,7 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "English",
-                                        color = if (isSubtitlesEnabled) GoldenAccent else Color.White,
+                                        color = if (isSubtitlesEnabled) playerAccent else Color.White,
                                         fontSize = 13.5.sp,
                                         fontWeight = if (isSubtitlesEnabled) FontWeight.Bold else FontWeight.SemiBold
                                     )
@@ -2637,9 +2648,9 @@ internal fun ReAnimeFullscreenSubtitleDrawer(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSubtitlesEnabled) GoldenAccent else Color.Transparent)
+                                        .background(if (isSubtitlesEnabled) playerAccent else Color.Transparent)
                                         .border(
-                                            BorderStroke(1.5.dp, if (isSubtitlesEnabled) GoldenAccent else Color(0xFF475569)),
+                                            BorderStroke(1.5.dp, if (isSubtitlesEnabled) playerAccent else Color(0xFF475569)),
                                             CircleShape
                                         ),
                                     contentAlignment = Alignment.Center
@@ -2670,6 +2681,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
     onTogglePlayerMode: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2697,7 +2709,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                 ) {
                     Column {
                         Text(
-                            text = "Quality & Servers",
+                            text = appText(R.string.action_quality_servers),
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
@@ -2832,9 +2844,9 @@ internal fun ReAnimeFullscreenQualityDrawer(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isViewed) GoldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)))
+                                .background(if (isViewed) playerAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)))
                                 .border(
-                                    BorderStroke(1.dp, if (isViewed) GoldenAccent else Color(0xFF1F1F27)),
+                                    BorderStroke(1.dp, if (isViewed) playerAccent else Color(0xFF1F1F27)),
                                     RoundedCornerShape(10.dp)
                                 )
                                 .clickable { selectedProviderTab = tabKey }
@@ -2850,7 +2862,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                         modifier = Modifier
                                             .size(if (isPlayingProvider) 6.dp else 5.dp)
                                             .clip(CircleShape)
-                                            .background(if (isPlayingProvider) Color(0xFF22C55E) else GoldenAccent)
+                                            .background(if (isPlayingProvider) Color(0xFF22C55E) else playerAccent)
                                     )
                                 }
                                 Text(
@@ -2862,7 +2874,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                 if (isLoadingTab) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(11.dp),
-                                        color = GoldenAccent,
+                                        color = playerAccent,
                                         strokeWidth = 1.5.dp
                                     )
                                 }
@@ -2909,7 +2921,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                 .fillMaxHeight()
                         ) {
                             Text(
-                                text = "AUDIO",
+                                text = appText(R.string.action_audio),
                                 color = Color(0xFF94A3B8),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2933,9 +2945,9 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSelected) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                                .background(if (isSelected) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isSelected) GoldenAccent else Color(0xFF1F1F27)),
+                                                    BorderStroke(1.dp, if (isSelected) playerAccent else Color(0xFF1F1F27)),
                                                     RoundedCornerShape(10.dp)
                                                 )
                                                 .clickable { selectedAudioType = typeKey }
@@ -2945,13 +2957,13 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                         ) {
                                             Text(
                                                 text = typeLabel,
-                                                color = if (isSelected) GoldenAccent else Color.White,
+                                                color = if (isSelected) playerAccent else Color.White,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
                                             Text(
                                                 text = "$count",
-                                                color = if (isSelected) GoldenAccent else Color(0xFF64748B),
+                                                color = if (isSelected) playerAccent else Color(0xFF64748B),
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -3010,9 +3022,9 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isActive) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                                                .background(if (isActive) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isActive) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                                                    BorderStroke(1.dp, if (isActive) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                                                     RoundedCornerShape(10.dp)
                                                 )
                                                 .clickable {
@@ -3036,7 +3048,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(4.dp))
-                                                            .background(if (isActive) GoldenAccent else Color(0xFF23232E))
+                                                            .background(if (isActive) playerAccent else Color(0xFF23232E))
                                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {
                                                         Text(
@@ -3073,7 +3085,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             }
                                             Text(
                                                 text = "${srv.serverName} · $audioLabel",
-                                                color = if (isActive) GoldenAccent else Color.White,
+                                                color = if (isActive) playerAccent else Color.White,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -3178,9 +3190,9 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSelected) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                                .background(if (isSelected) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isSelected) GoldenAccent else Color(0xFF1F1F27)),
+                                                    BorderStroke(1.dp, if (isSelected) playerAccent else Color(0xFF1F1F27)),
                                                     RoundedCornerShape(10.dp)
                                                 )
                                                 .clickable { selectedResolution = res }
@@ -3190,13 +3202,13 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                         ) {
                                             Text(
                                                 text = res,
-                                                color = if (isSelected) GoldenAccent else Color.White,
+                                                color = if (isSelected) playerAccent else Color.White,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             )
                                             Text(
                                                 text = "$count",
-                                                color = if (isSelected) GoldenAccent else Color(0xFF64748B),
+                                                color = if (isSelected) playerAccent else Color(0xFF64748B),
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -3252,7 +3264,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                     ) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(22.dp),
-                                            color = GoldenAccent,
+                                            color = playerAccent,
                                             strokeWidth = 2.dp
                                         )
                                         Text(
@@ -3288,9 +3300,9 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isActive) GoldenAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
+                                                .background(if (isActive) playerAccent.copy(alpha = 0.13f) else amoledSurface(Color(0xFF181820)))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isActive) GoldenAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
+                                                    BorderStroke(1.dp, if (isActive) playerAccent.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.06f)),
                                                     RoundedCornerShape(10.dp)
                                                 )
                                                 .clickable {
@@ -3312,7 +3324,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(4.dp))
-                                                            .background(if (isActive) GoldenAccent else Color(0xFF23232E))
+                                                            .background(if (isActive) playerAccent else Color(0xFF23232E))
                                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                                     ) {
                                                         Text(
@@ -3354,7 +3366,7 @@ internal fun ReAnimeFullscreenQualityDrawer(
                                             }
                                             Text(
                                                 text = sourceTitle,
-                                                color = if (isActive) GoldenAccent else Color.White,
+                                                color = if (isActive) playerAccent else Color.White,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -3378,6 +3390,7 @@ private fun ReAnimeServerSectionsContent(
     onSwitchServer: (ReAnimeServerOption) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val currentServer = state.selectedServer
     val srvList = state.playbackInfo?.servers.orEmpty()
 
@@ -3395,8 +3408,8 @@ private fun ReAnimeServerSectionsContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(GoldenAccent.copy(alpha = 0.16f))
-                        .border(BorderStroke(1.dp, GoldenAccent), RoundedCornerShape(10.dp))
+                        .background(playerAccent.copy(alpha = 0.16f))
+                        .border(BorderStroke(1.dp, playerAccent), RoundedCornerShape(10.dp))
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -3411,16 +3424,16 @@ private fun ReAnimeServerSectionsContent(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = currentServer.serverName,
-                            color = GoldenAccent,
+                            color = playerAccent,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("•", color = GoldenAccent.copy(alpha = 0.7f), fontSize = 11.sp)
+                        Text("•", color = playerAccent.copy(alpha = 0.7f), fontSize = 11.sp)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (currentServer.dataType.equals("dub", ignoreCase = true)) "English Dub" else "Japanese Sub",
-                            color = GoldenAccent.copy(alpha = 0.92f),
+                            color = playerAccent.copy(alpha = 0.92f),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -3477,9 +3490,9 @@ private fun ReAnimeServerSectionsContent(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSel) GoldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)))
+                                        .background(if (isSel) playerAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)))
                                         .border(
-                                            BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF1F1F27)),
+                                            BorderStroke(1.dp, if (isSel) playerAccent else Color(0xFF1F1F27)),
                                             RoundedCornerShape(10.dp)
                                         )
                                         .clickable {
@@ -3493,13 +3506,13 @@ private fun ReAnimeServerSectionsContent(
                                     Column {
                                         Text(
                                             text = if (isDub) "Dub" else "Sub",
-                                            color = if (isSel) GoldenAccent else Color.White,
+                                            color = if (isSel) playerAccent else Color.White,
                                             fontSize = 13.sp,
                                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
                                         )
                                         Text(
                                             text = if (isDub) "English Dub" else "Japanese Sub",
-                                            color = if (isSel) GoldenAccent.copy(alpha = 0.85f) else Color(0xFF94A3B8),
+                                            color = if (isSel) playerAccent.copy(alpha = 0.85f) else Color(0xFF94A3B8),
                                             fontSize = 10.5.sp
                                         )
                                     }
@@ -3507,7 +3520,7 @@ private fun ReAnimeServerSectionsContent(
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = "Selected",
-                                            tint = GoldenAccent,
+                                            tint = playerAccent,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -3537,6 +3550,7 @@ internal fun ReAnimeEpisodesBottomSheet(
     onSelectSeason: (ReAnimeSeasonRelation) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val drawerListState = rememberLazyListState()
     val orderedAll = state.orderedEpisodes
@@ -3616,7 +3630,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                         modifier = Modifier.clickable { onSelectTab("EPISODES") }
                     ) {
                         Text(
-                            text = "EPISODES",
+                            text = appText(R.string.action_episodes),
                             color = if (isEpTab) Color.White else Color(0xFF9CA3AF),
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
@@ -3626,7 +3640,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                             modifier = Modifier
                                 .height(2.5.dp)
                                 .width(52.dp)
-                                .background(if (isEpTab) GoldenAccent else Color.Transparent)
+                                .background(if (isEpTab) playerAccent else Color.Transparent)
                         )
                     }
                     if (details.seasons.isNotEmpty()) {
@@ -3636,7 +3650,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                             modifier = Modifier.clickable { onSelectTab("SEASONS") }
                         ) {
                             Text(
-                                text = "SEASONS",
+                                text = appText(R.string.action_seasons),
                                 color = if (isSeasonsTab) Color.White else Color(0xFF9CA3AF),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold
@@ -3646,7 +3660,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                                 modifier = Modifier
                                     .height(2.5.dp)
                                     .width(52.dp)
-                                    .background(if (isSeasonsTab) GoldenAccent else Color.Transparent)
+                                    .background(if (isSeasonsTab) playerAccent else Color.Transparent)
                             )
                         }
                     }
@@ -3720,7 +3734,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                             onValueChange = onSearchQueryChange,
                             singleLine = true,
                             textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
-                            cursorBrush = SolidColor(GoldenAccent),
+                            cursorBrush = SolidColor(playerAccent),
                             decorationBox = { inner ->
                                 if (drawerSearchQuery.isEmpty()) {
                                     Text("Search ep # or title...", color = Color(0xFF6B7280), fontSize = 12.sp)
@@ -3763,9 +3777,9 @@ internal fun ReAnimeEpisodesBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(if (sel) GoldenAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
+                                    .background(if (sel) playerAccent.copy(alpha = 0.2f) else Color(0xFF1F1F27))
                                     .border(
-                                        BorderStroke(1.dp, if (sel) GoldenAccent else Color.Transparent),
+                                        BorderStroke(1.dp, if (sel) playerAccent else Color.Transparent),
                                         RoundedCornerShape(5.dp)
                                     )
                                     .clickable { onSelectEpisodeFilter(f) }
@@ -3773,7 +3787,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                             ) {
                                 Text(
                                     text = f.label,
-                                    color = if (sel) GoldenAccent else Color(0xFF9CA3AF),
+                                    color = if (sel) playerAccent else Color(0xFF9CA3AF),
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -3811,9 +3825,9 @@ internal fun ReAnimeEpisodesBottomSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isCurrentEp) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                    .background(if (isCurrentEp) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                     .border(
-                                        BorderStroke(1.dp, if (isCurrentEp) GoldenAccent else Color.White.copy(alpha = 0.06f)),
+                                        BorderStroke(1.dp, if (isCurrentEp) playerAccent else Color.White.copy(alpha = 0.06f)),
                                         RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -3843,7 +3857,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                                             .align(Alignment.BottomEnd)
                                             .padding(4.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(if (isCurrentEp) GoldenAccent else Color.Black.copy(alpha = 0.78f))
+                                            .background(if (isCurrentEp) playerAccent else Color.Black.copy(alpha = 0.78f))
                                             .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {
                                         Text(
@@ -3858,7 +3872,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "$epNumText ${ep.title}",
-                                        color = if (isCurrentEp) GoldenAccent else Color.White,
+                                        color = if (isCurrentEp) playerAccent else Color.White,
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 2,
@@ -3880,10 +3894,10 @@ internal fun ReAnimeEpisodesBottomSheet(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(GoldenAccent.copy(alpha = 0.16f))
+                                                    .background(playerAccent.copy(alpha = 0.16f))
                                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                                             ) {
-                                                Text("DUB", color = GoldenAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                Text("DUB", color = playerAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                         if (ep.isFiller) {
@@ -3913,9 +3927,9 @@ internal fun ReAnimeEpisodesBottomSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) GoldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
+                                .background(if (isSelected) playerAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
                                 .border(
-                                    BorderStroke(1.dp, if (isSelected) GoldenAccent else Color.White.copy(alpha = 0.06f)),
+                                    BorderStroke(1.dp, if (isSelected) playerAccent else Color.White.copy(alpha = 0.06f)),
                                     RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
@@ -3946,7 +3960,7 @@ internal fun ReAnimeEpisodesBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = rel.relationType.replace("_", " "),
-                                    color = GoldenAccent,
+                                    color = playerAccent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -3983,6 +3997,7 @@ internal fun ReAnimeAudioBottomSheet(
     onSwitchServer: (ReAnimeServerOption) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -4015,7 +4030,7 @@ internal fun ReAnimeAudioBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Audio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(appText(R.string.action_audio), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(
                         text = if (audioTrackOptions.size > 1) "Tap a language to switch instantly" else "Choose audio language or server",
                         color = TextMuted,
@@ -4052,8 +4067,8 @@ internal fun ReAnimeAudioBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSel) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
-                            .border(BorderStroke(1.dp, if (isSel) GoldenAccent else Color(0xFF2A2A32)), RoundedCornerShape(10.dp))
+                            .background(if (isSel) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
+                            .border(BorderStroke(1.dp, if (isSel) playerAccent else Color(0xFF2A2A32)), RoundedCornerShape(10.dp))
                             .clickable {
                                 onSelectAudioTrack(item)
                                 exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
@@ -4069,12 +4084,12 @@ internal fun ReAnimeAudioBottomSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.languageName, color = if (isSel) GoldenAccent else Color.White, fontSize = 13.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
+                            Text(item.languageName, color = if (isSel) playerAccent else Color.White, fontSize = 13.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium)
                             if (item.detailTag != null) {
                                 Text(item.detailTag, color = TextMuted, fontSize = 11.sp)
                             }
                         }
-                        if (isSel) Icon(Icons.Default.Check, contentDescription = "Selected", tint = GoldenAccent, modifier = Modifier.size(16.dp))
+                        if (isSel) Icon(Icons.Default.Check, contentDescription = "Selected", tint = playerAccent, modifier = Modifier.size(16.dp))
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                 }
@@ -4106,7 +4121,7 @@ internal fun ReAnimeAudioBottomSheet(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
-                                    isHighlighted -> GoldenAccent.copy(alpha = 0.14f)
+                                    isHighlighted -> playerAccent.copy(alpha = 0.14f)
                                     isCurrentServer -> Color(0xFF1A1E24)
                                     else -> amoledSurface(Color(0xFF1E1E24))
                                 }
@@ -4115,7 +4130,7 @@ internal fun ReAnimeAudioBottomSheet(
                                 BorderStroke(
                                     1.dp,
                                     when {
-                                        isHighlighted -> GoldenAccent
+                                        isHighlighted -> playerAccent
                                         isCurrentServer -> Color(0xFF10B981).copy(alpha = 0.45f)
                                         else -> Color(0xFF2A2A32)
                                     }
@@ -4135,7 +4150,7 @@ internal fun ReAnimeAudioBottomSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = serverAudioTitle,
-                                color = if (isHighlighted) GoldenAccent else Color.White,
+                                color = if (isHighlighted) playerAccent else Color.White,
                                 fontSize = 13.5.sp,
                                 fontWeight = if (isCurrentServer) FontWeight.Bold else FontWeight.Medium
                             )
@@ -4161,7 +4176,7 @@ internal fun ReAnimeAudioBottomSheet(
                                     .background(Color(0xFF27272A))
                                     .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
-                                Text("SWITCH", color = GoldenAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("SWITCH", color = playerAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -4183,6 +4198,7 @@ internal fun ReAnimeSubtitleBottomSheet(
     onEnableDefaultSubtitle: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -4216,7 +4232,7 @@ internal fun ReAnimeSubtitleBottomSheet(
             ) {
                 Column {
                     Text(
-                        text = "Subtitles",
+                        text = appText(R.string.action_subtitles),
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -4246,9 +4262,9 @@ internal fun ReAnimeSubtitleBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (!isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
+                    .background(if (!isSubtitlesEnabled) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
                     .border(
-                        BorderStroke(1.dp, if (!isSubtitlesEnabled) GoldenAccent else Color(0xFF2A2A32)),
+                        BorderStroke(1.dp, if (!isSubtitlesEnabled) playerAccent else Color(0xFF2A2A32)),
                         RoundedCornerShape(10.dp)
                     )
                     .clickable {
@@ -4266,7 +4282,7 @@ internal fun ReAnimeSubtitleBottomSheet(
             ) {
                 Text(
                     text = "Off",
-                    color = if (!isSubtitlesEnabled) GoldenAccent else Color.White,
+                    color = if (!isSubtitlesEnabled) playerAccent else Color.White,
                     fontSize = 13.5.sp,
                     fontWeight = if (!isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
                 )
@@ -4274,7 +4290,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = "Selected",
-                        tint = GoldenAccent,
+                        tint = playerAccent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -4289,9 +4305,9 @@ internal fun ReAnimeSubtitleBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isTrackActive) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
+                            .background(if (isTrackActive) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
                             .border(
-                                BorderStroke(1.dp, if (isTrackActive) GoldenAccent else Color(0xFF2A2A32)),
+                                BorderStroke(1.dp, if (isTrackActive) playerAccent else Color(0xFF2A2A32)),
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable {
@@ -4317,7 +4333,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                             ) {
                                 Text(
                                     text = item.languageName,
-                                    color = if (isTrackActive) GoldenAccent else Color.White,
+                                    color = if (isTrackActive) playerAccent else Color.White,
                                     fontSize = 13.5.sp,
                                     fontWeight = if (isTrackActive) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -4326,13 +4342,13 @@ internal fun ReAnimeSubtitleBottomSheet(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(
-                                                if (isTrackActive) GoldenAccent.copy(alpha = 0.22f) else Color(0xFF27272A)
+                                                if (isTrackActive) playerAccent.copy(alpha = 0.22f) else Color(0xFF27272A)
                                             )
                                             .padding(horizontal = 5.dp, vertical = 1.dp)
                                     ) {
                                         Text(
                                             text = item.badgeText,
-                                            color = if (isTrackActive) GoldenAccent else Color(0xFF9CA3AF),
+                                            color = if (isTrackActive) playerAccent else Color(0xFF9CA3AF),
                                             fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -4354,7 +4370,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Selected",
-                                tint = GoldenAccent,
+                                tint = playerAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -4366,9 +4382,9 @@ internal fun ReAnimeSubtitleBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSubtitlesEnabled) GoldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
+                        .background(if (isSubtitlesEnabled) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF1E1E24)))
                         .border(
-                            BorderStroke(1.dp, if (isSubtitlesEnabled) GoldenAccent else Color(0xFF2A2A32)),
+                            BorderStroke(1.dp, if (isSubtitlesEnabled) playerAccent else Color(0xFF2A2A32)),
                             RoundedCornerShape(10.dp)
                         )
                         .clickable {
@@ -4381,7 +4397,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                 ) {
                     Text(
                         text = "English (Embedded Subtitle)",
-                        color = if (isSubtitlesEnabled) GoldenAccent else Color.White,
+                        color = if (isSubtitlesEnabled) playerAccent else Color.White,
                         fontSize = 13.5.sp,
                         fontWeight = if (isSubtitlesEnabled) FontWeight.Bold else FontWeight.Medium
                     )
@@ -4389,7 +4405,7 @@ internal fun ReAnimeSubtitleBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",
-                            tint = GoldenAccent,
+                            tint = playerAccent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -4474,6 +4490,7 @@ internal fun ReAnimeSpeedDialog(
     onSelectSpeed: (Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -4489,7 +4506,7 @@ internal fun ReAnimeSpeedDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (isSelected) GoldenAccent.copy(alpha = 0.18f) else Color.Transparent)
+                            .background(if (isSelected) playerAccent.copy(alpha = 0.18f) else Color.Transparent)
                             .clickable {
                                 onSelectSpeed(spd)
                                 onDismiss()
@@ -4500,7 +4517,7 @@ internal fun ReAnimeSpeedDialog(
                     ) {
                         Text(
                             text = if (spd == 1.0f) "Normal (1x)" else "${spd}x",
-                            color = if (isSelected) GoldenAccent else Color.White,
+                            color = if (isSelected) playerAccent else Color.White,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
                         )
@@ -4508,7 +4525,7 @@ internal fun ReAnimeSpeedDialog(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = GoldenAccent,
+                                tint = playerAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -4518,7 +4535,7 @@ internal fun ReAnimeSpeedDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Close", color = GoldenAccent)
+                Text(text = appText(R.string.ap_close), color = playerAccent)
             }
         }
     )
@@ -4532,6 +4549,7 @@ internal fun ReAnimeDownloadBottomSheet(
     onDownloadEpisode: (ReAnimeEpisode, StreamSource) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -4608,7 +4626,7 @@ internal fun ReAnimeDownloadBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     CircularProgressIndicator(
-                        color = GoldenAccent,
+                        color = playerAccent,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp)
                     )
@@ -4698,12 +4716,12 @@ internal fun ReAnimeDownloadBottomSheet(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(GoldenAccent.copy(alpha = 0.18f))
+                                            .background(playerAccent.copy(alpha = 0.18f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = sizeTag,
-                                            color = GoldenAccent,
+                                            color = playerAccent,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -4727,7 +4745,7 @@ internal fun ReAnimeDownloadBottomSheet(
                         Icon(
                             imageVector = Icons.Default.Download,
                             contentDescription = "Download",
-                            tint = GoldenAccent,
+                            tint = playerAccent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -4766,7 +4784,7 @@ internal fun ReAnimeDownloadBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Download,
                         contentDescription = "Download",
-                        tint = GoldenAccent,
+                        tint = playerAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }

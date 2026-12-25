@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,7 +118,7 @@ fun ProviderCatalogScreenContent(
     genreChipInsertIndex: Int = tabs.size,
     additionalFilters: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {}
 ) {
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState()
 
     val shouldLoadMore by remember {
@@ -292,7 +293,7 @@ fun ProviderCatalogScreenContent(
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = if (isSelected) accent.contrastInk else TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -321,14 +322,14 @@ fun ProviderCatalogScreenContent(
                             ) {
                                 Text(
                                     text = genreLabel,
-                                    color = if (isGenreSelected) Color.Black else TextSecondary,
+                                    color = if (isGenreSelected) accent.contrastInk else TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isGenreSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Select Genre",
-                                    tint = if (isGenreSelected) Color.Black else TextSecondary,
+                                    tint = if (isGenreSelected) accent.contrastInk else TextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -351,7 +352,7 @@ fun ProviderCatalogScreenContent(
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = if (isSelected) accent.contrastInk else TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )

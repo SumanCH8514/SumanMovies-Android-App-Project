@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.settings
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -111,7 +114,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val dark = LocalThemeIsDark.current
     val amoled = LocalAmoledBlack.current
     val context = LocalContext.current
@@ -124,7 +127,7 @@ fun SettingsScreen(
     val primaryText = if (dark) Color.White else MaterialTheme.colorScheme.onBackground
     val secondaryText = if (dark) Color(0xFFA0A0AC) else MaterialTheme.colorScheme.onSurfaceVariant
     val dangerColor = if (dark) Color(0xFFFF7A7A) else Color(0xFFB42330)
-    val onAccent = Color.Black
+    val onAccent = accent.contrastInk
 
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -182,7 +185,7 @@ fun SettingsScreen(
                 )
             }
             Text(
-                text = "Settings",
+                text = appText(R.string.ui_settings),
                 color = primaryText,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -505,7 +508,7 @@ fun SettingsScreen(
                             SettingsChevronRow(
                                 icon = Icons.Outlined.FolderOpen,
                                 title = "Download folder",
-                                subtitle = state.downloadsFolder.ifBlank { "Movies/SumanMovies" },
+                                subtitle = state.downloadsFolder.ifBlank { "Download/SumanOnline Web Services/SumanMovies" },
                                 value = null,
                                 primaryText = primaryText,
                                 secondaryText = secondaryText,
@@ -868,14 +871,14 @@ fun SettingsScreen(
                         pendingCleanup = null
                         viewModel.clearData(action)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = dangerColor, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = dangerColor, contentColor = dangerColor.contrastInk)
                 ) {
                     Text(if (action == CleanupAction.SEARCH) "Clear searches" else "Clear history", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingCleanup = null }) {
-                    Text("Cancel", color = primaryText)
+                    Text(appText(R.string.action_cancel), color = primaryText)
                 }
             }
         )
@@ -1003,7 +1006,7 @@ private fun SettingsPillSwitch(
     )
     val trackBg = if (checked) accent else if (dark) Color(0xFF1F2128) else Color(0xFFDDE1E8)
     val trackBorder = if (checked) Color.Transparent else if (dark) Color(0xFF3E404B) else Color(0xFFBCC2CD)
-    val thumbColor = if (checked) Color.White else if (dark) Color(0xFF7B7F8C) else Color.White
+    val thumbColor = if (checked) accent.contrastInk else if (dark) Color(0xFF7B7F8C) else Color.White
 
     Box(
         modifier = Modifier
@@ -1033,7 +1036,7 @@ private fun SettingsChevronRow(
     iconTint: Color? = null,
     trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     trailingLoader: Boolean = false,
-    accent: Color = Color.White,
+    accent: Color = MaterialTheme.colorScheme.primary,
     primaryText: Color,
     secondaryText: Color,
     onClick: () -> Unit
@@ -1232,7 +1235,7 @@ private fun <T> OptionPickerSheet(
                     contentColor = onAccent
                 )
             ) {
-                Text("Apply", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(appText(R.string.ap_apply), fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -75,7 +75,7 @@ class AppPreferencesManager(private val context: Context) {
     val applyPaletteToPlayer: StateFlow<Boolean> = _applyPaletteToPlayer.asStateFlow()
 
     private val _selectedLanguage = MutableStateFlow(
-        prefs.getString(KEY_SELECTED_LANGUAGE, "en-US") ?: "en-US"
+        prefs.getString(KEY_SELECTED_LANGUAGE, "en-US")?.takeIf { it in appLanguages } ?: "en-US"
     )
     val selectedLanguage: StateFlow<String> = _selectedLanguage.asStateFlow()
 
@@ -323,6 +323,7 @@ class AppPreferencesManager(private val context: Context) {
     }
 
     fun setSelectedLanguage(lang: String) {
+        if (lang !in appLanguages) return
         prefs.edit().putString(KEY_SELECTED_LANGUAGE, lang).apply()
         _selectedLanguage.value = lang
         notifyPreferencesChanged()
@@ -607,6 +608,16 @@ class AppPreferencesManager(private val context: Context) {
                 prefs.edit().putBoolean(KEY_AMOLED_BLACK, enabled).apply()
                 _amoledBlack.value = enabled
             }
+            (data["bottomBarStyle"] as? String)?.let { name ->
+                BottomBarStyle.entries.firstOrNull { it.name == name }?.let(::setBottomBarStyle)
+            }
+            (data["animationSpeed"] as? String)?.let { name ->
+                AnimationSpeed.entries.firstOrNull { it.name == name }?.let(::setAnimationSpeed)
+            }
+            (data["blurAndGlassEffect"] as? Boolean)?.let(::setBlurAndGlassEffect)
+            (data["card3DDepth"] as? Boolean)?.let(::setCard3DDepth)
+            (data["auroraBackground"] as? Boolean)?.let(::setAuroraBackground)
+            (data["showLabels"] as? Boolean)?.let(::setShowLabels)
             (data["selectedAccent"] as? String)?.let {
                 runCatching { AppAccent.valueOf(it) }.getOrNull()?.let { accent ->
                     prefs.edit().putString(KEY_SELECTED_ACCENT, accent.name).apply()
@@ -629,10 +640,7 @@ class AppPreferencesManager(private val context: Context) {
                 prefs.edit().putBoolean(KEY_APPLY_PALETTE_TO_PLAYER, it).apply()
                 _applyPaletteToPlayer.value = it
             }
-            (data["selectedLanguage"] as? String)?.let {
-                prefs.edit().putString(KEY_SELECTED_LANGUAGE, it).apply()
-                _selectedLanguage.value = it
-            }
+            (data["selectedLanguage"] as? String)?.let(::setSelectedLanguage)
             (data["autoPlayNextEpisode"] as? Boolean)?.let {
                 prefs.edit().putBoolean(KEY_AUTO_PLAY_NEXT, it).apply()
                 _autoPlayNextEpisode.value = it
@@ -803,6 +811,8 @@ class AppPreferencesManager(private val context: Context) {
     }
 
     companion object {
+        val appLanguages = listOf("system", "en-US", "hi-IN", "bn-IN", "ta-IN", "te-IN", "es-ES", "ja-JP")
+
         private const val KEY_USER_NAME = "key_user_name"
         private const val KEY_APPEARANCE_MODE = "key_appearance_mode"
         private const val KEY_SELECTED_ACCENT = "key_selected_accent"

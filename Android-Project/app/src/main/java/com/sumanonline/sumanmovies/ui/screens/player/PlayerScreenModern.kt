@@ -1,5 +1,9 @@
 package com.sumanonline.sumanmovies.ui.screens.player
 
+import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
 import android.app.Activity
@@ -173,7 +177,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val goldenAccent = Color(0xFFFFAD32)
 private val darkDrawerBg: Color @Composable get() = amoledSurface(Color(0xFF121217))
 
 private val COMMON_LANGUAGE_MAP = mapOf(
@@ -551,6 +554,7 @@ fun MoviePlayerScreen(
     onShare: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
@@ -843,7 +847,7 @@ fun MoviePlayerScreen(
                                 if (languagesText.isNotBlank()) {
                                     Text(
                                         text = languagesText,
-                                        color = goldenAccent,
+                                        color = playerAccent,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -862,11 +866,11 @@ fun MoviePlayerScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(if (castState.isCasting) goldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .background(if (castState.isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
                                 .border(
                                     BorderStroke(
                                         1.dp,
-                                        if (castState.isCasting) goldenAccent else Color.White.copy(alpha = 0.22f)
+                                        if (castState.isCasting) playerAccent else Color.White.copy(alpha = 0.22f)
                                     ),
                                     CircleShape
                                 )
@@ -878,7 +882,7 @@ fun MoviePlayerScreen(
                             Icon(
                                 imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                                 contentDescription = "Chromecast",
-                                tint = if (castState.isCasting) goldenAccent else Color.White,
+                                tint = if (castState.isCasting) playerAccent else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -940,7 +944,7 @@ fun MoviePlayerScreen(
                             .padding(top = 60.dp)
                             .clip(RoundedCornerShape(50))
                             .background(Color.Black.copy(alpha = 0.7f))
-                            .border(BorderStroke(1.dp, goldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                            .border(BorderStroke(1.dp, playerAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
                             .clickable { viewModel.openCastPicker() }
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -949,7 +953,7 @@ fun MoviePlayerScreen(
                         Icon(
                             imageVector = Icons.Default.CastConnected,
                             contentDescription = null,
-                            tint = goldenAccent,
+                            tint = playerAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -1040,7 +1044,7 @@ fun MoviePlayerScreen(
                         )
 
                         val isSeekEnabled = castState.isCasting || playbackState.isSeekable
-                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) goldenAccent else Color.Gray
+                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) playerAccent else Color.Gray
                         val bufferedFraction = if (!castState.isCasting && durationMs > 0L) {
                             (playbackState.bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                         } else {
@@ -1239,12 +1243,12 @@ fun MoviePlayerScreen(
                                     Icon(
                                         imageVector = Icons.Default.Mic,
                                         contentDescription = "Audio Track",
-                                        tint = goldenAccent,
+                                        tint = playerAccent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = audioLangCode,
-                                        color = goldenAccent,
+                                        color = playerAccent,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -1260,7 +1264,7 @@ fun MoviePlayerScreen(
                                         ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
                                         ?: "ENG"
                                 }
-                                val subColor = if (isSubActive) goldenAccent else Color.White
+                                val subColor = if (isSubActive) playerAccent else Color.White
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1410,6 +1414,7 @@ fun SeriesPlayerScreen(
     onShare: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
@@ -1740,7 +1745,7 @@ fun SeriesPlayerScreen(
                                 if (languagesText.isNotBlank()) {
                                     Text(
                                         text = languagesText,
-                                        color = goldenAccent,
+                                        color = playerAccent,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -1759,11 +1764,11 @@ fun SeriesPlayerScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .background(if (castState.isCasting) goldenAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
+                                .background(if (castState.isCasting) playerAccent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.5f))
                                 .border(
                                     BorderStroke(
                                         1.dp,
-                                        if (castState.isCasting) goldenAccent else Color.White.copy(alpha = 0.22f)
+                                        if (castState.isCasting) playerAccent else Color.White.copy(alpha = 0.22f)
                                     ),
                                     CircleShape
                                 )
@@ -1775,7 +1780,7 @@ fun SeriesPlayerScreen(
                             Icon(
                                 imageVector = if (castState.isCasting) Icons.Default.CastConnected else Icons.Default.Cast,
                                 contentDescription = "Chromecast",
-                                tint = if (castState.isCasting) goldenAccent else Color.White,
+                                tint = if (castState.isCasting) playerAccent else Color.White,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -1837,7 +1842,7 @@ fun SeriesPlayerScreen(
                             .padding(top = 60.dp)
                             .clip(RoundedCornerShape(50))
                             .background(Color.Black.copy(alpha = 0.7f))
-                            .border(BorderStroke(1.dp, goldenAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
+                            .border(BorderStroke(1.dp, playerAccent.copy(alpha = 0.45f)), RoundedCornerShape(50))
                             .clickable { viewModel.openCastPicker() }
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1846,7 +1851,7 @@ fun SeriesPlayerScreen(
                         Icon(
                             imageVector = Icons.Default.CastConnected,
                             contentDescription = null,
-                            tint = goldenAccent,
+                            tint = playerAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
@@ -1957,7 +1962,7 @@ fun SeriesPlayerScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Previous",
+                                            text = appText(R.string.action_previous),
                                             color = Color.White,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium
@@ -1991,7 +1996,7 @@ fun SeriesPlayerScreen(
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text(
-                                            text = "Next Episode",
+                                            text = appText(R.string.action_next_episode),
                                             color = Color.White,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium
@@ -2028,7 +2033,7 @@ fun SeriesPlayerScreen(
                         )
 
                         val isSeekEnabled = castState.isCasting || playbackState.isSeekable
-                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) goldenAccent else Color.Gray
+                        val activeTrackTone = if (playbackState.isSeekable || castState.isCasting) playerAccent else Color.Gray
                         val bufferedFraction = if (!castState.isCasting && durationMs > 0L) {
                             (playbackState.bufferedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
                         } else {
@@ -2225,7 +2230,7 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "EPISODES",
+                                        text = appText(R.string.action_episodes),
                                         color = Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -2253,12 +2258,12 @@ fun SeriesPlayerScreen(
                                     Icon(
                                         imageVector = Icons.Default.Mic,
                                         contentDescription = "Audio Track",
-                                        tint = goldenAccent,
+                                        tint = playerAccent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = audioLangCode,
-                                        color = goldenAccent,
+                                        color = playerAccent,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -2274,7 +2279,7 @@ fun SeriesPlayerScreen(
                                         ?: uiState.selectedSubtitleTrack?.displayName?.take(3)?.uppercase()
                                         ?: "ENG"
                                 }
-                                val subColor = if (isSubActive) goldenAccent else Color.White
+                                val subColor = if (isSubActive) playerAccent else Color.White
 
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2429,7 +2434,7 @@ fun SeriesPlayerScreen(
                                     }
                                 ) {
                                     Text(
-                                        text = "EPISODES",
+                                        text = appText(R.string.action_episodes),
                                         color = if (isEpisodesTab) Color.White else Color(0xFF9CA3AF),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -2439,7 +2444,7 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .height(2.5.dp)
                                             .width(52.dp)
-                                            .background(if (isEpisodesTab) goldenAccent else Color.Transparent)
+                                            .background(if (isEpisodesTab) playerAccent else Color.Transparent)
                                     )
                                 }
 
@@ -2451,7 +2456,7 @@ fun SeriesPlayerScreen(
                                     }
                                 ) {
                                     Text(
-                                        text = "SEASONS",
+                                        text = appText(R.string.action_seasons),
                                         color = if (isSeasonsTab) Color.White else Color(0xFF9CA3AF),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -2461,7 +2466,7 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .height(2.5.dp)
                                             .width(52.dp)
-                                            .background(if (isSeasonsTab) goldenAccent else Color.Transparent)
+                                            .background(if (isSeasonsTab) playerAccent else Color.Transparent)
                                     )
                                 }
                             }
@@ -2548,11 +2553,11 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isCurrentEp) goldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                            .background(if (isCurrentEp) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
                                             .border(
                                                 BorderStroke(
                                                     1.dp,
-                                                    if (isCurrentEp) goldenAccent else Color.White.copy(alpha = 0.06f)
+                                                    if (isCurrentEp) playerAccent else Color.White.copy(alpha = 0.06f)
                                                 ),
                                                 RoundedCornerShape(8.dp)
                                             )
@@ -2666,11 +2671,11 @@ fun SeriesPlayerScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSelected) goldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
+                                            .background(if (isSelected) playerAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)))
                                             .border(
                                                 BorderStroke(
                                                     if (isSelected) 1.5.dp else 1.dp,
-                                                    if (isSelected) goldenAccent else Color.White.copy(alpha = 0.06f)
+                                                    if (isSelected) playerAccent else Color.White.copy(alpha = 0.06f)
                                                 ),
                                                 RoundedCornerShape(10.dp)
                                             )
@@ -2791,6 +2796,7 @@ private fun DrawersAndDialogs(
     isPlayerSettingsOpen: Boolean,
     onDismissPlayerSettings: () -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val uiState by viewModel.uiState.collectAsState()
     val playbackState by viewModel.playerManager.playbackState.collectAsState()
     val castState by viewModel.castState.collectAsState()
@@ -2800,7 +2806,7 @@ private fun DrawersAndDialogs(
     if (isCastPickerOpen) {
         CastDevicePickerDialog(
             castState = castState,
-            accent = goldenAccent,
+            accent = playerAccent,
             onSelectDevice = { routeId -> viewModel.selectCastDevice(routeId) },
             onDisconnect = { viewModel.disconnectCast() },
             onVolumeChange = { vol -> viewModel.setCastVolume(vol) },
@@ -2886,7 +2892,7 @@ private fun DrawersAndDialogs(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "AUDIO",
+                                    text = appText(R.string.action_audio),
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -2915,17 +2921,17 @@ private fun DrawersAndDialogs(
                                 label = "boostScale"
                             )
                             val boostContainerBg by animateColorAsState(
-                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.10f) else amoledSurface(Color(0xFF16161D)),
+                                targetValue = if (uiState.dialogueBoostEnabled) playerAccent.copy(alpha = 0.10f) else amoledSurface(Color(0xFF16161D)),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "boostContainerBg"
                             )
                             val boostBorderColor by animateColorAsState(
-                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
+                                targetValue = if (uiState.dialogueBoostEnabled) playerAccent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "boostBorderColor"
                             )
                             val boostPillBg by animateColorAsState(
-                                targetValue = if (uiState.dialogueBoostEnabled) goldenAccent else Color(0xFF1F1F27),
+                                targetValue = if (uiState.dialogueBoostEnabled) playerAccent else Color(0xFF1F1F27),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "boostPillBg"
                             )
@@ -3022,17 +3028,17 @@ private fun DrawersAndDialogs(
                                             label = "trackScale"
                                         )
                                         val trackBg by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)),
+                                            targetValue = if (isSelected) playerAccent.copy(alpha = 0.12f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "trackBg"
                                         )
                                         val trackBorder by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent else Color.White.copy(alpha = 0.06f),
+                                            targetValue = if (isSelected) playerAccent else Color.White.copy(alpha = 0.06f),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "trackBorder"
                                         )
                                         val trackTextColor by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent else Color.White,
+                                            targetValue = if (isSelected) playerAccent else Color.White,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "trackTextColor"
                                         )
@@ -3111,7 +3117,7 @@ private fun DrawersAndDialogs(
                                                     Icon(
                                                         imageVector = Icons.Default.Check,
                                                         contentDescription = "Selected",
-                                                        tint = goldenAccent,
+                                                        tint = playerAccent,
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 }
@@ -3124,9 +3130,9 @@ private fun DrawersAndDialogs(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(goldenAccent.copy(alpha = 0.12f))
+                                                .background(playerAccent.copy(alpha = 0.12f))
                                                 .border(
-                                                    BorderStroke(1.dp, goldenAccent),
+                                                    BorderStroke(1.dp, playerAccent),
                                                     RoundedCornerShape(8.dp)
                                                 )
                                                 .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -3135,14 +3141,14 @@ private fun DrawersAndDialogs(
                                         ) {
                                             Text(
                                                 text = currentStreamLang,
-                                                color = goldenAccent,
+                                                color = playerAccent,
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = "Selected",
-                                                tint = goldenAccent,
+                                                tint = playerAccent,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -3217,7 +3223,7 @@ private fun DrawersAndDialogs(
                                             ) {
                                                 Text(
                                                     text = "SWITCH",
-                                                    color = goldenAccent,
+                                                    color = playerAccent,
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -3297,7 +3303,7 @@ private fun DrawersAndDialogs(
                     ) {
                         Column {
                             Text(
-                                text = "Quality & Servers",
+                                text = appText(R.string.action_quality_servers),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3453,12 +3459,12 @@ private fun DrawersAndDialogs(
                                 label = "srvScale"
                             )
                             val srvBg by animateColorAsState(
-                                targetValue = if (isViewed) goldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
+                                targetValue = if (isViewed) playerAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "srvBg"
                             )
                             val srvBorder by animateColorAsState(
-                                targetValue = if (isViewed) goldenAccent else Color(0xFF1F1F27),
+                                targetValue = if (isViewed) playerAccent else Color(0xFF1F1F27),
                                 animationSpec = tween(180, easing = uiEaseOut),
                                 label = "srvBorder"
                             )
@@ -3494,7 +3500,7 @@ private fun DrawersAndDialogs(
                                     val dotColor = when {
                                         isPlaying || hasStreams -> Color(0xFF22C55E)
                                         isUnavailable -> Color(0xFFEF4444)
-                                        isViewed -> goldenAccent
+                                        isViewed -> playerAccent
                                         else -> null
                                     }
                                     AnimatedVisibility(
@@ -3519,7 +3525,7 @@ private fun DrawersAndDialogs(
                                     if (isLoading) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(11.dp),
-                                            color = goldenAccent,
+                                            color = playerAccent,
                                             strokeWidth = 1.5.dp
                                         )
                                     }
@@ -3602,17 +3608,17 @@ private fun DrawersAndDialogs(
                                             label = "qScale"
                                         )
                                         val qBg by animateColorAsState(
-                                            targetValue = if (isQualitySelected) goldenAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
+                                            targetValue = if (isQualitySelected) playerAccent.copy(alpha = 0.16f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "qBg"
                                         )
                                         val qBorder by animateColorAsState(
-                                            targetValue = if (isQualitySelected) goldenAccent else Color(0xFF1F1F27),
+                                            targetValue = if (isQualitySelected) playerAccent else Color(0xFF1F1F27),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "qBorder"
                                         )
                                         val qText by animateColorAsState(
-                                            targetValue = if (isQualitySelected) goldenAccent else Color.White,
+                                            targetValue = if (isQualitySelected) playerAccent else Color.White,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "qText"
                                         )
@@ -3744,13 +3750,13 @@ private fun DrawersAndDialogs(
                                                     }
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (isCurrentServerLoading) goldenAccent.copy(alpha = 0.18f)
+                                                        if (isCurrentServerLoading) playerAccent.copy(alpha = 0.18f)
                                                         else Color(0xFF1E1E26)
                                                     )
                                                     .border(
                                                         BorderStroke(
                                                             1.2.dp,
-                                                            goldenAccent.copy(alpha = if (isCurrentServerLoading) 0.85f else 0.45f)
+                                                            playerAccent.copy(alpha = if (isCurrentServerLoading) 0.85f else 0.45f)
                                                         ),
                                                         CircleShape
                                                     )
@@ -3762,7 +3768,7 @@ private fun DrawersAndDialogs(
                                                 Icon(
                                                     imageVector = Icons.Default.Refresh,
                                                     contentDescription = "Retry fetching from ${currentServer.displayName}",
-                                                    tint = goldenAccent,
+                                                    tint = playerAccent,
                                                     modifier = Modifier
                                                         .size(26.dp)
                                                         .graphicsLayer {
@@ -3779,7 +3785,7 @@ private fun DrawersAndDialogs(
                                                 } else {
                                                     "No streams found on ${currentServer.displayName}"
                                                 },
-                                                color = if (isCurrentServerLoading) goldenAccent else Color(0xFFCBD5E1),
+                                                color = if (isCurrentServerLoading) playerAccent else Color(0xFFCBD5E1),
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -4159,14 +4165,14 @@ private fun DrawersAndDialogs(
                                                                 .clip(RoundedCornerShape(6.dp))
                                                                 .background(
                                                                     if (!isMirrorOnline) Color(0xFF1B1417)
-                                                                    else if (isMirrorActive) goldenAccent.copy(alpha = 0.22f)
+                                                                    else if (isMirrorActive) playerAccent.copy(alpha = 0.22f)
                                                                     else amoledSurface(Color(0xFF16161D))
                                                                 )
                                                                 .border(
                                                                     BorderStroke(
                                                                         1.dp,
                                                                         if (!isMirrorOnline) Color(0xFFEF4444).copy(alpha = 0.35f)
-                                                                        else if (isMirrorActive) goldenAccent
+                                                                        else if (isMirrorActive) playerAccent
                                                                         else Color.White.copy(alpha = 0.1f)
                                                                     ),
                                                                     RoundedCornerShape(6.dp)
@@ -4181,7 +4187,7 @@ private fun DrawersAndDialogs(
                                                                 CircularProgressIndicator(
                                                                     modifier = Modifier.size(12.dp),
                                                                     strokeWidth = 1.5.dp,
-                                                                    color = goldenAccent
+                                                                    color = playerAccent
                                                                 )
                                                             } else {
                                                                 Column(
@@ -4196,13 +4202,13 @@ private fun DrawersAndDialogs(
                                                                             Icon(
                                                                                 imageVector = Icons.Default.Check,
                                                                                 contentDescription = null,
-                                                                                tint = goldenAccent,
+                                                                                tint = playerAccent,
                                                                                 modifier = Modifier.size(9.dp)
                                                                             )
                                                                         }
                                                                         Text(
                                                                             text = serverLabel,
-                                                                            color = if (isMirrorActive) goldenAccent else if (!isMirrorOnline) Color(0xFF94A3B8) else Color.White,
+                                                                            color = if (isMirrorActive) playerAccent else if (!isMirrorOnline) Color(0xFF94A3B8) else Color.White,
                                                                             fontSize = 9.5.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             maxLines = 1
@@ -4219,7 +4225,7 @@ private fun DrawersAndDialogs(
                                                                     } else if (serverSub.isNotBlank()) {
                                                                         Text(
                                                                             text = serverSub,
-                                                                            color = if (isMirrorActive) goldenAccent.copy(alpha = 0.85f) else Color(0xFF94A3B8),
+                                                                            color = if (isMirrorActive) playerAccent.copy(alpha = 0.85f) else Color(0xFF94A3B8),
                                                                             fontSize = 7.5.sp,
                                                                             maxLines = 1,
                                                                             overflow = TextOverflow.Ellipsis
@@ -4299,7 +4305,7 @@ private fun DrawersAndDialogs(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "SUBTITLES",
+                                text = appText(R.string.action_subtitles),
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4328,17 +4334,17 @@ private fun DrawersAndDialogs(
                             label = "subOffScale"
                         )
                         val offBg by animateColorAsState(
-                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
+                            targetValue = if (!uiState.isSubtitlesEnabled) playerAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
                             animationSpec = tween(180, easing = uiEaseOut),
                             label = "subOffBg"
                         )
                         val offBorder by animateColorAsState(
-                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White.copy(alpha = 0.08f),
+                            targetValue = if (!uiState.isSubtitlesEnabled) playerAccent else Color.White.copy(alpha = 0.08f),
                             animationSpec = tween(180, easing = uiEaseOut),
                             label = "subOffBorder"
                         )
                         val offTextColor by animateColorAsState(
-                            targetValue = if (!uiState.isSubtitlesEnabled) goldenAccent else Color.White,
+                            targetValue = if (!uiState.isSubtitlesEnabled) playerAccent else Color.White,
                             animationSpec = tween(180, easing = uiEaseOut),
                             label = "subOffText"
                         )
@@ -4377,7 +4383,7 @@ private fun DrawersAndDialogs(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = goldenAccent,
+                                    tint = playerAccent,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -4428,14 +4434,14 @@ private fun DrawersAndDialogs(
                                                 scaleY = pulseScale
                                             }
                                             .clip(CircleShape)
-                                            .background(goldenAccent.copy(alpha = 0.12f))
-                                            .border(1.dp, goldenAccent.copy(alpha = 0.30f), CircleShape),
+                                            .background(playerAccent.copy(alpha = 0.12f))
+                                            .border(1.dp, playerAccent.copy(alpha = 0.30f), CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ClosedCaption,
                                             contentDescription = null,
-                                            tint = goldenAccent,
+                                            tint = playerAccent,
                                             modifier = Modifier.size(30.dp)
                                         )
                                     }
@@ -4468,7 +4474,7 @@ private fun DrawersAndDialogs(
                                                 scaleY = searchBtnScale
                                             }
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(goldenAccent)
+                                            .background(playerAccent)
                                             .clickable(
                                                 interactionSource = searchBtnInteraction,
                                                 indication = null
@@ -4510,17 +4516,17 @@ private fun DrawersAndDialogs(
                                             label = "subTrackScale"
                                         )
                                         val subBg by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
+                                            targetValue = if (isSelected) playerAccent.copy(alpha = 0.15f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "subTrackBg"
                                         )
                                         val subBorder by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent else Color.White.copy(alpha = 0.08f),
+                                            targetValue = if (isSelected) playerAccent else Color.White.copy(alpha = 0.08f),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "subTrackBorder"
                                         )
                                         val subTextColor by animateColorAsState(
-                                            targetValue = if (isSelected) goldenAccent else Color.White,
+                                            targetValue = if (isSelected) playerAccent else Color.White,
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "subTrackText"
                                         )
@@ -4572,7 +4578,7 @@ private fun DrawersAndDialogs(
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
                                                     contentDescription = null,
-                                                    tint = goldenAccent,
+                                                    tint = playerAccent,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
@@ -4607,12 +4613,12 @@ private fun DrawersAndDialogs(
                                                 Icon(
                                                     imageVector = Icons.Default.Search,
                                                     contentDescription = null,
-                                                    tint = goldenAccent,
+                                                    tint = playerAccent,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Text(
                                                     text = if (uiState.hasSearchedOpenSubtitles) "Refresh" else "Search",
-                                                    color = goldenAccent,
+                                                    color = playerAccent,
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -4631,7 +4637,7 @@ private fun DrawersAndDialogs(
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             CircularProgressIndicator(
-                                                color = goldenAccent,
+                                                color = playerAccent,
                                                 strokeWidth = 2.5.dp,
                                                 modifier = Modifier.size(26.dp)
                                             )
@@ -4664,14 +4670,14 @@ private fun DrawersAndDialogs(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(6.dp))
-                                                    .background(goldenAccent.copy(alpha = 0.16f))
-                                                    .border(1.dp, goldenAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                                    .background(playerAccent.copy(alpha = 0.16f))
+                                                    .border(1.dp, playerAccent.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
                                                     .clickable { viewModel.searchOpenSubtitles() }
                                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 Text(
                                                     text = "Retry Search",
-                                                    color = goldenAccent,
+                                                    color = playerAccent,
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -4696,7 +4702,7 @@ private fun DrawersAndDialogs(
                                                 Box(
                                                     modifier = Modifier
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(if (active) goldenAccent else Color(0xFF1F1F27))
+                                                        .background(if (active) playerAccent else Color(0xFF1F1F27))
                                                         .clickable { viewModel.selectOpenSubtitleLanguageFilter(lang) }
                                                         .padding(horizontal = 9.dp, vertical = 4.dp)
                                                 ) {
@@ -4739,12 +4745,12 @@ private fun DrawersAndDialogs(
                                             label = "osItemScale"
                                         )
                                         val itemBg by animateColorAsState(
-                                            targetValue = if (isApplied) goldenAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)),
+                                            targetValue = if (isApplied) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "osItemBg"
                                         )
                                         val itemBorder by animateColorAsState(
-                                            targetValue = if (isApplied) goldenAccent else Color.White.copy(alpha = 0.07f),
+                                            targetValue = if (isApplied) playerAccent else Color.White.copy(alpha = 0.07f),
                                             animationSpec = tween(180, easing = uiEaseOut),
                                             label = "osItemBorder"
                                         )
@@ -4779,12 +4785,12 @@ private fun DrawersAndDialogs(
                                                     Box(
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(4.dp))
-                                                            .background(if (isApplied) goldenAccent else Color(0xFF23232E))
+                                                            .background(if (isApplied) playerAccent else Color(0xFF23232E))
                                                             .padding(horizontal = 5.dp, vertical = 1.5.dp)
                                                     ) {
                                                         Text(
                                                             text = item.languageName,
-                                                            color = if (isApplied) Color.Black else goldenAccent,
+                                                            color = if (isApplied) Color.Black else playerAccent,
                                                             fontSize = 9.5.sp,
                                                             fontWeight = FontWeight.Bold
                                                         )
@@ -4814,7 +4820,7 @@ private fun DrawersAndDialogs(
                                                 }
                                                 Text(
                                                     text = item.releaseName,
-                                                    color = if (isApplied) goldenAccent else Color.White,
+                                                    color = if (isApplied) playerAccent else Color.White,
                                                     fontSize = 11.5.sp,
                                                     fontWeight = if (isApplied) FontWeight.SemiBold else FontWeight.Medium,
                                                     maxLines = 2,
@@ -4826,7 +4832,7 @@ private fun DrawersAndDialogs(
                                             when {
                                                 isDownloading -> {
                                                     CircularProgressIndicator(
-                                                        color = goldenAccent,
+                                                        color = playerAccent,
                                                         strokeWidth = 2.dp,
                                                         modifier = Modifier.size(18.dp)
                                                     )
@@ -4835,7 +4841,7 @@ private fun DrawersAndDialogs(
                                                     Icon(
                                                         imageVector = Icons.Default.Check,
                                                         contentDescription = "Applied",
-                                                        tint = goldenAccent,
+                                                        tint = playerAccent,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
@@ -4875,7 +4881,7 @@ private fun DrawersAndDialogs(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSelected) goldenAccent.copy(alpha = 0.18f) else Color.Transparent)
+                                .background(if (isSelected) playerAccent.copy(alpha = 0.18f) else Color.Transparent)
                             .clickable {
                                 viewModel.playerManager.setSpeed(spd)
                                 onDismissSpeedDialog()
@@ -4886,7 +4892,7 @@ private fun DrawersAndDialogs(
                         ) {
                             Text(
                                 text = if (spd == 1.0f) "Normal (1x)" else "${spd}x",
-                                color = if (isSelected) goldenAccent else Color.White,
+                                color = if (isSelected) playerAccent else Color.White,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 13.sp
                             )
@@ -4894,7 +4900,7 @@ private fun DrawersAndDialogs(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,
-                                    tint = goldenAccent,
+                                    tint = playerAccent,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -4904,7 +4910,7 @@ private fun DrawersAndDialogs(
             },
             confirmButton = {
                 TextButton(onClick = onDismissSpeedDialog) {
-                    Text(text = "Close", color = goldenAccent)
+                    Text(text = appText(R.string.ap_close), color = playerAccent)
                 }
             }
         )
@@ -4928,7 +4934,7 @@ private fun DrawersAndDialogs(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "A fallback stream is available. Would you like to switch?",
-                            color = goldenAccent,
+                            color = playerAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -4938,11 +4944,11 @@ private fun DrawersAndDialogs(
             confirmButton = {
                 if (uiState.pendingFallbackStream != null) {
                     TextButton(onClick = { viewModel.confirmFallback() }) {
-                        Text(text = "Switch Stream", color = goldenAccent)
+                        Text(text = "Switch Stream", color = playerAccent)
                     }
                 } else {
                     TextButton(onClick = { viewModel.retryCurrentStream() }) {
-                        Text(text = "Retry", color = goldenAccent)
+                        Text(text = appText(R.string.action_retry), color = playerAccent)
                     }
                 }
             },
@@ -5014,6 +5020,7 @@ private fun ModernPlayerLoader(
     showBackdrop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val hasActiveStream = uiState.currentStream != null
     val isActivelyPlaying = playbackState.isPlaying && !playbackState.isBuffering
     val isReadyOrPaused = !playbackState.isBuffering && (playbackState.durationMs > 0 || playbackState.currentPositionMs > 0)
@@ -5056,7 +5063,7 @@ private fun ModernPlayerLoader(
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator(
-                    color = goldenAccent,
+                    color = playerAccent,
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(32.dp)
                 )
@@ -5189,10 +5196,10 @@ private fun ModernPlayerLoader(
                     val segmentLength = totalLength * 0.34f
                     val segmentPath = Path()
                     val neonColors = listOf(
-                        goldenAccent,
+                        playerAccent,
                         Color(0xFF22D3EE),
                         Color(0xFFFBBF24),
-                        goldenAccent
+                        playerAccent
                     )
                     val neonBrush = Brush.sweepGradient(
                         colors = neonColors,
@@ -5264,7 +5271,7 @@ private fun ModernPlayerLoader(
             } else {
                 CircularProgressIndicator(
                     modifier = Modifier.size(40.dp),
-                    color = goldenAccent,
+                    color = playerAccent,
                     strokeWidth = 3.dp
                 )
             }
@@ -5402,6 +5409,7 @@ private fun ModernEmptyStreamsOverlay(
     onOpenServers: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val playerAccent = LocalPlayerAccent.current
     if (uiState.currentStream != null || uiState.isLoadingStreams || uiState.resolvingStreamUrl != null || uiState.availableStreams.isNotEmpty()) {
         return
     }
@@ -5444,13 +5452,13 @@ private fun ModernEmptyStreamsOverlay(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(goldenAccent)
+                    .background(playerAccent)
                     .clickable(onClick = onOpenServers)
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
                     text = "Switch Server",
-                    color = Color.Black,
+                    color = playerAccent.contrastInk,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -5543,6 +5551,7 @@ internal fun ModernPlayerSettingsModal(
     onPreferredAudioChanged: (String) -> Unit = { prefs.setPreferredAudioLanguage(it) },
     onPreferredSubtitleChanged: (String) -> Unit = { prefs.setPreferredSubtitleLanguage(it) }
 ) {
+    val playerAccent = LocalPlayerAccent.current
     val preferredAudio by prefs.preferredAudioLanguage.collectAsState()
     val preferredSub by prefs.preferredSubtitleLanguage.collectAsState()
     val subtitlesByDefault by prefs.subtitlesByDefault.collectAsState()
@@ -5723,8 +5732,8 @@ internal fun ModernPlayerSettingsModal(
                     ) {
                         PlayerSettingsSectionHeader("SUBTITLE APPEARANCE")
                         Text(
-                            text = "Reset",
-                            color = goldenAccent,
+                            text = appText(R.string.action_reset),
+                            color = playerAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
@@ -5820,9 +5829,10 @@ internal fun ModernPlayerSettingsModal(
 
 @Composable
 private fun PlayerSettingsSectionHeader(title: String) {
+    val playerAccent = LocalPlayerAccent.current
     Text(
         text = title,
-        color = goldenAccent,
+        color = playerAccent,
         fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.8.sp
@@ -5836,6 +5846,7 @@ private fun PlayerSettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -5865,7 +5876,7 @@ private fun PlayerSettingsToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black,
-                checkedTrackColor = goldenAccent,
+                checkedTrackColor = playerAccent,
                 uncheckedThumbColor = Color(0xFF94A3B8),
                 uncheckedTrackColor = Color(0xFF2A2D3D)
             )
@@ -5880,6 +5891,7 @@ private fun <T> PlayerSettingsChoiceRow(
     selected: T,
     onSelect: (T) -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = label,
@@ -5902,9 +5914,9 @@ private fun <T> PlayerSettingsChoiceRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
+                        .background(if (isSelected) playerAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
                         .border(
-                            BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
+                            BorderStroke(1.dp, if (isSelected) playerAccent else Color(0xFF2A2D3D)),
                             RoundedCornerShape(8.dp)
                         )
                         .clickable { onSelect(value) }
@@ -5912,7 +5924,7 @@ private fun <T> PlayerSettingsChoiceRow(
                 ) {
                     Text(
                         text = title,
-                        color = if (isSelected) goldenAccent else Color.White,
+                        color = if (isSelected) playerAccent else Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
@@ -5929,6 +5941,7 @@ private fun PlayerSettingsColorRow(
     selectedKey: String,
     onSelect: (String) -> Unit
 ) {
+    val playerAccent = LocalPlayerAccent.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = label,
@@ -5947,9 +5960,9 @@ private fun PlayerSettingsColorRow(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSelected) goldenAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
+                        .background(if (isSelected) playerAccent.copy(alpha = 0.2f) else amoledSurface(Color(0xFF181922)))
                         .border(
-                            BorderStroke(1.dp, if (isSelected) goldenAccent else Color(0xFF2A2D3D)),
+                            BorderStroke(1.dp, if (isSelected) playerAccent else Color(0xFF2A2D3D)),
                             RoundedCornerShape(8.dp)
                         )
                         .clickable { onSelect(key) }
@@ -5966,7 +5979,7 @@ private fun PlayerSettingsColorRow(
                     )
                     Text(
                         text = title,
-                        color = if (isSelected) goldenAccent else Color.White,
+                        color = if (isSelected) playerAccent else Color.White,
                         fontSize = 11.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )

@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.kmdl
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,7 +78,7 @@ fun KMDLScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val gridState = rememberLazyGridState()
 
     val shouldLoadMore by remember {
@@ -244,7 +247,7 @@ fun KMDLScreen(
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = if (isSelected) accent.contrastInk else TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -297,7 +300,7 @@ fun KMDLScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         TextButton(onClick = { viewModel.refresh() }) {
-                            Text("Retry", color = accent, fontWeight = FontWeight.Bold)
+                            Text(appText(R.string.action_retry), color = accent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

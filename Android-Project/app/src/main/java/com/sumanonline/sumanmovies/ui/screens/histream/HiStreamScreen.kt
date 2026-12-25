@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.histream
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -100,7 +103,7 @@ fun HiStreamScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val gridState = rememberLazyGridState()
@@ -269,7 +272,7 @@ fun HiStreamScreen(
                     ) {
                         Text(
                             text = tab.label,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = if (isSelected) accent.contrastInk else TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -303,14 +306,14 @@ fun HiStreamScreen(
                                 }
                                 Text(
                                     text = platformLabel,
-                                    color = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    color = if (isPlatformSelected) accent.contrastInk else TextSecondary,
                                     fontSize = 12.sp,
                                     fontWeight = if (isPlatformSelected) FontWeight.Bold else FontWeight.Medium
                                 )
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = "Select Platform",
-                                    tint = if (isPlatformSelected) Color.Black else TextSecondary,
+                                    tint = if (isPlatformSelected) accent.contrastInk else TextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -402,7 +405,7 @@ fun HiStreamScreen(
                             onClick = { viewModel.refresh() },
                             colors = ButtonDefaults.buttonColors(containerColor = accent)
                         ) {
-                            Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(appText(R.string.action_retry), color = accent.contrastInk, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -662,14 +665,14 @@ internal fun HiStreamDropdownChip(
             leadingIcon?.invoke()
             Text(
                 text = label,
-                color = if (isSelected) Color.Black else TextSecondary,
+                color = if (isSelected) accent.contrastInk else TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
             )
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = contentDescription,
-                tint = if (isSelected) Color.Black else TextSecondary,
+                tint = if (isSelected) accent.contrastInk else TextSecondary,
                 modifier = Modifier.size(16.dp)
             )
         }

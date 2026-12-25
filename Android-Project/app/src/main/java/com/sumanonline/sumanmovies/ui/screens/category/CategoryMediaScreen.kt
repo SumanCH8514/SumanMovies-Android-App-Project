@@ -1,6 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.category
 
-import com.sumanonline.sumanmovies.ui.theme.amoledSurface
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -98,7 +100,7 @@ fun CategoryMediaScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = statusBarHeight + 8.dp
     val gridState = rememberLazyGridState()
@@ -141,7 +143,7 @@ fun CategoryMediaScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = TextPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -189,7 +191,7 @@ fun CategoryMediaScreen(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Sort options",
-                            tint = if (state.sortOption != CategorySortOption.POPULAR) accent else Color.White,
+                            tint = if (state.sortOption != CategorySortOption.POPULAR) accent else TextPrimary,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -199,7 +201,7 @@ fun CategoryMediaScreen(
                         onDismissRequest = { showSortMenu = false },
                         modifier = Modifier
                             .width(172.dp)
-                            .background(amoledSurface(Color(0xFF141418)))
+                            .background(CardDark)
                             .border(BorderStroke(1.dp, Color(0xFF23232B)), RoundedCornerShape(8.dp))
                     ) {
                         CategorySortOption.entries.forEach { option ->
@@ -208,7 +210,7 @@ fun CategoryMediaScreen(
                                 text = {
                                     Text(
                                         text = option.displayName,
-                                        color = if (isSelected) accent else Color.White,
+                                        color = if (isSelected) accent else TextPrimary,
                                         fontSize = 14.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -237,7 +239,7 @@ fun CategoryMediaScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(amoledSurface(Color(0xFF1A1A22)))
+                    .background(CardDark)
             )
         }
 
@@ -285,14 +287,14 @@ fun CategoryMediaScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color.White.copy(alpha = 0.05f))
-                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)), RoundedCornerShape(20.dp))
+                            .background(TextPrimary.copy(alpha = 0.05f))
+                            .border(BorderStroke(1.dp, TextPrimary.copy(alpha = 0.12f)), RoundedCornerShape(20.dp))
                             .clickable { viewModel.clearFilters() }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Clear All",
+                            text = appText(R.string.ui_clear),
                             color = Color(0xFFEF4444),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -327,13 +329,13 @@ fun CategoryMediaScreen(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.06f)),
+                            .background(TextPrimary.copy(alpha = 0.06f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Tune,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.4f),
+                            tint = TextPrimary.copy(alpha = 0.4f),
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -365,7 +367,7 @@ fun CategoryMediaScreen(
                     ) {
                         Text(
                             text = "Reset Filters",
-                            color = Color.White,
+                            color = accent.contrastInk,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -499,9 +501,9 @@ fun CategoryMediaScreen(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .background(TextPrimary.copy(alpha = 0.05f))
                                     .border(
-                                        BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                                        BorderStroke(1.dp, TextPrimary.copy(alpha = 0.1f)),
                                         RoundedCornerShape(20.dp)
                                     )
                                     .clickable { viewModel.loadNextPage() }
@@ -510,7 +512,7 @@ fun CategoryMediaScreen(
                             ) {
                                 Text(
                                     text = "Load More Titles",
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    color = TextPrimary.copy(alpha = 0.85f),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -518,7 +520,7 @@ fun CategoryMediaScreen(
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.85f),
+                                    tint = TextPrimary.copy(alpha = 0.85f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -763,7 +765,7 @@ private fun FilterSortSheetContent(
         ) {
             Text(
                 text = "Show ${state.displayedItems.size} Results",
-                color = Color.White,
+                color = accent.contrastInk,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )

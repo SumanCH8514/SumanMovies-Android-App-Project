@@ -1,7 +1,9 @@
 package com.sumanonline.sumanmovies.ui.screens.customization
 
-import android.content.res.Configuration
-import android.content.res.Resources
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.ui.theme.posterDepth
+import com.sumanonline.sumanmovies.ui.theme.glassSurface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -83,18 +85,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -123,12 +122,11 @@ private val palettes = listOf(
     Palette(AppAccent.EMERALD_MINT, "Emerald", Color(0xFF34D399), Color(0xFF031F16)),
     Palette(AppAccent.ROYAL_INDIGO, "Indigo", Color(0xFF6366F1), Color(0xFF0B0A28))
 )
-private val languages = listOf("system", "en-US", "hi-IN", "bn-IN", "ta-IN", "te-IN", "es-ES", "ja-JP")
+private val languages = com.sumanonline.sumanmovies.data.local.AppPreferencesManager.appLanguages
 private val cardShape = RoundedCornerShape(16.dp)
-private val pageStrings = staticCompositionLocalOf<Resources> { error("Missing appearance resources") }
 
 @Composable
-private fun label(id: Int) = pageStrings.current.getString(id)
+private fun label(id: Int) = appText(id)
 
 private val stroke: Color
     @Composable get() = if (LocalThemeIsDark.current) Color(0xFF282830) else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
@@ -147,13 +145,8 @@ private val panel: Color
     }
 
 private val highlight: Color
-    @Composable get() = when (val accent = LocalAppAccent.current) {
-        AppAccent.SUNSET_GOLD -> Color(0xFFFFB600)
-        AppAccent.MONO -> if (LocalThemeIsDark.current) Color.White else Color(0xFF172032)
-        else -> accent.color
-    }
+    @Composable get() = LocalAppAccent.current.adaptive
 
-private fun Color.ink() = if (luminance() > 0.18f) Color.Black else Color.White
 
 @Composable
 private fun duration() = (180 * LocalAnimationSpeedScale.current).toInt().coerceAtLeast(0)
@@ -173,14 +166,6 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
             showAmoledToast = false
         }
     }
-    val context = LocalContext.current
-    val config = LocalConfiguration.current
-    val strings = remember(config, state.selectedLanguage, context) {
-        if (state.selectedLanguage == "system") context.resources
-        else context.createConfigurationContext(Configuration(config).apply {
-            setLocale(Locale.forLanguageTag(state.selectedLanguage))
-        }).resources
-    }
     val dark = LocalThemeIsDark.current
     val background = when {
         state.amoledBlack -> Color.Black
@@ -188,7 +173,6 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
         else -> MaterialTheme.colorScheme.background
     }
     CompositionLocalProvider(
-        pageStrings provides strings,
         LocalContentColor provides (if (dark) Color.White else MaterialTheme.colorScheme.onBackground)
     ) {
         Box(
@@ -229,9 +213,9 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
                         .padding(top = 4.dp, bottom = 32.dp)
                 ) {
                     Preview(provider ?: StreamingServer.HISTREAM)
-                    Heading("Theme palette")
+                    Heading(label(R.string.ap_palette))
                     PaletteStrip(state.selectedAccent, viewModel::setAccent)
-                    Heading("Display")
+                    Heading(label(R.string.ap_display))
                     Group {
                         Toggle(
                             Icons.Outlined.DarkMode,
@@ -265,7 +249,7 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
                             viewModel::setShowLabels
                         )
                     }
-                    Heading("Visual effects")
+                    Heading(label(R.string.ap_visual))
                     Group {
                         Toggle(
                             Icons.Outlined.Layers,
@@ -291,7 +275,7 @@ fun CustomizationScreen(viewModel: CustomizationViewModel, onBack: () -> Unit, m
                             viewModel::setAuroraBackground
                         )
                     }
-                    Heading("Motion & theme")
+                    Heading(label(R.string.ap_motion))
                     Group {
                         Segments(
                             Icons.Outlined.Speed,
@@ -414,7 +398,7 @@ private fun AmoledGuardToast(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    "AMOLED Black is on",
+                    label(R.string.ui_amoled),
                     fontSize = 13.5.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -422,7 +406,7 @@ private fun AmoledGuardToast(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "Disable AMOLED Black to turn on light mode.",
+                    label(R.string.ui_disable),
                     color = secondary,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
@@ -432,13 +416,13 @@ private fun AmoledGuardToast(
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                "Turn off",
+                label(R.string.ui_turn),
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(accent)
                     .clickable(role = Role.Button, onClick = onDisableAmoledAndSwitch)
                     .padding(horizontal = 11.dp, vertical = 7.dp),
-                color = accent.ink(),
+                color = accent.contrastInk,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -479,7 +463,7 @@ private fun Preview(provider: StreamingServer) {
         Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(panel)
+            .glassSurface(panel)
             .border(1.dp, stroke, cardShape)
             .clickable(role = Role.Button, onClickLabel = label(R.string.ap_preview)) { previewing = !previewing }
             .padding(12.dp),
@@ -489,6 +473,7 @@ private fun Preview(provider: StreamingServer) {
             Modifier
                 .fillMaxWidth(0.42f)
                 .aspectRatio(1.85f)
+                .posterDepth(RoundedCornerShape(10.dp))
                 .clip(RoundedCornerShape(10.dp))
         ) {
             AsyncImage(
@@ -528,7 +513,7 @@ private fun Preview(provider: StreamingServer) {
                 if (previewing) Icons.Default.Pause else Icons.Default.PlayArrow,
                 null,
                 Modifier.size(21.dp),
-                tint = accent.ink()
+                tint = accent.contrastInk
             )
         }
     }
@@ -671,7 +656,7 @@ private fun Toggle(icon: ImageVector, title: Int, hint: Int?, checked: Boolean, 
     )
     val trackBorder = if (checked) Color.Transparent else if (dark) Color(0xFF3E404B) else Color(0xFFBCC2CD)
     val thumbColor = if (checked) {
-        if (accent == Color.White) Color.Black else Color.White
+        accent.contrastInk
     } else if (dark) {
         Color(0xFF7B7F8C)
     } else {
@@ -766,7 +751,7 @@ private fun Segments(icon: ImageVector, title: Int, choices: List<Int>, current:
                 ) {
                     Text(
                         label(id),
-                        color = if (selected) accent.ink() else secondary,
+                        color = if (selected) accent.contrastInk else secondary,
                         fontSize = 13.5.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -898,7 +883,7 @@ private fun ChoiceSheet(
                     .fillMaxWidth()
                     .height(50.dp),
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.ink())
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = accent.contrastInk)
             ) {
                 Text(label(R.string.ap_apply), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }

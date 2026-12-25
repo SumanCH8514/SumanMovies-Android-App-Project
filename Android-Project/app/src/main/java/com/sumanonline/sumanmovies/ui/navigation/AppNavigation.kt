@@ -289,12 +289,6 @@ fun AppNavigation(
         ) {
             val auroraEnabled = com.sumanonline.sumanmovies.ui.theme.LocalAuroraBackground.current
             val animScale = com.sumanonline.sumanmovies.ui.theme.LocalAnimationSpeedScale.current
-            if (auroraEnabled) {
-                AuroraBackgroundOverlay(
-                    accentColor = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.color,
-                    animScale = animScale
-                )
-            }
 
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
@@ -1277,6 +1271,13 @@ fun AppNavigation(
                     )
                 }
             }
+            // Destinations paint opaque backgrounds. This non-interactive wash sits above them.
+            if (auroraEnabled) {
+                AuroraBackgroundOverlay(
+                    accentColor = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.adaptive,
+                    animScale = animScale
+                )
+            }
         }
     }
 }
@@ -1286,27 +1287,24 @@ private fun AuroraBackgroundOverlay(
     accentColor: androidx.compose.ui.graphics.Color,
     animScale: Float
 ) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora_bg")
-    val durationMs = if (animScale <= 0f) 60000 else (7000f / animScale).toInt().coerceIn(2500, 14000)
-    val phase = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(
-                durationMillis = durationMs,
-                easing = androidx.compose.animation.core.FastOutSlowInEasing
+    val phase = if (animScale > 0f) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "aurora_bg").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(7000, easing = FastOutSlowInEasing),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
             ),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-        ),
-        label = "aurora_phase"
-    )
+            label = "aurora_phase"
+        )
+    } else null
 
     androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-        val p = if (animScale <= 0f) 0.35f else phase.value
-        drawCircle(
+        val p = phase?.value ?: 0.35f
+        drawRect(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.16f),
+                    accentColor.copy(alpha = 0.10f),
                     androidx.compose.ui.graphics.Color.Transparent
                 ),
                 center = androidx.compose.ui.geometry.Offset(
@@ -1316,10 +1314,10 @@ private fun AuroraBackgroundOverlay(
                 radius = size.width * 0.78f
             )
         )
-        drawCircle(
+        drawRect(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.11f),
+                    accentColor.copy(alpha = 0.07f),
                     androidx.compose.ui.graphics.Color.Transparent
                 ),
                 center = androidx.compose.ui.geometry.Offset(

@@ -1,5 +1,8 @@
 package com.sumanonline.sumanmovies.ui.components
 
+import com.sumanonline.sumanmovies.ui.theme.GlassHeader
+import com.sumanonline.sumanmovies.ui.theme.appText
+import com.sumanonline.sumanmovies.R
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -33,7 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-internal val homeGold = Color(0xFFFFB51B)
+internal val homeGold: Color @Composable get() = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.onDark
 
 @Composable
 internal fun HeroBannerCarousel(
@@ -104,6 +107,7 @@ private fun HeroSlide(item: MediaItem, saved: Boolean, play: () -> Unit, save: (
     Box(Modifier.fillMaxSize().clickable(onClickLabel = "View details", onClick = details)) {
         AsyncImage(art, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop,
             onError = { fallback = true })
+        GlassHeader(art)
         Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color(0xCF000000), 0.22f to Color(0x40000000),
             0.42f to Color.Transparent, 0.61f to Color(0x24000000),
@@ -139,11 +143,11 @@ private fun HeroSlide(item: MediaItem, saved: Boolean, play: () -> Unit, save: (
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shape = RoundedCornerShape(6.dp)
                 Row(Modifier.weight(1.25f).heightIn(min = 33.dp).clip(shape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFFFFBE32), Color(0xFFF59A0A))))
+                    .background(Brush.verticalGradient(listOf(homeGold, homeGold.copy(alpha = .95f))))
                     .clickable(role = Role.Button, onClick = play).padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp), tint = Color.Black)
-                    Text(" Play now", color = Color.Black, fontSize = 12.5.sp, lineHeight = 15.sp,
+                    Text(" " + appText(R.string.ui_play), color = Color.Black, fontSize = 12.5.sp, lineHeight = 15.sp,
                         fontWeight = FontWeight.ExtraBold)
                 }
                 Row(Modifier.weight(1f).heightIn(min = 33.dp).clip(shape)
@@ -152,7 +156,7 @@ private fun HeroSlide(item: MediaItem, saved: Boolean, play: () -> Unit, save: (
                     .clickable(role = Role.Button, onClick = save).padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     Icon(if (saved) Icons.Default.Check else Icons.Default.Add, null, Modifier.size(17.dp), tint = Color.White)
-                    Text(" My list", color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(" " + appText(R.string.ui_list), color = Color.White, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(details, Modifier.size(29.dp)) {
                     Icon(Icons.Outlined.Info, "Details for ${item.title}", Modifier.size(26.dp), tint = Color.White)

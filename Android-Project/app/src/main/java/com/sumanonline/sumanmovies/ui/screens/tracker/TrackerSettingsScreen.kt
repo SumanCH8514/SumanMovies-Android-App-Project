@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.tracker
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.content.Intent
 import android.app.NotificationManager
 import android.provider.Settings
@@ -287,10 +289,10 @@ fun TrackerSettingsScreen(
                         showResetConfirm = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.destructive)
-                ) { Text("Reset", fontWeight = FontWeight.Bold) }
+                ) { Text(appText(R.string.action_reset), fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel", color = colors.secondary) }
+                TextButton(onClick = { showResetConfirm = false }) { Text(appText(R.string.action_cancel), color = colors.secondary) }
             }
         )
     }
@@ -387,7 +389,7 @@ private fun ConnectedAniListCard(
                 }) { Text("Disconnect", color = colors.destructive) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel", color = colors.primary) }
+                TextButton(onClick = { confirmDisconnect = false }) { Text(appText(R.string.action_cancel), color = colors.primary) }
             }
         )
     }

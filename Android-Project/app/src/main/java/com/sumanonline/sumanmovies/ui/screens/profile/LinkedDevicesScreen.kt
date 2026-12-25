@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.profile
 
+import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.ui.theme.appText
 import android.os.Build
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -74,7 +76,7 @@ fun LinkedDevicesScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
+    val accent = LocalAppAccent.current.adaptive
     val context = LocalContext.current
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val topPadding = if (statusBarHeight > 0.dp) (statusBarHeight - 10.dp).coerceAtLeast(4.dp) else 8.dp
@@ -386,7 +388,7 @@ fun LinkedDevicesScreen(
     }
 
     if (state.showLinkTvDialog) {
-        LinkTvDialog(viewModel = viewModel, state = state, accent = accent)
+        LinkTvDialog(viewModel, state)
     }
 
     pendingRevokeDevice?.let { target ->
@@ -420,7 +422,7 @@ fun LinkedDevicesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingRevokeDevice = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text(appText(R.string.action_cancel), color = TextSecondary)
                 }
             },
             containerColor = CardElevated,

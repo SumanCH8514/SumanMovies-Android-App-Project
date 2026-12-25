@@ -7,10 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 import com.sumanonline.sumanmovies.ui.screens.customization.BottomBarStyle
 
 val LocalAppAccent = staticCompositionLocalOf { AppAccent.SUNSET_GOLD }
+val LocalPlayerAccent = staticCompositionLocalOf { AppAccent.SUNSET_GOLD.onDark }
 val LocalThemeIsDark = staticCompositionLocalOf { true }
 val LocalAmoledBlack = staticCompositionLocalOf { false }
 val LocalBottomBarStyle = staticCompositionLocalOf { BottomBarStyle.CLASSIC_GLOW_OFF }
@@ -31,16 +33,25 @@ fun SumanMoviesTheme(
     auroraBackground: Boolean = false,
     showLabels: Boolean = true,
     animationSpeedScale: Float = 1.0f,
+    applyPaletteToPlayer: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val onPrimaryColor = if (accent == AppAccent.MONO) Color.Black else Color.White
     val dark = isDark || amoledBlack
+    val primary = if (dark) accent.onDark else accent.onLight
+    val base = if (!dark) RawSurfaceLight else if (amoledBlack) Color.Black else RawSurfaceDark
+    val container = lerp(base, primary, .12f)
     val colorScheme = if (dark) {
         darkColorScheme(
-            primary = accent.color,
-            onPrimary = onPrimaryColor,
-            primaryContainer = accent.color.copy(alpha = 0.2f),
-            onPrimaryContainer = Color.White,
+            primary = primary,
+            onPrimary = primary.contrastInk,
+            primaryContainer = container,
+            onPrimaryContainer = primary,
+            secondary = primary,
+            onSecondary = primary.contrastInk,
+            secondaryContainer = container,
+            onSecondaryContainer = primary,
+            inversePrimary = if (dark) accent.onLight else accent.onDark,
+            surfaceTint = primary,
             background = RawBgDark,
             onBackground = RawTextPrimary,
             surface = RawSurfaceDark,
@@ -66,10 +77,16 @@ fun SumanMoviesTheme(
         }
     } else {
         lightColorScheme(
-            primary = accent.color,
-            onPrimary = onPrimaryColor,
-            primaryContainer = accent.color.copy(alpha = 0.15f),
-            onPrimaryContainer = accent.color,
+            primary = primary,
+            onPrimary = primary.contrastInk,
+            primaryContainer = container,
+            onPrimaryContainer = primary,
+            secondary = primary,
+            onSecondary = primary.contrastInk,
+            secondaryContainer = container,
+            onSecondaryContainer = primary,
+            inversePrimary = if (dark) accent.onLight else accent.onDark,
+            surfaceTint = primary,
             background = RawBgLight,
             onBackground = RawTextPrimaryLight,
             surface = RawSurfaceLight,
@@ -82,14 +99,16 @@ fun SumanMoviesTheme(
 
     CompositionLocalProvider(
         LocalAppAccent provides accent,
+        LocalPlayerAccent provides (if (applyPaletteToPlayer) accent.onDark else AppAccent.SUNSET_GOLD.onDark),
         LocalThemeIsDark provides dark,
         LocalAmoledBlack provides amoledBlack,
         LocalBottomBarStyle provides bottomBarStyle,
-        LocalBlurGlassEnabled provides (blurGlassEnabled && !amoledBlack),
-        LocalCard3DDepth provides (card3DDepth && !amoledBlack),
-        LocalAuroraBackground provides (auroraBackground && !amoledBlack),
+        LocalBlurGlassEnabled provides blurGlassEnabled,
+        LocalCard3DDepth provides card3DDepth,
+        LocalAuroraBackground provides auroraBackground,
         LocalShowLabels provides showLabels,
-        LocalAnimationSpeedScale provides animationSpeedScale
+        // The window already scales Compose animations. Gate optional loops without scaling twice.
+        LocalAnimationSpeedScale provides (if (animationSpeedScale > 0f && LocalSystemMotionEnabled.current) 1f else 0f)
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

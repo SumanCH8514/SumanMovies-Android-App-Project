@@ -1,5 +1,6 @@
 package com.sumanonline.sumanmovies.ui.screens.reanime
 
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -66,7 +67,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,8 +96,8 @@ fun ReAnimeScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
-    val accent = LocalAppAccent.current.color
-    val onAccent = if (accent.luminance() > 0.45f) Color.Black else Color.White
+    val accent = LocalAppAccent.current.adaptive
+    val onAccent = accent.contrastInk
     val gridState = rememberLazyGridState()
     val numberFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
