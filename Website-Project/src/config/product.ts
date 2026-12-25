@@ -3,7 +3,7 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
   repositoryVersionName: "1.3.1",
-  repositoryVersionCode: 14,
+  repositoryVersionCode: 15,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,

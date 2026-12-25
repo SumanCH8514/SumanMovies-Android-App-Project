@@ -10,7 +10,7 @@ Built by **SumanOnline Web Services** with Jetpack Compose, AndroidX Media3 ExoP
 
 [![Platform](https://img.shields.io/badge/Platform-Android_8.0+_(API_26+)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-0284C7?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/about/versions/15)
-[![Mobile Release](https://img.shields.io/badge/Android-v1.3.1_(Build_14)-E50914?style=flat-square&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
+[![Mobile Release](https://img.shields.io/badge/Android-v1.3.1_(Build_15)-E50914?style=flat-square&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 [![TV Release](https://img.shields.io/badge/Android_TV-v1.0.0_(Build_1)-6366F1?style=flat-square&logo=android&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Media3](https://img.shields.io/badge/Media3-1.5.0-FF4081?style=flat-square&logo=youtube&logoColor=white)](https://developer.android.com/guide/topics/media/media3)
@@ -35,7 +35,7 @@ All upstream API keys, domain configurations, and proxy logic are isolated behin
 
 | Platform | Variant | Version | Architecture | Min OS | Artifact |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Android Mobile** | Signed Release (R8) | `v1.3.1` (Build `14`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-v1.3.1-Android.apk`](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.3.1/SumanMovies-v1.3.1-Android.apk) |
+| **Android Mobile** | Signed Release (R8) | `v1.3.1` (Build `15`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-v1.3.1-Android.apk`](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.3.1/SumanMovies-v1.3.1-Android.apk) |
 | **Android TV / Google TV** | Debug | `v1.0.0` (Build `1`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-TV-v1.0.0-debug.apk`](apk/SumanMovies-TV-v1.0.0-debug.apk) |
 
 Release artifacts are also archived in [`apk/`](apk/) and distributed via [GitHub Releases](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) and the [official SumanMovies website](https://sumanmoviesapp.sumanonline.com). The Android app automatically checks for new releases on startup and supports in-app APK download and installation via the Download Manager.
@@ -237,7 +237,7 @@ npm run build
 
 ## Releases & Changelog
 
-- **Latest Mobile Release:** [`v1.3.1` (Build `14`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Signed R8 release APK (`SumanMovies-v1.3.1-Android.apk`)
+- **Latest Mobile Release:** [`v1.3.1` (Build `15`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Signed R8 release APK (`SumanMovies-v1.3.1-Android.apk`)
 - **Android TV Release:** [`v1.0.0` (Build `1`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Dedicated Android TV / Google TV build
 - **Full History:** See [`CHANGELOG.md`](CHANGELOG.md) for detailed release notes across every version.
 
