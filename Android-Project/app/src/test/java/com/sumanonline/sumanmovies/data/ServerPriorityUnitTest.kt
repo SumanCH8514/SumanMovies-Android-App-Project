@@ -50,21 +50,24 @@ class ServerPriorityUnitTest {
     }
 
     @Test
-    fun animeContentPrioritizesReAnimeThenMovieBox() {
+    fun animeContentPrioritizesReAnimeThenXanimeThenMovieBox() {
         val servers = StreamingServer.getAvailableServers(ContentCategory.ANIME)
         assertEquals(StreamingServer.REANIME, servers[0])
-        assertEquals(StreamingServer.MOVIEBOX, servers[1])
+        assertEquals(StreamingServer.XANIME, servers[1])
+        assertEquals(StreamingServer.MOVIEBOX, servers[2])
 
         val states = mapOf(
             StreamingServer.PLAY4U to ServerState(StreamingServer.PLAY4U, ServerAvailability.AVAILABLE),
             StreamingServer.MOVIEBOX to ServerState(StreamingServer.MOVIEBOX, ServerAvailability.AVAILABLE),
+            StreamingServer.XANIME to ServerState(StreamingServer.XANIME, ServerAvailability.AVAILABLE),
             StreamingServer.REANIME to ServerState(StreamingServer.REANIME, ServerAvailability.AVAILABLE)
         )
         assertEquals(StreamingServer.REANIME, servers.preferredAvailableServer(states))
         val sorted = servers.sortedByAvailability(states)
         assertEquals(StreamingServer.REANIME, sorted[0])
-        assertEquals(StreamingServer.MOVIEBOX, sorted[1])
-        assertEquals(StreamingServer.PLAY4U, sorted[2])
+        assertEquals(StreamingServer.XANIME, sorted[1])
+        assertEquals(StreamingServer.MOVIEBOX, sorted[2])
+        assertEquals(StreamingServer.PLAY4U, sorted[3])
     }
 
     @Test

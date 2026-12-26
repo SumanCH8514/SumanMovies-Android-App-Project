@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.3.1",
-  repositoryVersionCode: 15,
+  repositoryVersionName: "1.3.2",
+  repositoryVersionCode: 16,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -187,9 +187,9 @@ export const productFeatures: ProductFeature[] = [
   },
   {
     id: "anilist-anime-hub",
-    title: "SumanAnime & AniList Hub",
+    title: "SumanAnime, Xanime & AnimeXin Hub",
     description:
-      "Dedicated SumanAnime and AnimeXin views with GraphQL metadata, Seasons vs. Related tabs, list/grid toggles, and main-player UI parity.",
+      "Dedicated SumanAnime, Xanime, and AnimeXin views with AniList metadata, Dailymotion multi-quality HLS, Seasons vs. Related tabs, and main-player UI parity.",
     category: "anime",
     iconName: "Sparkles",
   },
@@ -461,6 +461,25 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.3.2",
+    date: "2026-12-26",
+    summary:
+      "Adds the Xanime direct-play anime provider and SumanAnime server, upgrades AnimeXin with Dailymotion multi-quality HLS playback, recovers saved downloads automatically after reinstall or data clear, adds system Audio Player intent launching, and refines adaptive light/dark/AMOLED palette contrast.",
+    added: [
+      "Xanime direct-play anime provider with search, sort, status, genre/year bottom-sheet filters, and live Xanime server integration inside SumanAnime.",
+      "Dedicated AnimeXin details/download screens with Dailymotion multi-quality HLS master-playlist resolution for muxed TS and separate-audio fMP4 streams.",
+      "Automatic startup download recovery scanning public/app download folders and MediaStore on Android 10+ after reinstall or data clear.",
+      "System Audio Player intent (Audio Player by SumanMovies) to open audio files directly from file managers into the built-in Music Player.",
+    ],
+    changed: [
+      "Adaptive theme contrast across all seven accent palettes in Light, Dark, and AMOLED modes, plus LocalPlayerAccent for always-dark player overlays.",
+      "Preserved Streaming Providers filter/search state across navigation, added marquee text for long server names, and added 100% JPEG or MP4 export for WhatsApp video statuses.",
+    ],
+    fixed: [
+      "Fixed Xanime catalog poster/m3u8 extraction and real-time English Dub vs. Japanese Sub detection, plus Download folder path display in Settings.",
+    ],
+  },
   {
     version: "1.3.1",
     date: "2026-12-25",

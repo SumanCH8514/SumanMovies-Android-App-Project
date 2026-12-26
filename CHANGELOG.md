@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.2] - 2026-12-26
+
+### What's New
+- **Xanime Provider & SumanAnime Server**: Added **Xanime** as a dedicated direct-play anime provider with search, sort, status, and genre/year bottom-sheet filters, plus a live Xanime server tab inside SumanAnime with real-time English Dub vs. Japanese Sub detection.
+- **Redesigned AnimeXin & Multi-Quality Dailymotion HLS**: Added dedicated AnimeXin details and download views with Dailymotion multi-quality HLS master-playlist resolution (supporting both muxed MPEG-TS and separate-audio fMP4 streams in Media3 ExoPlayer), deduplicated resolution buckets, and host-priority sorting.
+- **Automatic Download Recovery After Reinstall**: SumanMovies now scans its public and app-specific download folders (plus MediaStore on Android 10+) on startup to recover previously saved movies, episodes, and audio files after reinstalling or clearing app data.
+- **System Audio Player Integration**: Added the `Audio Player by SumanMovies` handler so audio files opened from external file managers launch straight into the built-in Music Player without waiting for the splash screen.
+- **WhatsApp Status JPEG/MP4 Export**: Save video statuses as 100%-quality upscaled JPEGs or original MP4 files.
+
+### UI & Experience Improvements
+- **Adaptive Theme & Contrast Across Palettes**: Resolved all seven accent palettes adaptively across Light, Dark, and AMOLED Black modes with luminance-aware foreground ink (`contrastInk`) and `LocalPlayerAccent` in always-dark player and gesture overlays, plus a quick AMOLED-disable toast when switching to Light mode.
+- **Preserved Provider Filters & Edge-to-Edge Modals**: Preserved search/filter state on Streaming Providers across navigation, switched long source names in the Quality & Servers drawer to marquee text, aligned Settings' Download folder path display, and standardized edge-to-edge Stream Links and Download Links overlays.
+
+### Streaming & Playback
+- **Faster Episode Picker & Xanime Playback**: Switched player episode picker thumbnails to `w300` for faster loading, fixed Xanime catalog/poster and `.m3u8` extraction, and enabled automatic domain sync on empty cache for newly added providers.
+
+### Performance & Stability
+- **Duplicate-Safe Download Scanning**: Uses deterministic IDs and path/URI deduplication during startup storage scans while skipping update APKs and incomplete files.
+
+---
+
 ## [1.3.1] - 2026-12-25
 
 ### What's New
