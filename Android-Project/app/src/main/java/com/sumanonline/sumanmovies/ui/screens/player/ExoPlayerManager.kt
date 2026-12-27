@@ -215,17 +215,17 @@ class ExoPlayerManager(private val context: Context) {
 
             val loadControl = DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                    30000,
-                    60000,
-                    1500,
-                    3000
+                    20000,
+                    120000,
+                    500,
+                    1500
                 )
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setBackBuffer(30000, true)
+                .setBackBuffer(60000, true)
                 .build()
 
             exoPlayer = ExoPlayer.Builder(context, renderersFactory)
-                .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ true)
+                .setAudioAttributes(AudioAttributes.DEFAULT, true)
                 .setTrackSelector(trackSelector)
                 .setLoadControl(loadControl)
                 .setSeekForwardIncrementMs(10000)

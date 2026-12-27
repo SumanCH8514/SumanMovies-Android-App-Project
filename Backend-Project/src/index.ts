@@ -9,6 +9,7 @@ import { reanimeRouter } from "./routes/reanime";
 import { iptvRouter } from "./routes/iptv";
 import { shareRouter } from "./routes/share";
 import { telegramRouter } from "./routes/telegramWebhook";
+import { feedbackRouter } from "./routes/feedback";
 import { getApiDocsJson, renderApiDocsHtml } from "./docs/apiDocs";
 import { getEffectiveProviderDomains, runProviderHealthCheck } from "./services/providerMonitor";
 
@@ -393,6 +394,7 @@ app.route("/api/v1/tv-auth", tvAuthRouter);
 app.route("/api/v1/reanime", reanimeRouter);
 app.route("/api/v1/iptv", iptvRouter);
 app.route("/api/v1/telegram", telegramRouter);
+app.route("/api/v1/feedback", feedbackRouter);
 app.route("/share", shareRouter);
 
 app.notFound((c) => {

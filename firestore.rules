@@ -342,6 +342,49 @@ service cloud.firestore {
         && (!('consumedAt' in request.resource.data) || request.resource.data.consumedAt is timestamp);
     }
 
+    function isValidAppFeedback() {
+      return request.resource.data.keys().hasOnly([
+          'type', 'category', 'title', 'description', 'providerOrTitle',
+          'includeDiagnostics', 'appVersion', 'versionCode', 'createdAt',
+          'androidVersion', 'deviceModel', 'userId'
+        ])
+        && request.resource.data.keys().hasAll([
+          'type', 'category', 'title', 'description', 'providerOrTitle',
+          'includeDiagnostics', 'appVersion', 'versionCode', 'createdAt'
+        ])
+        && request.resource.data.type is string
+        && request.resource.data.type in ['bug_report', 'feature_request']
+        && validStr('category', 1, 60)
+        && validStr('title', 3, 200)
+        && validStr('description', 10, 4000)
+        && validOptStr('providerOrTitle', 200)
+        && request.resource.data.includeDiagnostics is bool
+        && validStr('appVersion', 1, 40)
+        && request.resource.data.versionCode is int
+        && request.resource.data.versionCode > 0
+        && request.resource.data.createdAt is int
+        && request.resource.data.createdAt > 0
+        && (
+          (request.resource.data.includeDiagnostics == true
+            && validOptStr('androidVersion', 60)
+            && validOptStr('deviceModel', 120))
+          || (request.resource.data.includeDiagnostics == false
+            && !('androidVersion' in request.resource.data)
+            && !('deviceModel' in request.resource.data))
+        )
+        && (
+          !('userId' in request.resource.data)
+          || (isAuthenticated()
+              && request.resource.data.userId is string
+              && request.resource.data.userId == request.auth.uid)
+        );
+    }
+
+    match /app_feedback/{feedbackId} {
+      allow read, update, delete: if false;
+      allow create: if isValidAppFeedback();
+    }
+
     match /tv_login_sessions/{sessionId} {
       allow get: if true;
       allow list: if false;

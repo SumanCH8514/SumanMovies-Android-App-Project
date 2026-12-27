@@ -1,6 +1,8 @@
 package com.sumanonline.sumanmovies.ui.screens.profile
 
 import com.sumanonline.sumanmovies.ui.theme.contrastInk
+import com.sumanonline.sumanmovies.ui.screens.about.FeedbackMode
+import com.sumanonline.sumanmovies.ui.screens.about.FeedbackReportModal
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
@@ -35,14 +37,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Refresh
@@ -117,6 +122,7 @@ fun ProfileScreen(
     onNavigateHistory: () -> Unit = {},
     onNavigateDownloads: () -> Unit = {},
     onNavigateAbout: () -> Unit = {},
+    onNavigateUserGuide: () -> Unit = {},
     onNavigateLinkedDevices: () -> Unit = {},
     onNavigateMediaDownloader: (() -> Unit)? = null,
     onNavigateTracker: (() -> Unit)? = null,
@@ -126,6 +132,7 @@ fun ProfileScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val app = context.applicationContext as SumanMoviesApp
+    var activeFeedbackMode by remember { mutableStateOf<FeedbackMode?>(null) }
     val aniList by app.aniListAuthManager.accountState.collectAsStateWithLifecycle()
     val dark = LocalThemeIsDark.current
     val accent = LocalAppAccent.current.adaptive
@@ -243,8 +250,18 @@ fun ProfileScreen(
                         ProfileRule(colors)
                         ProfileOption(colors, Icons.Outlined.Info, "About project", onNavigateAbout)
                         ProfileRule(colors)
+                        ProfileOption(colors, Icons.AutoMirrored.Filled.HelpOutline, "User guide", onNavigateUserGuide)
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Default.BugReport, "Report an issue", {
+                            activeFeedbackMode = FeedbackMode.ISSUE
+                        })
+                        ProfileRule(colors)
+                        ProfileOption(colors, Icons.Default.Lightbulb, "Request a feature", {
+                            activeFeedbackMode = FeedbackMode.FEATURE
+                        })
+                        ProfileRule(colors)
                         ProfileOption(colors, Icons.AutoMirrored.Filled.OpenInNew, "Visit website", {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://v1.cinema.sumanonline.com/"))
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://sumanmoviesapp.sumanonline.com/"))
                             try {
                                 context.startActivity(intent)
                             } catch (_: android.content.ActivityNotFoundException) {
@@ -270,6 +287,13 @@ fun ProfileScreen(
 
     if (state.showLinkTvDialog) {
         LinkTvDialog(viewModel, state)
+    }
+
+    activeFeedbackMode?.let { mode ->
+        FeedbackReportModal(
+            mode = mode,
+            onDismiss = { activeFeedbackMode = null }
+        )
     }
 
     if (state.showSignOutDialog) {

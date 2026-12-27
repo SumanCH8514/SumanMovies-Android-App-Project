@@ -113,11 +113,18 @@ class MovieBoxMobileClient(
 
     private val hostPool = listOf(
         "https://api6.aoneroom.com",
+        "https://api5.aoneroom.com",
+        "https://api4.aoneroom.com",
         "https://api4sg.aoneroom.com",
+        "https://api3.aoneroom.com",
+        "https://api6sg.aoneroom.com",
         "https://api.inmoviebox.com"
     )
+    private val preferWithheldViewer = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val client = OkHttpClient.Builder()
+        .connectionPool(okhttp3.ConnectionPool(16, 5, TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
         .addNetworkInterceptor { chain ->
             val response = chain.proceed(chain.request())
             if (response.code == 407) {
@@ -139,6 +146,38 @@ class MovieBoxMobileClient(
     private var authToken: String? = null
     @Volatile
     private var h5Token: String? = null
+    private val detailPathCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun resolveH5DetailPath(subjectId: String, initial: String): String {
+        if (initial.isNotBlank()) {
+            detailPathCache[subjectId] = initial
+            return initial
+        }
+        detailPathCache[subjectId]?.let { return it }
+        return try {
+            val url = "https://h5-api.aoneroom.com/wefeed-h5api-bff/detail?subjectId=${java.net.URLEncoder.encode(subjectId, "UTF-8")}"
+            val req = Request.Builder()
+                .url(url)
+                .header("Referer", "https://movibox.net/")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return ""
+                val body = resp.body?.string() ?: return ""
+                val found = gson.fromJson(body, JsonObject::class.java)
+                    ?.getAsJsonObject("data")
+                    ?.getAsJsonObject("subject")
+                    ?.get("detailPath")?.asString?.trim().orEmpty()
+                if (found.isNotBlank()) {
+                    detailPathCache[subjectId] = found
+                }
+                found
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
 
     private suspend fun ensureH5Token(subjectId: String, detailPath: String = ""): String? = withContext(Dispatchers.IO) {
         h5Token?.let { return@withContext it }
@@ -319,6 +358,247 @@ class MovieBoxMobileClient(
                 )
             }
 
+            val isMovieReq = season == 0 && episode == 0
+            val effectiveDetailPath = resolveH5DetailPath(subjectId, detailPath)
+            val hasFull1080 = outStreams.any {
+                it.sourceQualityTag != "Preview" &&
+                    (it.quality.contains("1080", true) || it.quality.contains("4K", true) || it.quality.contains("2160", true))
+            }
+            if (!hasFull1080 || outStreams.isEmpty()) {
+                val playSe = if (season > 0) season else 0
+                val playEp = if (episode > 0) episode else 0
+                val playParams = mutableListOf("subjectId=$subjectId", "se=$playSe", "ep=$playEp", "streamSignType=1")
+                if (effectiveDetailPath.isNotBlank()) {
+                    playParams.add("detailPath=${java.net.URLEncoder.encode(effectiveDetailPath, "UTF-8")}")
+                }
+                val playUrl = "https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/play?${playParams.joinToString("&")}"
+                val tz = java.util.TimeZone.getDefault().id.ifBlank { "Asia/Calcutta" }
+                val playReq = Request.Builder()
+                    .url(playUrl)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                    .header("Accept", "application/json")
+                    .header("Referer", "https://movibox.net/")
+                    .header("X-Client-Info", "{\"timezone\":\"$tz\"}")
+                    .header("X-Source", "")
+                    .header("x-fetc-url", "h5sec\u00a0")
+                    .header("x-fetch-thief", "everyday\u00a0")
+                    .build()
+                val playData = try {
+                    client.newCall(playReq).execute().use { resp ->
+                        if (!resp.isSuccessful) null
+                        else {
+                            val pBody = resp.body?.string() ?: return@use null
+                            gson.fromJson(pBody, JsonObject::class.java)?.getAsJsonObject("data")
+                        }
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                playData?.getAsJsonArray("streams")?.forEach { elem ->
+                    if (!elem.isJsonObject) return@forEach
+                    val sObj = elem.asJsonObject
+                    if (sObj.get("vipLocked")?.asBoolean == true) return@forEach
+                    val url = sObj.get("url")?.asString?.trim().orEmpty()
+                    if (url.isBlank() || isDeprecationNoticeUrl(url) || !url.startsWith("http")) return@forEach
+                    val durationSec = safeInt(sObj, "duration", default = 0)
+                    val sizeBytes = safeLong(sObj, "size", default = 0L).takeIf { it > 0 }
+                    if (durationSec in 1..30 && (sizeBytes ?: 0L) < 2_000_000L) return@forEach
+                    val isCappedPreview = (isMovieReq && (durationSec in 1..915 || url.contains("/preview/", true))) ||
+                        (!isMovieReq && (durationSec in 1..300 || url.contains("/preview/", true)))
+                    val resRaw = sObj.get("resolutions")?.asString?.trim().orEmpty()
+                    val resNum = resRaw.toIntOrNull() ?: extractResolution(url)
+                    if (resNum > 1080 && !supports4k) return@forEach
+                    val codec = sObj.get("codecName")?.asString ?: "h264"
+                    val dlKey = "${url.substringBefore("?")}#$resNum#$codec"
+                    if (!seenDlUrls.add(dlKey)) return@forEach
+                    val resName = when {
+                        resNum >= 2160 -> "4K"
+                        resNum >= 1080 -> "1080p"
+                        resNum >= 720 -> "720p"
+                        resNum >= 480 -> "480p"
+                        resNum > 0 -> "${resNum}p"
+                        else -> "HD"
+                    }
+                    val cat = when {
+                        resNum >= 2160 -> "2160p / 4K"
+                        resNum >= 1080 -> "1080p"
+                        resNum >= 720 -> "720p"
+                        resNum >= 480 -> "480p"
+                        else -> "Other"
+                    }
+                    val formattedSize = sizeBytes?.let { bytes ->
+                        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+                        val mb = bytes / (1024.0 * 1024.0)
+                        if (gb >= 1.0) String.format(java.util.Locale.US, "%.1f GB", gb)
+                        else String.format(java.util.Locale.US, "%.0f MB", mb)
+                    }
+                    val label = "MovieBox Direct $resName ($targetLang)"
+                    val hdrs = mutableMapOf(
+                        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "Referer" to "https://movibox.net/"
+                    )
+                    val signCookie = sObj.get("signCookie")?.asString?.trim().orEmpty()
+                    val signKey = sObj.get("signHeaderKey")?.asString?.trim().orEmpty()
+                    if (signCookie.isNotBlank() && signKey.isNotBlank()) {
+                        hdrs[signKey] = signCookie
+                    }
+                    val streamId = sObj.get("id")?.asString?.trim().orEmpty()
+                    if (streamId.isNotBlank() && streamId != "0" && rawCaptionsList.isEmpty()) {
+                        try {
+                            val capParams = mutableListOf(
+                                "format=MP4",
+                                "id=$streamId",
+                                "subjectId=$subjectId"
+                            )
+                            if (effectiveDetailPath.isNotBlank()) {
+                                capParams.add("detailPath=${java.net.URLEncoder.encode(effectiveDetailPath, "UTF-8")}")
+                            }
+                            val capUrl = "https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/caption?${capParams.joinToString("&")}"
+                            val capReq = Request.Builder()
+                                .url(capUrl)
+                                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                                .header("Accept", "application/json")
+                                .header("Referer", "https://movibox.net/")
+                                .header("X-Client-Info", "{\"timezone\":\"$tz\"}")
+                                .header("X-Source", "")
+                                .header("x-fetc-url", "h5sec\u00a0")
+                                .header("x-fetch-thief", "everyday\u00a0")
+                                .build()
+                            client.newCall(capReq).execute().use { capResp ->
+                                if (capResp.isSuccessful) {
+                                    val capBody = capResp.body?.string()
+                                    val capArr = capBody?.let {
+                                        gson.fromJson(it, JsonObject::class.java)
+                                            ?.getAsJsonObject("data")
+                                            ?.getAsJsonArray("captions")
+                                    }
+                                    capArr?.forEach { ce ->
+                                        if (ce.isJsonObject) rawCaptionsList.add(ce.asJsonObject)
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {}
+                    }
+                    outStreams.add(
+                        StreamSource(
+                            quality = resName,
+                            format = "MP4",
+                            url = url,
+                            headers = hdrs,
+                            sizeBytes = sizeBytes,
+                            directFile = true,
+                            codec = codec,
+                            label = label,
+                            provider = "moviebox",
+                            audioLangs = targetLang,
+                            title = label,
+                            sizeFormatted = formattedSize,
+                            sourceQualityTag = if (isCappedPreview) "Preview" else "Full Stream",
+                            category = cat,
+                            isLockerUrl = false
+                        )
+                    )
+                }
+                if (outStreams.none { it.quality.equals("1080p", true) || it.quality.equals("4K", true) }) {
+                    playData?.getAsJsonArray("dash")?.forEach { elem ->
+                        if (!elem.isJsonObject) return@forEach
+                        val dObj = elem.asJsonObject
+                        if (dObj.get("vipLocked")?.asBoolean == true) return@forEach
+                        val rawDashUrl = dObj.get("url")?.asString?.trim().orEmpty()
+                        if (rawDashUrl.isBlank() || !rawDashUrl.startsWith("http")) return@forEach
+                        val signCookie = dObj.get("signCookie")?.asString?.trim().orEmpty()
+                        val url = resolveMasterManifest(rawDashUrl, signCookie.takeIf { it.isNotBlank() })
+                        val dashDur = safeInt(dObj, "duration", default = 0)
+                        val isDashPreview = (isMovieReq && (dashDur in 1..915 || url.contains("/preview/", true))) ||
+                            (!isMovieReq && (dashDur in 1..300 || url.contains("/preview/", true)))
+                        val resList = dObj.get("resolutions")?.asString.orEmpty()
+                        val bestRes = Regex("\\d+").findAll(resList).mapNotNull { it.value.toIntOrNull() }.maxOrNull() ?: 1080
+                        if (bestRes > 1080 && !supports4k) return@forEach
+                        val codec = dObj.get("codecName")?.asString ?: "hevc"
+                        val dlKey = "${url.substringBefore("?")}#$bestRes#$codec"
+                        if (!seenDlUrls.add(dlKey)) return@forEach
+                        val sizeBytes = safeLong(dObj, "size", default = 0L).takeIf { it > 0 }
+                        val formattedSize = sizeBytes?.let { bytes ->
+                            val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+                            val mb = bytes / (1024.0 * 1024.0)
+                            if (gb >= 1.0) String.format(java.util.Locale.US, "%.1f GB", gb)
+                            else String.format(java.util.Locale.US, "%.0f MB", mb)
+                        }
+                        val hdrs = mutableMapOf(
+                            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                            "Referer" to "https://movibox.net/"
+                        )
+                        val signKey = dObj.get("signHeaderKey")?.asString?.trim().orEmpty()
+                        if (signCookie.isNotBlank() && signKey.isNotBlank()) {
+                            hdrs[signKey] = signCookie
+                        }
+                        if (signCookie.contains("Edge-Cache-Cookie=")) {
+                            val cleanCookie = signCookie.split(';').map { it.trim() }.filter { it.isNotEmpty() }.joinToString("; ")
+                            hdrs["Cookie"] = cleanCookie
+                            hdrs["Edge-Cache-Cookie"] = signCookie.substringAfter("Edge-Cache-Cookie=").substringBefore(";")
+                        }
+                        val resName = if (bestRes >= 2160) "4K" else "${bestRes}p"
+                        val label = "MovieBox DASH $resName ($targetLang)"
+                        val dashStreamId = dObj.get("id")?.asString?.trim().orEmpty()
+                        if (dashStreamId.isNotBlank() && dashStreamId != "0" && rawCaptionsList.isEmpty()) {
+                            try {
+                                val capParams = mutableListOf(
+                                    "format=DASH",
+                                    "id=$dashStreamId",
+                                    "subjectId=$subjectId"
+                                )
+                                if (effectiveDetailPath.isNotBlank()) {
+                                    capParams.add("detailPath=${java.net.URLEncoder.encode(effectiveDetailPath, "UTF-8")}")
+                                }
+                                val capUrl = "https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/caption?${capParams.joinToString("&")}"
+                                val capReq = Request.Builder()
+                                    .url(capUrl)
+                                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                                    .header("Accept", "application/json")
+                                    .header("Referer", "https://movibox.net/")
+                                    .header("X-Client-Info", "{\"timezone\":\"$tz\"}")
+                                    .header("X-Source", "")
+                                    .header("x-fetc-url", "h5sec\u00a0")
+                                    .header("x-fetch-thief", "everyday\u00a0")
+                                    .build()
+                                client.newCall(capReq).execute().use { capResp ->
+                                    if (capResp.isSuccessful) {
+                                        val capBody = capResp.body?.string()
+                                        val capArr = capBody?.let {
+                                            gson.fromJson(it, JsonObject::class.java)
+                                                ?.getAsJsonObject("data")
+                                                ?.getAsJsonArray("captions")
+                                        }
+                                        capArr?.forEach { ce ->
+                                            if (ce.isJsonObject) rawCaptionsList.add(ce.asJsonObject)
+                                        }
+                                    }
+                                }
+                            } catch (_: Exception) {}
+                        }
+                        outStreams.add(
+                            StreamSource(
+                                quality = resName,
+                                format = "DASH",
+                                url = url,
+                                headers = hdrs,
+                                sizeBytes = sizeBytes,
+                                directFile = false,
+                                codec = codec,
+                                label = if (isDashPreview) "$label (Sample)" else label,
+                                provider = "moviebox",
+                                audioLangs = targetLang,
+                                title = if (isDashPreview) "$label (Sample)" else label,
+                                sizeFormatted = formattedSize,
+                                sourceQualityTag = if (isDashPreview) "Preview" else "Adaptive DASH",
+                                category = if (bestRes >= 2160) "2160p / 4K" else "${bestRes}p",
+                                isLockerUrl = false
+                            )
+                        )
+                    }
+                }
+            }
+
             for (cObj in rawCaptionsList) {
                 val url = cObj.get("url")?.asString ?: continue
                 if (url.isBlank() || url.contains("aa348f2541d13ffe")) continue
@@ -376,6 +656,9 @@ class MovieBoxMobileClient(
 
                 val reqBuilder = Request.Builder().url(url)
                 headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+                if (preferWithheldViewer.get()) {
+                    reqBuilder.header("cloudfront-viewer-address", "0.0.0.0:443")
+                }
 
                 if (method.equals("POST", ignoreCase = true)) {
                     val bytes = (body ?: "{}").toByteArray(java.nio.charset.StandardCharsets.UTF_8)
@@ -400,6 +683,15 @@ class MovieBoxMobileClient(
                     response.close()
                     val retrySigned = MovieBoxSigner.buildSignedHeaders(method, url, body, token)
                     response = client.newCall(createRequest(retrySigned)).execute()
+                }
+                if (response.code in listOf(403, 406, 429, 451) && !preferWithheldViewer.get()) {
+                    response.close()
+                    preferWithheldViewer.set(true)
+                    val retrySigned = MovieBoxSigner.buildSignedHeaders(method, url, body, token)
+                    response = client.newCall(createRequest(retrySigned)).execute()
+                    if (!response.isSuccessful) {
+                        preferWithheldViewer.set(false)
+                    }
                 }
 
                 response.use { resp ->
@@ -1929,17 +2221,29 @@ class MovieBoxMobileClient(
                     }
                 } catch (_: Exception) {}
 
-                val resourcePath = if (isMovie) {
+                val seVal = if (isMovie) 0 else if (season > 0) season else 1
+                val epVal = if (isMovie) 0 else if (episode > 0) episode else 1
+                val resourcePath = "/wefeed-mobile-bff/subject-api/resource/v2?subjectId=$targetId&page=1&perPage=20&all=0&startPosition=1&endPosition=1&pagerMode=2&resolution=0&se=$seVal&epFrom=$epVal&epTo=$epVal&isVip=true"
+                val legacyResourcePath = if (isMovie) {
                     "/wefeed-mobile-bff/subject-api/resource?subjectId=$targetId&page=1&perPage=20"
                 } else {
-                    val seVal = if (season > 0) season else 1
-                    val epVal = if (episode > 0) episode else 1
                     "/wefeed-mobile-bff/subject-api/resource?subjectId=$targetId&se=$seVal&ep=$epVal&page=1&perPage=20"
                 }
                 try {
-                    val resObj = requestHosts("GET", resourcePath, null, token)
-                    val resData = resObj.getAsJsonObject("data") ?: resObj
-                    val listArr = resData.getAsJsonArray("list")
+                    var resObj = try {
+                        requestHosts("GET", resourcePath, null, token)
+                    } catch (_: Exception) {
+                        requestHosts("GET", legacyResourcePath, null, token)
+                    }
+                    var resData = resObj.getAsJsonObject("data") ?: resObj
+                    var listArr = resData.getAsJsonArray("list")
+                    if (listArr == null || listArr.size() == 0) {
+                        try {
+                            resObj = requestHosts("GET", legacyResourcePath, null, token)
+                            resData = resObj.getAsJsonObject("data") ?: resObj
+                            listArr = resData.getAsJsonArray("list")
+                        } catch (_: Exception) {}
+                    }
                     if (listArr != null && listArr.size() > 0) {
                         for (elem in listArr) {
                             if (!elem.isJsonObject) continue
@@ -1949,8 +2253,38 @@ class MovieBoxMobileClient(
                             if (!isMovie && season > 0 && episode > 0 && (rSe != season || rEp != episode)) {
                                 continue
                             }
-                            val link = item.get("resourceLink")?.asString ?: item.get("url")?.asString ?: continue
-                            if (isDeprecationNoticeUrl(link) || !link.startsWith("http")) continue
+                            var link = item.get("resourceLink")?.asString ?: item.get("url")?.asString ?: continue
+                            if (isDeprecationNoticeUrl(link)) {
+                                val resId = item.get("resourceId")?.asString ?: item.get("id")?.asString
+                                if (!resId.isNullOrBlank()) {
+                                    val encFail = java.net.URLEncoder.encode(link, "UTF-8")
+                                    val posPath = "/wefeed-mobile-bff/subject-api/resource-position/v2?subjectId=$targetId&resourceId=$resId&failUrl=$encFail&failCode=404&resourceNum=0&isVip=true"
+                                    val recoveredUrl = try {
+                                        val posObj = requestHosts("GET", posPath, null, token)
+                                        val posList = (posObj.getAsJsonObject("data") ?: posObj).getAsJsonArray("list")
+                                        posList?.firstOrNull { pe ->
+                                            if (!pe.isJsonObject) return@firstOrNull false
+                                            val pObj = pe.asJsonObject
+                                            val pId = pObj.get("resourceId")?.asString ?: pObj.get("id")?.asString
+                                            val pSe = safeInt(pObj, "se", default = 0)
+                                            val pEp = safeInt(pObj, "ep", default = 0)
+                                            (pId == resId) && (isMovie || (pSe == rSe && pEp == rEp))
+                                        }?.asJsonObject?.let { pObj ->
+                                            pObj.get("resourceLink")?.asString ?: pObj.get("url")?.asString
+                                        }
+                                    } catch (_: Exception) {
+                                        null
+                                    }
+                                    if (!recoveredUrl.isNullOrBlank() && recoveredUrl.startsWith("http") && !isDeprecationNoticeUrl(recoveredUrl)) {
+                                        link = recoveredUrl
+                                    } else {
+                                        continue
+                                    }
+                                } else {
+                                    continue
+                                }
+                            }
+                            if (!link.startsWith("http")) continue
                             val base = link.substringBefore("?")
                             if (!seenUrls.add(base + "#" + targetLang)) continue
                             val resNum = safeInt(item, "resolution", default = extractResolution(link))

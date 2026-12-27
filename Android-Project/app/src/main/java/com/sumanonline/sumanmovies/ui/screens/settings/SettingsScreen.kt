@@ -652,7 +652,7 @@ fun SettingsScreen(
                                 secondaryText = secondaryText,
                                 onClick = {
                                     context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://v1.cinema.sumanonline.com/"))
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://sumanmoviesapp.sumanonline.com/"))
                                     )
                                 }
                             )

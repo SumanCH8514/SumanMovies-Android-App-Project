@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -233,11 +234,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val targets = StreamingServer.getAvailableServers(
                 category = contentCategory,
                 hasReAnime = true
-            ).filter { it != currentServer }
+            ).filter { it != currentServer && !_serverStreamsCache.containsKey(it) }
+            if (targets.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(loadingServers = state.loadingServers + targets)
+                }
+            }
             val absEp = calculateAbsoluteEpisode(seasonNum, epNum)
             targets.forEach { srv ->
                 launch(Dispatchers.IO) {
-                    if (_serverStreamsCache.containsKey(srv)) return@launch
+                    if (_serverStreamsCache.containsKey(srv)) {
+                        _uiState.update { state -> state.copy(loadingServers = state.loadingServers - srv) }
+                        return@launch
+                    }
                     try {
                         val resolved = repository.resolveServer(srv, title, seasonNum, epNum, mediaId, releaseYear, false, absEp)
                         if (resolved.streams.isNotEmpty()) {
@@ -246,30 +255,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             if (resolved.subtitles.isNotEmpty()) {
                                 _serverSubtitlesCache[srv] = resolved.subtitles
                             }
-                            synchronized(_serverStreamsCache) {
-                                val cur = _uiState.value.serverStreamsMap.toMutableMap()
+                            _uiState.update { state ->
+                                val cur = state.serverStreamsMap.toMutableMap()
                                 cur[srv] = resolved.streams
-                                val loading = _uiState.value.loadingServers - srv
-                                val activeDrawerServer = _uiState.value.drawerSelectedServer
-                                val autoQuality = if (activeDrawerServer == srv && _uiState.value.drawerSelectedQuality == null) {
+                                val loading = state.loadingServers - srv
+                                val autoQuality = if (state.drawerSelectedServer == srv && state.drawerSelectedQuality == null) {
                                     val qList = getAvailableQualitiesForServer(resolved.streams)
                                     qList.firstOrNull { it == "1080p" } ?: qList.firstOrNull()
                                 } else {
-                                    _uiState.value.drawerSelectedQuality
+                                    state.drawerSelectedQuality
                                 }
-                                _uiState.value = _uiState.value.copy(
+                                state.copy(
                                     serverStreamsMap = cur,
                                     loadingServers = loading,
                                     drawerSelectedQuality = autoQuality
                                 )
                             }
                         } else {
-                            val loading = _uiState.value.loadingServers - srv
-                            _uiState.value = _uiState.value.copy(loadingServers = loading)
+                            _uiState.update { state ->
+                                state.copy(loadingServers = state.loadingServers - srv)
+                            }
                         }
                     } catch (_: Exception) {
-                        val loading = _uiState.value.loadingServers - srv
-                        _uiState.value = _uiState.value.copy(loadingServers = loading)
+                        _uiState.update { state ->
+                            state.copy(loadingServers = state.loadingServers - srv)
+                        }
                     }
                 }
             }
@@ -2241,7 +2251,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         actualEpisode,
                         s.mediaId,
                         s.releaseYear,
-                        false,
+                        forceReload,
                         absEp
                     )
                     _serverStreamsCache[server] = resolvedState.streams
@@ -2249,21 +2259,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (resolvedState.subtitles.isNotEmpty()) {
                         _serverSubtitlesCache[server] = resolvedState.subtitles
                     }
-                    val cur = _uiState.value.serverStreamsMap.toMutableMap()
-                    cur[server] = resolvedState.streams
-                    val loading = _uiState.value.loadingServers - server
                     val qualities = getAvailableQualitiesForServer(resolvedState.streams)
                     val defaultQuality = qualities.firstOrNull { it == "1080p" } ?: qualities.firstOrNull()
-                    _uiState.value = _uiState.value.copy(
-                        serverStreamsMap = cur,
-                        loadingServers = loading,
-                        drawerSelectedQuality = if (_uiState.value.drawerSelectedServer == server) defaultQuality else _uiState.value.drawerSelectedQuality
-                    )
+                    _uiState.update { state ->
+                        val cur = state.serverStreamsMap.toMutableMap()
+                        cur[server] = resolvedState.streams
+                        state.copy(
+                            serverStreamsMap = cur,
+                            loadingServers = state.loadingServers - server,
+                            drawerSelectedQuality = if (state.drawerSelectedServer == server) defaultQuality else state.drawerSelectedQuality
+                        )
+                    }
                 } catch (_: Exception) {
-                    val loading = _uiState.value.loadingServers - server
-                    val cur = _uiState.value.serverStreamsMap.toMutableMap()
-                    cur[server] = emptyList()
-                    _uiState.value = _uiState.value.copy(serverStreamsMap = cur, loadingServers = loading)
+                    _uiState.update { state ->
+                        val cur = state.serverStreamsMap.toMutableMap()
+                        cur[server] = emptyList()
+                        state.copy(
+                            serverStreamsMap = cur,
+                            loadingServers = state.loadingServers - server
+                        )
+                    }
                 }
             }
         }

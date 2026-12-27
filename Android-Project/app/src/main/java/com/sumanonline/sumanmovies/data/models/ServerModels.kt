@@ -211,7 +211,12 @@ fun List<StreamingServer>.sortedByAvailability(
 
 fun List<StreamingServer>.preferredAvailableServer(
     serverStates: Map<StreamingServer, ServerState>
-): StreamingServer? = firstOrNull { serverStates[it]?.status == ServerAvailability.AVAILABLE }
+): StreamingServer? {
+    val available = filter { serverStates[it]?.status == ServerAvailability.AVAILABLE }
+    return available.firstOrNull { srv ->
+        serverStates[srv]?.streams?.any { it.sourceQualityTag != "Preview" } == true
+    } ?: available.firstOrNull()
+}
 
 data class ServerState(
     val server: StreamingServer,

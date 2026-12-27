@@ -526,6 +526,9 @@ fun AppNavigation(
                         onNavigateAbout = {
                             navController.navigate(Screen.About.route)
                         },
+                        onNavigateUserGuide = {
+                            navController.navigate(Screen.UserGuide.route)
+                        },
                         onNavigateLinkedDevices = {
                             navController.navigate(Screen.LinkedDevices.route)
                         },
@@ -752,6 +755,12 @@ fun AppNavigation(
                         onCheckForUpdates = {
                             settingsViewModel.checkForUpdates()
                         }
+                    )
+                }
+
+                composable(Screen.UserGuide.route) {
+                    com.sumanonline.sumanmovies.ui.screens.about.UserGuideScreen(
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

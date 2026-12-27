@@ -38,6 +38,7 @@ sealed class Screen(val route: String) {
     }
     object Settings : Screen("settings")
     object About : Screen("about")
+    object UserGuide : Screen("user_guide")
     object Customization : Screen("customization")
     object Play4U : Screen("play4u")
     object MovieBox : Screen("moviebox")

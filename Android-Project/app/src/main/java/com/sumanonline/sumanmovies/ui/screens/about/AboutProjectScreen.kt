@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,11 +26,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sumanonline.sumanmovies.BuildConfig
 import com.sumanonline.sumanmovies.R
 import com.sumanonline.sumanmovies.ui.theme.BgDark
@@ -210,7 +225,7 @@ fun AboutProjectScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "A SumanOnline Project",
+                            text = "Stream, Download & Track — All in One Place",
                             color = TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -219,10 +234,35 @@ fun AboutProjectScreen(
                         Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
-                            text = "Developed by SumanOnline.Com",
+                            text = "A SumanOnline.Com Project",
                             color = TextMuted,
                             fontSize = 11.5.sp
                         )
+
+                        if (onCheckForUpdates != null) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Button(
+                                onClick = onCheckForUpdates,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = accent.contrastInk
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Check for Updates",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -230,7 +270,7 @@ fun AboutProjectScreen(
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
             item {
-                AboutSectionHeader(title = "OVERVIEW")
+                AboutSectionHeader(title = "ABOUT SUMANMOVIES")
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -240,9 +280,9 @@ fun AboutProjectScreen(
                         .padding(16.dp)
                 ) {
                     Text(
-                        text = "SumanMovies is a modern, high-performance Android media streaming & offline download application. " +
-                                "It unifies multi-provider streaming catalogs, hardware-accelerated Media3 playback, multi-track audio and subtitle selection, " +
-                                "and robust offline media management into a seamless Jetpack Compose interface.",
+                        text = "SumanMovies brings movies, web series, anime, K-dramas, and live TV together in one fast, clean app. " +
+                            "Switch effortlessly between multiple streaming sources, enjoy smooth HD/4K playback with subtitles and multi-audio, " +
+                            "and save your favorite titles offline whenever you want.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 19.sp
@@ -253,58 +293,98 @@ fun AboutProjectScreen(
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
             item {
-                AboutSectionHeader(title = "APPLICATION DETAILS")
+                AboutSectionHeader(title = "WHAT YOU CAN DO")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(CardElevated)
                         .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AboutDetailRow(label = "Package Name", value = BuildConfig.APPLICATION_ID)
+                    UserFeatureItem(
+                        icon = Icons.Default.Movie,
+                        accentColor = accent,
+                        title = "Movies, Series, Anime & Live TV",
+                        desc = "Browse curated catalogs across multiple providers with smart server fallback and dual-audio support."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Version Name", value = BuildConfig.VERSION_NAME)
+                    UserFeatureItem(
+                        icon = Icons.Default.PlayArrow,
+                        accentColor = accent,
+                        title = "Fast, Smooth Playback",
+                        desc = "Quick video startup, lookahead buffering, gesture controls, styled subtitles, audio track switching, and Chromecast."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Version Code", value = "${BuildConfig.VERSION_CODE}")
+                    UserFeatureItem(
+                        icon = Icons.Default.CloudDownload,
+                        accentColor = accent,
+                        title = "Offline Downloads & Local Media",
+                        desc = "Save movies and episodes in your preferred quality. Open local audio or video files directly from your File Manager."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Release Channel", value = if (BuildConfig.DEBUG) "Development" else "Stable Release")
+                    UserFeatureItem(
+                        icon = Icons.Default.Download,
+                        accentColor = accent,
+                        title = "Media Downloader",
+                        desc = "Download videos and reels from YouTube, YouTube Shorts, Instagram, Facebook, Twitter/X, and LinkedIn in crisp quality."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Target SDK", value = "Android 15 (API 35)")
+                    UserFeatureItem(
+                        icon = Icons.Default.MusicNote,
+                        accentColor = accent,
+                        title = "Spotify & YouTube Music Downloader",
+                        desc = "Search and save your favorite songs with embedded audio quality and listen offline inside the built-in music player."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Min SDK", value = "Android 8.0 (API 26)")
+                    UserFeatureItem(
+                        icon = Icons.Default.PhotoLibrary,
+                        accentColor = accent,
+                        title = "WhatsApp Status Saver",
+                        desc = "Quickly preview and save photo and video statuses directly to your device before they disappear."
+                    )
                     AboutDivider()
-                    AboutDetailRow(label = "Attribution", value = "A SumanOnline Project")
+                    UserFeatureItem(
+                        icon = Icons.Default.Sync,
+                        accentColor = accent,
+                        title = "Watch Tracker & Cloud Sync",
+                        desc = "Keep your watch history, bookmarks, settings, and AniList progress synced across devices — including QR-linked Android TV."
+                    )
+                    AboutDivider()
+                    UserFeatureItem(
+                        icon = Icons.Default.Shield,
+                        accentColor = accent,
+                        title = "Built-In Privacy Controls",
+                        desc = "Optional 18+ providers are hidden unless you turn them on, and they are automatically excluded from Continue Watching and Watch Tracker."
+                    )
                 }
             }
 
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
             item {
-                AboutSectionHeader(title = "KEY ARCHITECTURE & HIGHLIGHTS")
+                AboutSectionHeader(title = "QUICK TIPS")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(CardElevated)
                         .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
-                        .padding(16.dp),
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    ArchitectureHighlightItem(
-                        title = "Multi-Provider Aggregation & Dynamic Domains",
-                        desc = "Play4U, ReAnime, MovieBox, HiStream, VegaMoviez, HDHub4u, 4KHDHub, Dramachi, KMDL, AnimeXin, Live TV, and opt-in 18+ hubs with real-time backend domain sync."
+                    QuickTipItem(
+                        title = "Buffering or link unavailable?",
+                        desc = "Tap the server chip inside the player to switch to another available source or retry fetching."
                     )
-                    ArchitectureHighlightItem(
-                        title = "Media3 ExoPlayer & Chromecast Pro",
-                        desc = "Hardware decoding, seekbar preview thumbnails, styled subtitles, multi-track audio, plus live Chromecast artwork notifications, TV audio/aspect/volume/seek sync, and R2/1080p auto-next."
+                    QuickTipItem(
+                        title = "Need subtitles?",
+                        desc = "Tap the CC button during playback to switch tracks or search OpenSubtitles."
                     )
-                    ArchitectureHighlightItem(
-                        title = "HLS Remuxing & In-App Updater",
-                        desc = "Foreground segmented HLS & direct R2/Google downloader with MP4 remuxing, pause/resume notifications, and automatic GitHub release update installer."
-                    )
-                    ArchitectureHighlightItem(
-                        title = "Offline Room & Cloud Sync",
-                        desc = "Room database persistence paired with Firebase Auth/Firestore sync for watch history, bookmarks, player settings, and QR-linked Android TV devices."
+                    QuickTipItem(
+                        title = "Reinstalled the app?",
+                        desc = "Your previously saved files inside your Downloads folder are automatically scanned and shown again."
                     )
                 }
             }
@@ -312,7 +392,30 @@ fun AboutProjectScreen(
             item { Spacer(modifier = Modifier.height(18.dp)) }
 
             item {
-                AboutSectionHeader(title = "RESOURCES & COMMUNITY")
+                AboutSectionHeader(title = "APP INFO")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CardElevated)
+                        .border(1.dp, BorderDark, RoundedCornerShape(14.dp))
+                ) {
+                    AboutDetailRow(label = "Version", value = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                    AboutDivider()
+                    AboutDetailRow(label = "Edition", value = if (BuildConfig.DEBUG) "Beta / Debug" else "Stable Release")
+                    AboutDivider()
+                    AboutDetailRow(label = "Compatibility", value = "Android 8.0+ (Target API 35)")
+                    AboutDivider()
+                    AboutDetailRow(label = "Package", value = BuildConfig.APPLICATION_ID)
+                    AboutDivider()
+                    AboutDetailRow(label = "Made By", value = "SumanOnline.Com")
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(18.dp)) }
+
+            item {
+                AboutSectionHeader(title = "LINKS & SUPPORT")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -323,12 +426,12 @@ fun AboutProjectScreen(
                     AboutActionRow(
                         icon = Icons.Default.Web,
                         title = "Official Web Companion",
-                        subtitle = "v1.cinema.sumanonline.com",
+                        subtitle = "sumanmoviesapp.sumanonline.com",
                         accentColor = accent,
                         onClick = {
                             val intent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://v1.cinema.sumanonline.com/")
+                                Uri.parse("https://sumanmoviesapp.sumanonline.com/")
                             )
                             context.startActivity(intent)
                         }
@@ -348,6 +451,23 @@ fun AboutProjectScreen(
                         subtitle = "Third-party libraries and licenses",
                         accentColor = accent,
                         onClick = { showLicensesDialog = true }
+                    )
+                    AboutDivider()
+                    AboutActionRow(
+                        icon = Icons.Default.Email,
+                        title = "Email Support",
+                        subtitle = "support_sumanmovies@sumanonline.com",
+                        accentColor = accent,
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_SENDTO,
+                                        Uri.parse("mailto:support_sumanmovies@sumanonline.com")
+                                    )
+                                )
+                            }
+                        }
                     )
                     AboutDivider()
                     AboutActionRow(
@@ -440,39 +560,182 @@ fun AboutProjectScreen(
     }
 
     if (showDisclaimerDialog) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showDisclaimerDialog = false },
-            title = {
-                Text(
-                    text = "Legal Disclaimer",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = "SumanMovies is an indexing, aggregation, and player client for publicly available web media streams. " +
-                            "SumanMovies does not host, upload, or control any video or media content on external servers. " +
-                            "All trademarks, content titles, and metadata belong to their respective copyright holders. " +
-                            "For DMCA inquiries or content concerns, please contact the respective hosting providers.",
-                    color = TextSecondary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showDisclaimerDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = accent)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(CardElevated)
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Understood", color = accent.contrastInk, fontWeight = FontWeight.Bold)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(accent.copy(alpha = 0.16f))
+                            .border(1.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Policy,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Legal Disclaimer",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Terms of use & copyright notice",
+                            fontSize = 11.5.sp,
+                            color = TextMuted
+                        )
+                    }
+                    IconButton(onClick = { showDisclaimerDialog = false }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-            },
-            containerColor = CardElevated,
-            titleContentColor = TextPrimary,
-            textContentColor = TextSecondary
-        )
+
+                AboutDivider()
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "By using SumanMovies, you acknowledge and agree to the following terms:",
+                            color = TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    item {
+                        DisclaimerSection(
+                            title = "No Hosted Content",
+                            body = "SumanMovies is strictly a media player, browser, and client interface. The app and its developer do not host, upload, store, distribute, or control any movies, series, anime, music, live TV streams, or downloadable files on any developer-owned server."
+                        )
+                    }
+                    item { AboutDivider() }
+                    item {
+                        DisclaimerSection(
+                            title = "Third-Party Sources & Links",
+                            body = "All streams, metadata, subtitles, and links displayed in the app are fetched directly from independent, publicly accessible third-party websites and services. The developer has no affiliation with, endorsement of, or control over the availability, accuracy, legality, or content of those external sources."
+                        )
+                    }
+                    item { AboutDivider() }
+                    item {
+                        DisclaimerSection(
+                            title = "User Responsibility",
+                            body = "You are solely responsible for how you use SumanMovies, including ensuring that any content you stream, download, or save complies with copyright laws and regulations in your jurisdiction. For the Media Downloader, Music Downloader, and WhatsApp Status Saver tools, only save content that you own or have permission to download for personal use."
+                        )
+                    }
+                    item { AboutDivider() }
+                    item {
+                        DisclaimerSection(
+                            title = "Copyright & DMCA",
+                            body = "All trademarks, titles, logos, artwork, and media belong exclusively to their respective copyright owners. Because no media is hosted by SumanMovies or its developer, any copyright, takedown, or DMCA requests must be directed to the respective third-party hosting website or CDN provider. For app-related DMCA inquiries or to report a link, reach out below:"
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:dmca@sumanonline.com"))
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Email,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "dmca@sumanonline.com",
+                                color = accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    item { AboutDivider() }
+                    item {
+                        DisclaimerSection(
+                            title = "Age-Restricted (18+) Sources",
+                            body = "Optional 18+ providers are hidden by default. By enabling them, you confirm that you are of legal age in your region to view adult material and assume full responsibility for doing so."
+                        )
+                    }
+                    item { AboutDivider() }
+                    item {
+                        DisclaimerSection(
+                            title = "No Warranty & Limitation of Liability",
+                            body = "This application is provided \"as is\" without warranties of any kind. To the maximum extent permitted by applicable law, the developer and contributors shall not be liable for any direct, indirect, incidental, or consequential damages arising from your use of the app or any third-party content or service."
+                        )
+                    }
+                }
+
+                AboutDivider()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                ) {
+                    Button(
+                        onClick = { showDisclaimerDialog = false },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = accent.contrastInk
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Understood",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -563,6 +826,83 @@ private fun AboutDivider() {
 }
 
 @Composable
+private fun UserFeatureItem(
+    icon: ImageVector,
+    accentColor: Color,
+    title: String,
+    desc: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accentColor.copy(alpha = 0.14f))
+                .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = desc,
+                color = TextSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickTipItem(title: String, desc: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = Icons.Default.CheckCircle,
+            contentDescription = null,
+            tint = LocalAppAccent.current.adaptive,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = TextPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = desc,
+                color = TextSecondary,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
+        }
+    }
+}
+
+@Composable
 private fun ArchitectureHighlightItem(title: String, desc: String) {
     Column {
         Text(
@@ -577,6 +917,24 @@ private fun ArchitectureHighlightItem(title: String, desc: String) {
             color = TextSecondary,
             fontSize = 11.5.sp,
             lineHeight = 16.sp
+        )
+    }
+}
+
+@Composable
+private fun DisclaimerSection(title: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            color = TextPrimary,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = body,
+            color = TextSecondary,
+            fontSize = 11.5.sp,
+            lineHeight = 16.5.sp
         )
     }
 }

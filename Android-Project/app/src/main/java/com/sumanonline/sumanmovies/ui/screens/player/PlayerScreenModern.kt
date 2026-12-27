@@ -3254,7 +3254,8 @@ private fun DrawersAndDialogs(
         val streamsForCurrentServer = remember(allStreamsForCurrentServer) {
             allStreamsForCurrentServer.filter { it.canStream() }.deduplicateStreams()
         }
-        val isCurrentServerLoading = uiState.loadingServers.contains(currentServer)
+        val isCurrentServerLoading = uiState.loadingServers.contains(currentServer) ||
+            (uiState.isLoadingStreams && currentServer == uiState.selectedServer)
         val availableQualities = remember(streamsForCurrentServer) { getAvailableQualitiesForServer(streamsForCurrentServer) }
         val activeQuality = uiState.drawerSelectedQuality?.takeIf { availableQualities.contains(it) } ?: availableQualities.firstOrNull() ?: "1080p"
 
