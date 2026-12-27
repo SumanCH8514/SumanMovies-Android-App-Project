@@ -50,8 +50,8 @@ class TmdbRepository(
 
     private val okHttpClient = OkHttpClient.Builder()
         .dispatcher(dispatcher)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
         .addInterceptor(authInterceptor)
         .build()
 
@@ -769,6 +769,162 @@ class TmdbRepository(
 
     internal suspend fun latestEpisode(tvId: Int) = api.getTvDetails(tvId, append = "").lastEpisodeToAir
     internal suspend fun movieRelease(movieId: Int) = api.getMovieDetails(movieId, append = "").releaseDate
+
+    data class MediaDetailsExtras(
+        val cast: List<CastMember> = emptyList(),
+        val trailers: List<com.sumanonline.sumanmovies.data.models.TrailerItem> = emptyList(),
+        val similar: List<MediaItem> = emptyList(),
+        val recommendations: List<MediaItem> = emptyList(),
+        val fallbackLogoUrl: String? = null
+    )
+
+    suspend fun getMovieDetailsCore(movieId: Int, lang: String = "en-US"): MediaDetails? {
+        return try {
+            val dto = api.getMovieDetails(
+                movieId,
+                append = "images,release_dates",
+                language = lang
+            )
+            val logoUrl = extractLogoUrl(dto.images)
+            val movieNetworks = mapNetworks(dto.productionCompanies)
+            val movieCert = extractMovieCertification(dto.releaseDates)
+            MediaDetails(
+                id = dto.id.toString(),
+                tmdbId = dto.id,
+                title = dto.title ?: dto.originalTitle ?: "Unknown",
+                logoUrl = logoUrl,
+                tagline = dto.tagline,
+                mediaType = MediaType.MOVIE,
+                year = dto.releaseDate?.take(4),
+                releaseDate = dto.releaseDate,
+                contentRating = movieCert,
+                imdbId = dto.imdbId?.takeIf { it.isNotBlank() },
+                rating = dto.voteAverage,
+                ratingsCount = dto.voteCount ?: 1992,
+                runtimeMinutes = dto.runtime,
+                productionCompany = dto.productionCompanies?.firstOrNull()?.name,
+                networks = movieNetworks,
+                totalSeasons = null,
+                posterUrl = dto.posterPath?.let { "$imageBaseUrl$it" },
+                backdropUrl = dto.backdropPath?.let { "$backdropBaseUrl$it" },
+                overview = dto.overview,
+                genres = dto.genres?.map { it.name } ?: emptyList(),
+                cast = emptyList(),
+                seasons = emptyList(),
+                trailers = emptyList(),
+                recommendations = emptyList(),
+                similar = emptyList(),
+                originalLanguage = dto.originalLanguage,
+                originCountry = dto.originCountry ?: emptyList()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun getTvDetailsCore(tvId: Int, lang: String = "en-US"): MediaDetails? {
+        return try {
+            val dto = api.getTvDetails(
+                tvId,
+                append = "images,content_ratings,external_ids",
+                language = lang
+            )
+            val logoUrl = extractLogoUrl(dto.images)
+            val seasons = dto.seasons?.filter { it.seasonNumber > 0 }?.map { s ->
+                Season(
+                    seasonNumber = s.seasonNumber,
+                    name = s.name ?: "Season ${s.seasonNumber}",
+                    episodeCount = s.episodeCount,
+                    posterUrl = s.posterPath?.let { "$imageBaseUrl$it" }
+                )
+            } ?: emptyList()
+            val tvNetworks = mapNetworks(dto.networks).ifEmpty { mapNetworks(dto.productionCompanies) }
+            val tvCert = extractTvCertification(dto.contentRatings)
+            MediaDetails(
+                id = dto.id.toString(),
+                tmdbId = dto.id,
+                title = dto.name ?: dto.title ?: "Unknown",
+                logoUrl = logoUrl,
+                tagline = dto.tagline,
+                mediaType = MediaType.SERIES,
+                year = dto.firstAirDate?.take(4),
+                releaseDate = dto.firstAirDate,
+                contentRating = tvCert,
+                imdbId = dto.externalIds?.imdbId?.takeIf { it.isNotBlank() },
+                rating = dto.voteAverage,
+                ratingsCount = dto.voteCount ?: 4090,
+                runtimeMinutes = dto.episodeRunTime?.firstOrNull { it > 0 } ?: dto.lastEpisodeToAir?.runtime?.takeIf { it > 0 },
+                productionCompany = dto.networks?.firstOrNull()?.name ?: dto.productionCompanies?.firstOrNull()?.name,
+                networks = tvNetworks,
+                totalSeasons = dto.numberOfSeasons ?: seasons.size,
+                posterUrl = dto.posterPath?.let { "$imageBaseUrl$it" },
+                backdropUrl = dto.backdropPath?.let { "$backdropBaseUrl$it" },
+                overview = dto.overview,
+                genres = dto.genres?.map { it.name } ?: emptyList(),
+                cast = emptyList(),
+                seasons = seasons,
+                trailers = emptyList(),
+                recommendations = emptyList(),
+                similar = emptyList(),
+                originalLanguage = dto.originalLanguage,
+                originCountry = dto.originCountry ?: emptyList()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun getDetailsExtras(
+        tmdbId: Int,
+        type: MediaType,
+        needsLogo: Boolean,
+        lang: String = "en-US"
+    ): MediaDetailsExtras? {
+        return try {
+            val dto = if (type == MediaType.MOVIE) {
+                api.getMovieDetails(
+                    tmdbId,
+                    append = "credits,videos,similar,recommendations",
+                    language = lang
+                )
+            } else {
+                api.getTvDetails(
+                    tmdbId,
+                    append = "credits,videos,similar,recommendations",
+                    language = lang
+                )
+            }
+            val cast = dto.credits?.cast?.take(15)?.map {
+                CastMember(
+                    id = it.id,
+                    name = it.name,
+                    character = it.character,
+                    profileUrl = it.profilePath?.let { p -> "$imageBaseUrl$p" }
+                )
+            } ?: emptyList()
+            val trailers = dto.videos.officialTrailers()
+            val similarType = if (type == MediaType.MOVIE) MediaType.MOVIE else MediaType.SERIES
+            val similar = dto.similar?.results?.take(10)?.map { dtoToMediaItem(it, similarType) } ?: emptyList()
+            val recommendations = dto.recommendations?.results?.take(10)?.map { dtoToMediaItem(it, similarType) } ?: emptyList()
+            val fallbackLogo = if (needsLogo) {
+                try {
+                    val imagesDto = if (type == MediaType.MOVIE) api.getMovieImages(tmdbId) else api.getTvImages(tmdbId)
+                    extractLogoUrl(imagesDto)
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+            MediaDetailsExtras(
+                cast = cast,
+                trailers = trailers,
+                similar = similar,
+                recommendations = recommendations,
+                fallbackLogoUrl = fallbackLogo
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     suspend fun getMovieDetails(movieId: Int, lang: String = "en-US"): MediaDetails? {
         return try {

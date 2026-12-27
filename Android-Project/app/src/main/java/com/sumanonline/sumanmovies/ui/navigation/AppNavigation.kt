@@ -96,6 +96,9 @@ import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaScreen
 import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaViewModel
+import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyDetailsScreen
+import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyScreen
+import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyViewModel
 import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroScreen
 import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroViewModel
 import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaScreen
@@ -1106,6 +1109,91 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.MMSBunny.route) { backStackEntry ->
+                    val mbVm = androidx.lifecycle.viewmodel.compose.viewModel<MMSBunnyViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    MMSBunnyScreen(
+                        viewModel = mbVm,
+                        onBack = { navController.popBackStack() },
+                        onVideoClick = { video ->
+                            repository.cacheItem(video.toMediaItem())
+                            navController.navigate(
+                                Screen.MMSBunnyDetails.createRoute(
+                                    mediaId = video.id,
+                                    thumb = video.thumbnailUrl,
+                                    preview = video.previewVideoUrl
+                                )
+                            ) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.MMSBunnyDetails.route,
+                    arguments = listOf(
+                        navArgument("mediaId") { type = NavType.StringType },
+                        navArgument("thumb") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("preview") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
+                ) { backStackEntry ->
+                    val decodeArg: (String?) -> String = { raw ->
+                        if (raw.isNullOrBlank()) ""
+                        else try {
+                            java.net.URLDecoder.decode(raw, "UTF-8")
+                        } catch (_: Exception) {
+                            raw
+                        }
+                    }
+                    val mediaId = decodeArg(backStackEntry.arguments?.getString("mediaId"))
+                    val thumb = decodeArg(backStackEntry.arguments?.getString("thumb")).takeIf { it.isNotBlank() }
+                    val preview = decodeArg(backStackEntry.arguments?.getString("preview")).takeIf { it.isNotBlank() }
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.MMSBunny.route) }.getOrNull()
+                    }
+                    val mbVm = androidx.lifecycle.viewmodel.compose.viewModel<MMSBunnyViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    MMSBunnyDetailsScreen(
+                        videoIdOrUrl = mediaId,
+                        initialThumbUrl = thumb,
+                        initialPreviewUrl = preview,
+                        viewModel = mbVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayVideo = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.MMSBUNNY)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.MMSBUNNY
+                            )
+                        },
+                        onOpenScope = { scopeType, label, url ->
+                            mbVm.openScope(scopeType, label, url)
+                            navController.popBackStack(Screen.MMSBunny.route, inclusive = false)
+                        },
+                        onRelatedClick = { related ->
+                            repository.cacheItem(related.toMediaItem())
+                            navController.navigate(
+                                Screen.MMSBunnyDetails.createRoute(
+                                    mediaId = related.id,
+                                    thumb = related.thumbnailUrl,
+                                    preview = related.previewVideoUrl
+                                )
+                            )
+                        }
+                    )
+                }
+
                 composable(Screen.Kantotero.route) { backStackEntry ->
                     val kantoteroVm = androidx.lifecycle.viewmodel.compose.viewModel<KantoteroViewModel>(
                         viewModelStoreOwner = backStackEntry
@@ -1345,6 +1433,7 @@ fun AppNavigation(
                         onNavigateToXmela = { navController.navigate(Screen.Xmela.route) },
                         onNavigateToKantotero = { navController.navigate(Screen.Kantotero.route) },
                         onNavigateToHentaiMama = { navController.navigate(Screen.HentaiMama.route) },
+                        onNavigateToMMSBunny = { navController.navigate(Screen.MMSBunny.route) },
                         onNavigateToVegaMovies9 = { navController.navigate(Screen.VegaMovies9.route) },
                         onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },

@@ -139,6 +139,7 @@ fun StreamingProvidersScreen(
     onNavigateToXmela: (() -> Unit)? = null,
     onNavigateToKantotero: (() -> Unit)? = null,
     onNavigateToHentaiMama: (() -> Unit)? = null,
+    onNavigateToMMSBunny: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToMicroTv: (() -> Unit)? = null,
     onNavigateToYoTurkish: (() -> Unit)? = null,
@@ -501,6 +502,19 @@ fun StreamingProvidersScreen(
                         searchKeywords = "hentaimama hentai 18+ explicit 3d uncensored studios genres mp4",
                         isExplicit = true,
                         onAction = { onNavigateToHentaiMama?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "mmsbunny",
+                        name = "MMSBunny",
+                        subtitle = "HD Videos, Models, Exclusive & Categories · MP4",
+                        tagBadge = "18+",
+                        icon = Icons.Default.VideoLibrary,
+                        categories = setOf("18+"),
+                        searchKeywords = "mmsbunny 18+ explicit mp4 models exclusive verified categories tags",
+                        isExplicit = true,
+                        onAction = { onNavigateToMMSBunny?.invoke() ?: onNavigateToPlay4U() }
                     )
                 )
             }

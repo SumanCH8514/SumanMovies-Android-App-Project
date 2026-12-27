@@ -294,7 +294,7 @@ private fun LinkFrame(first: Boolean, last: Boolean, card: Color, edge: Color,
 private fun LinkRow(link: Link, title: String, card: Color, edge: Color, first: Boolean,
                     last: Boolean, busy: Boolean, resolving: Boolean, play: () -> Unit) {
     val stream = link.stream
-    val info = rememberDirectFileInfo(stream)
+    val info = rememberDirectFileInfo(stream, link.url)
     val filename = remember(stream, info?.name, title) {
         info?.name?.takeIf(String::isNotBlank) ?: cleanMediaFileName(stream.getDisplayTitle()).ifBlank {
             listOf(title, stream.quality, stream.format).filter(String::isNotBlank).joinToString(" ")
@@ -302,11 +302,11 @@ private fun LinkRow(link: Link, title: String, card: Color, edge: Color, first: 
     }
     val context = LocalContext.current
     val size = remember(stream, info?.size, context) {
-        stream.sizeFormatted?.trim()?.takeIf(String::isNotBlank)
+        info?.size?.takeUnless { it == "Size unavailable" || it == "Checking…" }
+            ?: stream.sizeFormatted?.trim()?.takeIf(String::isNotBlank)
             ?: stream.sizeBytes?.takeIf { it > 0 }?.let { bytes ->
                 android.text.format.Formatter.formatFileSize(context, bytes)
             } ?: reportedSize.find(listOfNotNull(stream.title, stream.label, stream.mirrorName).joinToString(" "))?.value
-            ?: info?.size?.takeUnless { it == "Size unavailable" || it == "Checking…" }
     }
     LinkFrame(first, last, card, edge) {
         Row(Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button,

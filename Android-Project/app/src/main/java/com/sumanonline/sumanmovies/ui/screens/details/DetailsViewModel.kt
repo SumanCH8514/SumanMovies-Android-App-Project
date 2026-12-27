@@ -934,9 +934,29 @@ class DetailsViewModel(
 
     private fun loadDetails() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+            val cachedItem = repository.getCachedItem(mediaId)
+            if (cachedItem != null && _uiState.value.details == null) {
+                _uiState.value = _uiState.value.copy(
+                    details = MediaDetails(
+                        id = cachedItem.id,
+                        tmdbId = cachedItem.tmdbId,
+                        title = cachedItem.title,
+                        mediaType = cachedItem.mediaType,
+                        year = cachedItem.year,
+                        rating = cachedItem.rating,
+                        posterUrl = cachedItem.posterUrl,
+                        backdropUrl = cachedItem.backdropUrl ?: cachedItem.posterUrl,
+                        overview = cachedItem.overview ?: "",
+                        genres = cachedItem.genres,
+                        provider = cachedItem.provider
+                    ),
+                    isLoading = false
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(isLoading = true)
+            }
             val d = try {
-                repository.getDetails(mediaId, mediaType)
+                repository.getCoreDetails(mediaId, mediaType)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -988,6 +1008,31 @@ class DetailsViewModel(
             )
 
             if (d != null) {
+                val tmdbIdForExtras = d.tmdbId ?: mediaId.toIntOrNull()
+                if (tmdbIdForExtras != null && d.cast.isEmpty() && d.similar.isEmpty() && d.recommendations.isEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val extras = repository.getDetailsExtras(
+                            tmdbId = tmdbIdForExtras,
+                            type = d.mediaType,
+                            needsLogo = d.logoUrl.isNullOrBlank()
+                        ) ?: return@launch
+                        var enrichedToCache: MediaDetails? = null
+                        _uiState.update { state ->
+                            val current = state.details ?: return@update state
+                            if (current.id != d.id) return@update state
+                            val merged = current.copy(
+                                logoUrl = current.logoUrl?.takeIf { it.isNotBlank() } ?: extras.fallbackLogoUrl,
+                                cast = if (current.cast.isEmpty()) extras.cast else current.cast,
+                                trailers = if (current.trailers.isEmpty()) extras.trailers else current.trailers,
+                                similar = if (current.similar.isEmpty()) extras.similar else current.similar,
+                                recommendations = if (current.recommendations.isEmpty()) extras.recommendations else current.recommendations
+                            )
+                            enrichedToCache = merged
+                            state.copy(details = merged)
+                        }
+                        enrichedToCache?.let { repository.putDetailsCache(mediaId, mediaType, it) }
+                    }
+                }
                 val realImdbId = d.imdbId?.trim()?.takeIf { it.startsWith("tt") }
                 if (realImdbId != null && d.imdbRating == null) {
                     fetchImdbRatingAsync(d.id, realImdbId, d.mediaType)
@@ -1126,6 +1171,7 @@ class DetailsViewModel(
     }
 
     private var checkServersJob: Job? = null
+    private val autoRetriedServers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun checkServersAvailability(title: String, season: Int = 1, episode: Int = 1) {
         checkServersJob?.cancel()
@@ -1189,7 +1235,35 @@ class DetailsViewModel(
                 }
                 launch(Dispatchers.IO) {
                     val absEp = calculateAbsoluteEpisode(actualSeason, actualEpisode)
-                    val resolved = repository.resolveServer(srv, title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
+                    var resolved = repository.resolveServer(srv, title, actualSeason, actualEpisode, mediaId, yr, false, absEp)
+
+                    val retryKey = "${mediaId}|S${actualSeason}E${actualEpisode}|${srv.id}"
+                    val isCurrentlySelected = _uiState.value.selectedServer == srv
+                    val shouldAutoRetry = when (resolved.status) {
+                        ServerAvailability.OFFLINE,
+                        ServerAvailability.CONTENT_UNAVAILABLE -> true
+                        ServerAvailability.NOT_FOUND -> isCurrentlySelected
+                        else -> false
+                    } && autoRetriedServers.add(retryKey)
+
+                    if (shouldAutoRetry) {
+                        _uiState.update { state ->
+                            if (!isMovie && state.selectedSeason != season) return@update state
+                            val updated = state.serverStates.toMutableMap()
+                            updated[srv] = ServerState(server = srv, status = ServerAvailability.CHECKING)
+                            state.copy(
+                                serverStates = updated,
+                                isStreamsLoading = true
+                            )
+                        }
+                        kotlinx.coroutines.delay(1500L)
+                        val retried = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                            repository.resolveServer(srv, title, actualSeason, actualEpisode, mediaId, yr, true, absEp)
+                        }
+                        if (retried != null) {
+                            resolved = retried
+                        }
+                    }
                     _uiState.update { state ->
                         if (!isMovie && state.selectedSeason != season) return@update state
                         val updated = state.serverStates.toMutableMap()

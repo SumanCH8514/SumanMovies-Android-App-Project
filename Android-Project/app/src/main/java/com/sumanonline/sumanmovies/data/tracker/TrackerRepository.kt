@@ -18,6 +18,7 @@ import com.sumanonline.sumanmovies.data.remote.tmdb.TmdbRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,6 +38,30 @@ class TrackerRepository(
     private val autoResolveMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val autoResolveCacheTtlMs = 10 * 60 * 1000L
     private val autoResolveMinScore = 0.78
+
+    private val explicitProviderKeys = setOf(
+        "xprimehub",
+        "japanjav",
+        "kissjav",
+        "koreajav",
+        "xmela",
+        "kantotero",
+        "hentaimama",
+        "mmsbunny"
+    )
+
+    private fun isExplicitContent(providerName: String?, contentId: String? = null): Boolean {
+        val cleanProvider = providerName.orEmpty().trim().lowercase()
+            .replace(Regex("[^a-z0-9]"), "")
+        if (cleanProvider.isNotBlank() && explicitProviderKeys.any { cleanProvider == it || cleanProvider.contains(it) }) {
+            return true
+        }
+        val cleanId = contentId.orEmpty().trim().lowercase()
+        if (explicitProviderKeys.any { cleanId.startsWith("$it:") || cleanId.contains("/$it/") || cleanId.contains(".$it.") || cleanId.contains("://$it") }) {
+            return true
+        }
+        return false
+    }
 
     private data class ResolvedMatch(
         val category: TrackerCategory,
@@ -214,6 +239,10 @@ class TrackerRepository(
         var matchedCount = 0
 
         for (item in pending) {
+            if (isExplicitContent(item.providerName, item.providerContentId)) {
+                trackerDao.deleteUnmatched(uid, item.id)
+                continue
+            }
             val cleaned = normalizeMatchTitle(item.title)
             val baseCat = TrackerCategory.values().firstOrNull { it.key == item.categoryHint }
                 ?: TrackerCategory.SERIES
@@ -335,11 +364,13 @@ class TrackerRepository(
     }
 
     fun observeUnmatched(): Flow<List<TrackerUnmatchedActivityEntity>> {
-        return trackerDao.observeUnmatched(currentUserId())
+        return trackerDao.observeUnmatched(currentUserId()).map { list ->
+            list.filterNot { isExplicitContent(it.providerName, it.providerContentId) }
+        }
     }
 
     fun observeUnmatchedCount(): Flow<Int> {
-        return trackerDao.observeUnmatchedCount(currentUserId())
+        return observeUnmatched().map { it.size }
     }
 
     fun observePendingSyncCount(): Flow<Int> {
@@ -798,7 +829,10 @@ class TrackerRepository(
     suspend fun importWatchHistory(): Int = withContext(Dispatchers.IO) {
         val uid = currentUserId()
         val history = watchHistoryDao.getAllHistory().first()
-            .filter { !it.mediaType.equals("TV_CHANNEL", ignoreCase = true) }
+            .filter {
+                !it.mediaType.equals("TV_CHANNEL", ignoreCase = true) &&
+                    !isExplicitContent(null, it.mediaId)
+            }
         if (history.isEmpty()) return@withContext 0
 
         data class GroupedHistory(
@@ -1256,6 +1290,7 @@ class TrackerRepository(
         sessionId: String = UUID.randomUUID().toString(),
         owner: String = currentUserId()
     ) = withContext(Dispatchers.IO) {
+        if (isExplicitContent(providerName, providerContentId)) return@withContext
         val prefs = preferencesManager.state.value
         if (owner != currentUserId() || !prefs.allows(mediaType, isOffline)) return@withContext
 

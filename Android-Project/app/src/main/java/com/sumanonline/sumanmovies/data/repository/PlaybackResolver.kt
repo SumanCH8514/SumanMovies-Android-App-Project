@@ -25,6 +25,7 @@ import com.sumanonline.sumanmovies.data.remote.yoturkish.YoTurkishMobileClient
 import com.sumanonline.sumanmovies.data.remote.goojam.GoojaMMobileClient
 import com.sumanonline.sumanmovies.data.remote.xanime.XanimeMobileClient
 import com.sumanonline.sumanmovies.data.remote.hentaimama.HentaiMamaMobileClient
+import com.sumanonline.sumanmovies.data.remote.mmsbunny.MMSBunnyMobileClient
 import com.sumanonline.sumanmovies.data.remote.kantotero.KantoteroMobileClient
 import com.sumanonline.sumanmovies.data.remote.xmela.XmelaMobileClient
 import com.sumanonline.sumanmovies.data.remote.xprimehub.XPrimeHubMobileClient
@@ -59,6 +60,7 @@ class PlaybackResolver(
     private val xmelaClient = XmelaMobileClient()
     private val kantoteroClient = KantoteroMobileClient()
     private val hentaiMamaClient = HentaiMamaMobileClient()
+    private val mmsBunnyClient = MMSBunnyMobileClient()
     private val xPrimeHubClient = XPrimeHubMobileClient()
     private val japanJavClient = com.sumanonline.sumanmovies.data.remote.japanjav.JapanJavMobileClient()
     private val kissJavClient = com.sumanonline.sumanmovies.data.remote.kissjav.KissJavMobileClient()
@@ -118,6 +120,7 @@ class PlaybackResolver(
                 StreamingServer.XMELA,
                 StreamingServer.KANTOTERO,
                 StreamingServer.HENTAIMAMA,
+                StreamingServer.MMSBUNNY,
                 StreamingServer.REANIME,
                 StreamingServer.VEGAMOVIEZ,
                 StreamingServer.ALLMOVIESHUB,
@@ -166,6 +169,10 @@ class PlaybackResolver(
                     StreamingServer.HENTAIMAMA -> hentaiMamaClient.getStreams(
                         idOrUrl = providerId.orEmpty(),
                         episodeNumber = if (episode > 0) episode else 1,
+                        probeTracker = tracker
+                    ) to emptyList<SubtitleTrack>()
+                    StreamingServer.MMSBUNNY -> mmsBunnyClient.getStreams(
+                        idOrUrl = providerId.orEmpty(),
                         probeTracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(searchTitle, season, episode, providerId, releaseYear, tracker)

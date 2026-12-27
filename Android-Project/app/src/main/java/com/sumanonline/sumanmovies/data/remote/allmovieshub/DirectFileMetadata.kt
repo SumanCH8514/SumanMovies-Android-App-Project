@@ -8,6 +8,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import java.net.URLDecoder
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -25,6 +26,8 @@ internal data class DirectFileMetadata(val name: String?, val bytes: Long?) {
 internal object DirectFileProbe {
     private val client = OkHttpClient.Builder().callTimeout(6, TimeUnit.SECONDS)
         .retryOnConnectionFailure(false).build()
+    private val cache = ConcurrentHashMap<String, DirectFileMetadata>()
+    private val mediaExts = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts")
     private val slots = Semaphore(4)
     private val extended = Regex("""(?i)(?:^|;)\s*filename\*\s*=\s*"?UTF-8'[^']*'([^";]+)""")
     private val regular = Regex("""(?i)(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))""")
@@ -43,31 +46,61 @@ internal object DirectFileProbe {
 
     fun hint(url: String): String? {
         val parsed = url.toHttpUrlOrNull() ?: return null
-        return filename(parsed.queryParameter("response-content-disposition"))
-            ?: parsed.pathSegments.lastOrNull()?.takeIf {
-                it.contains('.') && !it.equals("video.mp4", true) &&
-                    it.substringAfterLast('.').lowercase() in setOf("mp4", "mkv", "webm", "avi", "mov")
+        val fromQuery = listOf("response-content-disposition", "filename", "fn", "file", "name", "title")
+            .firstNotNullOfOrNull { key ->
+                val raw = parsed.queryParameter(key) ?: return@firstNotNullOfOrNull null
+                if (key == "response-content-disposition") {
+                    filename(raw)
+                } else {
+                    runCatching { URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrNull()
+                        ?.substringAfterLast('/')?.substringAfterLast('\\')
+                        ?.filterNot { it.isISOControl() || it in '\u202A'..'\u202E' }
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() && it.contains('.') }
+                }
             }
+        if (fromQuery != null) return fromQuery
+        val lastSeg = parsed.pathSegments.lastOrNull()?.let {
+            runCatching { URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") }.getOrNull() ?: it
+        }
+        return lastSeg?.takeIf {
+            it.contains('.') &&
+                !it.equals("video.mp4", true) &&
+                !it.equals("index.mp4", true) &&
+                it.substringAfterLast('.').lowercase() in mediaExts
+        }
     }
 
-    // A 206 Content-Length describes the requested fragment, never the whole movie.
     internal fun byteCount(code: Int, range: String?, length: String?): Long? = when (code) {
         206 -> total.matchEntire(range.orEmpty().trim())?.groupValues?.get(1)?.toLongOrNull()
         200 -> length?.toLongOrNull()
         else -> null
     }?.takeIf { it > 0 }
 
-    suspend fun lookup(url: String, headers: Map<String, String>): DirectFileMetadata? = slots.withPermit {
-        val parsed = url.toHttpUrlOrNull() ?: return@withPermit null
-        if (!parsed.isHttps) return@withPermit null
-        val base = Request.Builder().url(parsed).apply {
-            headers.forEach { (key, value) -> if (!key.startsWith("__")) header(key, value) }
-        }.header("Accept-Encoding", "identity").header("Cache-Control", "no-cache")
-        // R2 signatures may only authorize GET. Close the body immediately even if Range was ignored.
-        val result = probe(base.header("Range", "bytes=0-0").build())
-        if (result?.bytes != null) return@withPermit result
-        val head = probe(base.removeHeader("Range").head().build())
-        DirectFileMetadata(result?.name ?: head?.name, head?.bytes)
+    suspend fun lookup(url: String, headers: Map<String, String>): DirectFileMetadata? {
+        val cleanUrl = url.trim()
+        val low = cleanUrl.lowercase()
+        if (low.contains(".m3u8") || low.contains(".mpd")) return null
+        cache[cleanUrl]?.let { return it }
+        return slots.withPermit {
+            cache[cleanUrl]?.let { return@withPermit it }
+            val parsed = cleanUrl.toHttpUrlOrNull() ?: return@withPermit null
+            if (!parsed.scheme.equals("https", true) && !parsed.scheme.equals("http", true)) return@withPermit null
+            val base = Request.Builder().url(parsed).apply {
+                headers.forEach { (key, value) -> if (!key.startsWith("__")) header(key, value) }
+            }.header("Accept-Encoding", "identity").header("Cache-Control", "no-cache")
+            val result = probe(base.header("Range", "bytes=0-0").build())
+            val finalMeta = if (result?.bytes != null) {
+                result
+            } else {
+                val head = probe(base.removeHeader("Range").head().build())
+                DirectFileMetadata(result?.name ?: head?.name, head?.bytes)
+            }
+            if (finalMeta.name != null || finalMeta.bytes != null) {
+                cache[cleanUrl] = finalMeta
+            }
+            finalMeta
+        }
     }
 
     private suspend fun probe(request: Request): DirectFileMetadata? = suspendCancellableCoroutine { wait ->

@@ -9,20 +9,35 @@ import com.sumanonline.sumanmovies.data.remote.allmovieshub.DirectFileProbe
 internal data class DirectFileInfo(val name: String?, val size: String)
 
 @Composable
-internal fun rememberDirectFileInfo(stream: StreamSource): DirectFileInfo? {
-    if (stream.provider != "allmovieshub" || !stream.directFile || stream.format.equals("HLS", true)) return null
-    val url = stream.url
-    val hint = remember(url) { DirectFileProbe.hint(url) }
-    var result by remember(url, stream.headers) { mutableStateOf<DirectFileMetadata?>(null) }
-    LaunchedEffect(url, stream.headers) {
+internal fun rememberDirectFileInfo(
+    stream: StreamSource,
+    overrideUrl: String = stream.url
+): DirectFileInfo? {
+    val targetUrl = overrideUrl.trim()
+    val lowUrl = targetUrl.lowercase()
+    if (targetUrl.isBlank() || !stream.directFile ||
+        stream.format.equals("HLS", true) ||
+        stream.format.equals("DASH", true) ||
+        lowUrl.contains(".m3u8") ||
+        lowUrl.contains(".mpd")
+    ) {
+        return null
+    }
+    val hint = remember(targetUrl) { DirectFileProbe.hint(targetUrl) }
+    var result by remember(targetUrl, stream.headers) { mutableStateOf<DirectFileMetadata?>(null) }
+    LaunchedEffect(targetUrl, stream.headers) {
         result = try {
-            DirectFileProbe.lookup(url, stream.headers)
+            DirectFileProbe.lookup(targetUrl, stream.headers)
         } catch (_: IllegalArgumentException) {
             null
         } ?: DirectFileMetadata(null, null)
     }
+    val rawName = result?.name ?: hint
+    val cleanedName = rawName?.let {
+        if (stream.provider.equals("allmovieshub", true)) withoutAllMoviesHubTag(it) else it
+    }
     return DirectFileInfo(
-        (result?.name ?: hint ?: stream.title)?.let(::withoutAllMoviesHubTag),
+        cleanedName,
         result?.size ?: if (result == null) "Checking…" else "Size unavailable"
     )
 }

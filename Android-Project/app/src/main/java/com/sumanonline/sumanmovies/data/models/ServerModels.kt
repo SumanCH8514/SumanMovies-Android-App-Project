@@ -23,6 +23,7 @@ enum class StreamingServer(
     XMELA("xmela", "Xmela", "18+ MP4"),
     KANTOTERO("kantotero", "Kantotero", "18+ HLS"),
     HENTAIMAMA("hentaimama", "HentaiMama", "18+ 1080p MP4"),
+    MMSBUNNY("mmsbunny", "MMSBunny", "18+ MP4"),
     VEGAMOVIEZ("vegamoviez", "VegaMoviez", "Dual Audio / R2"),
     ALLMOVIESHUB("allmovieshub", "AllMoviesHub", "R2 / PixelDrain"),
     VEGAMOVIES9("vegamovies9", "VegaMovies9", "GDFlix / Direct"),

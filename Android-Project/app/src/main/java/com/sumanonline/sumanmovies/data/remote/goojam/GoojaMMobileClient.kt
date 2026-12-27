@@ -135,6 +135,7 @@ class GoojaMMobileClient {
 
     private val seriesDetailsCache = ConcurrentHashMap<String, GoojaMSeriesDetails>()
     private val titleCodeCache = ConcurrentHashMap<String, String>()
+    private val azIndexCache = ConcurrentHashMap<String, List<MediaItem>>()
 
     private val userAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -581,7 +582,7 @@ class GoojaMMobileClient {
 
         if (targetCode.isNullOrBlank() && !titleHint.isNullOrBlank()) {
             val isSeries = season > 0 && episode > 0
-            targetCode = findCodeByTitle(origin, titleHint, isSeries)
+            targetCode = findCodeByTitle(origin, titleHint, isSeries, probeTracker)
         }
 
         if (targetCode.isNullOrBlank()) {
@@ -671,57 +672,133 @@ class GoojaMMobileClient {
         streams
     }
 
+    private fun azBucketForTitle(title: String): String {
+        val stripped = title.trim()
+            .replace(Regex("^(?:the|a|an)\\s+", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .ifBlank { title.trim() }
+        val first = stripped.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar() ?: return "0"
+        return when {
+            first in 'A'..'Z' -> first.toString()
+            first in '0'..'9' -> first.toString()
+            else -> "0"
+        }
+    }
+
+    private suspend fun fetchAzBucket(
+        origin: String,
+        isSeries: Boolean,
+        bucket: String
+    ): Pair<List<MediaItem>, Boolean> {
+        val prefix = if (isSeries) "watch-series-az" else "watch-movies-az"
+        val cacheKey = "$origin|$prefix|$bucket"
+        azIndexCache[cacheKey]?.let { return it to true }
+
+        val forcedType = if (isSeries) MediaType.SERIES else MediaType.MOVIE
+        val collected = mutableListOf<MediaItem>()
+        val seenIds = mutableSetOf<String>()
+        var reachable = false
+
+        var page = 1
+        val maxPages = 6
+        while (page <= maxPages) {
+            val path = if (page == 1) "/$prefix-$bucket" else "/$prefix-$bucket?p=$page"
+            val html = getHtml("$origin$path", referer = "$origin/") ?: break
+            reachable = true
+            val pageItems = parseListingHtml(html, origin, forcedType, useSecondGridFirst = false)
+            if (pageItems.isEmpty()) break
+            for (item in pageItems) {
+                if (seenIds.add(item.id)) {
+                    collected.add(item)
+                }
+            }
+            val nextPageMarker = "$prefix-$bucket?p=${page + 1}"
+            if (!html.contains(nextPageMarker, ignoreCase = true)) break
+            page++
+        }
+
+        if (collected.isNotEmpty()) {
+            azIndexCache[cacheKey] = collected
+        }
+        return collected to reachable
+    }
+
     private suspend fun findCodeByTitle(
         origin: String,
         titleHint: String,
-        preferSeries: Boolean
+        preferSeries: Boolean,
+        probeTracker: ProviderProbeTracker? = null
     ): String? {
         val cacheKey = "${titleHint.trim().lowercase()}:$preferSeries"
-        titleCodeCache[cacheKey]?.let { return it }
+        titleCodeCache[cacheKey]?.let {
+            probeTracker?.recordSearchResponse(200, "cache-hit", origin)
+            return it
+        }
 
-        val primaryPaths = if (preferSeries) {
-            listOf("/watch-series-popular", "/watch-series")
-        } else {
-            listOf("/watch-movies-popular", "/watch-movies")
+        val bucket = azBucketForTitle(titleHint)
+        val (primaryAz, primaryReachable) = fetchAzBucket(origin, preferSeries, bucket)
+        if (primaryReachable) {
+            probeTracker?.recordSearchResponse(200, "az-ok", origin)
         }
-        val primaryPool = coroutineScope {
-            primaryPaths.map { path ->
-                async { fetchPathItems(origin, path, null) }
-            }.awaitAll().flatten()
-        }
-        val primaryBest = MediaMatcher.findBestMatch(
-            candidates = primaryPool,
+        val primaryAzMatch = MediaMatcher.findBestMatch(
+            candidates = primaryAz,
             targetTitle = titleHint,
             isSeries = preferSeries
         )
-        if (primaryBest != null) {
-            val code = extractCode(primaryBest.id)
+        if (primaryAzMatch != null) {
+            val code = extractCode(primaryAzMatch.id)
             if (code != null) {
                 titleCodeCache[cacheKey] = code
                 return code
             }
         }
 
-        val fallbackPaths = if (preferSeries) {
-            listOf("/watch-movies-popular", "/watch-movies")
-        } else {
-            listOf("/watch-series-popular", "/watch-series")
+        val (secondaryAz, secondaryReachable) = fetchAzBucket(origin, !preferSeries, bucket)
+        if (secondaryReachable) {
+            probeTracker?.recordSearchResponse(200, "az-ok", origin)
         }
-        val fallbackPool = coroutineScope {
-            fallbackPaths.map { path ->
-                async { fetchPathItems(origin, path, null) }
-            }.awaitAll().flatten()
-        }
-        val fallbackBest = MediaMatcher.findBestMatch(
-            candidates = fallbackPool,
+        val secondaryAzMatch = MediaMatcher.findBestMatch(
+            candidates = secondaryAz,
             targetTitle = titleHint,
-            isSeries = preferSeries
+            isSeries = !preferSeries
         )
-        val fallbackCode = fallbackBest?.let { extractCode(it.id) }
-        if (fallbackCode != null) {
-            titleCodeCache[cacheKey] = fallbackCode
+        if (secondaryAzMatch != null) {
+            val code = extractCode(secondaryAzMatch.id)
+            if (code != null) {
+                titleCodeCache[cacheKey] = code
+                return code
+            }
         }
-        return fallbackCode
+
+        if (primaryAz.isEmpty() && secondaryAz.isEmpty()) {
+            val primaryPaths = if (preferSeries) {
+                listOf("/watch-series-popular", "/watch-series")
+            } else {
+                listOf("/watch-movies-popular", "/watch-movies")
+            }
+            val primaryPool = coroutineScope {
+                primaryPaths.map { path ->
+                    async { fetchPathItems(origin, path, null) }
+                }.awaitAll().flatten()
+            }
+            if (primaryPool.isNotEmpty()) {
+                probeTracker?.recordSearchResponse(200, "catalog-ok", origin)
+            }
+            val primaryBest = MediaMatcher.findBestMatch(
+                candidates = primaryPool,
+                targetTitle = titleHint,
+                isSeries = preferSeries
+            )
+            if (primaryBest != null) {
+                val code = extractCode(primaryBest.id)
+                if (code != null) {
+                    titleCodeCache[cacheKey] = code
+                    return code
+                }
+            }
+        }
+
+        return null
     }
 
     private fun resolveWootlyStream(

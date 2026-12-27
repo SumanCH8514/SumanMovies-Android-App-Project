@@ -65,6 +65,15 @@ sealed class Screen(val route: String) {
         fun createRoute(mediaId: String) =
             "hentaimama_details/${java.net.URLEncoder.encode(mediaId, "UTF-8")}"
     }
+    object MMSBunny : Screen("mmsbunny")
+    object MMSBunnyDetails : Screen("mmsbunny_details/{mediaId}?thumb={thumb}&preview={preview}") {
+        fun createRoute(mediaId: String, thumb: String? = null, preview: String? = null): String {
+            val encId = java.net.URLEncoder.encode(mediaId, "UTF-8")
+            val encThumb = java.net.URLEncoder.encode(thumb.orEmpty(), "UTF-8")
+            val encPreview = java.net.URLEncoder.encode(preview.orEmpty(), "UTF-8")
+            return "mmsbunny_details/$encId?thumb=$encThumb&preview=$encPreview"
+        }
+    }
     object VegaMovies9 : Screen("vegamovies9")
     object AllMoviesHub : Screen("allmovieshub")
     object VegaMoviez : Screen("vegamoviez")

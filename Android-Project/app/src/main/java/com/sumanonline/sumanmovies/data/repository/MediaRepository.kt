@@ -84,6 +84,8 @@ class MediaRepository(
     private val preferencesManager: com.sumanonline.sumanmovies.data.local.AppPreferencesManager? = null
 ) {
     private val searchCache = LruCache<String, Pair<Long, List<MediaItem>>>(60)
+    private val detailsCache = LruCache<String, Pair<Long, MediaDetails>>(120)
+    private val detailsTtlMs = 15 * 60 * 1000L
     private val searchTtlMs = 5 * 60 * 1000L
     private val play4uSearchCache = LruCache<String, Pair<Long, List<MediaItem>>>(50)
     private val movieBoxSearchCache = LruCache<String, Pair<Long, List<MediaItem>>>(50)
@@ -117,6 +119,7 @@ class MediaRepository(
         "xmela",
         "kantotero",
         "hentaimama",
+        "mmsbunny",
         "ytdl",
         "youtube",
         "youtube_shorts",
@@ -1379,11 +1382,59 @@ class MediaRepository(
         return Pair(list, 20001)
     }
 
+    fun putDetailsCache(id: String, type: MediaType, details: MediaDetails) {
+        val detailsKey = "${type.name}:$id"
+        synchronized(detailsCache) { detailsCache.put(detailsKey, System.currentTimeMillis() to details) }
+    }
+
+    suspend fun getCoreDetails(id: String, type: MediaType): MediaDetails? {
+        val detailsKey = "${type.name}:$id"
+        synchronized(detailsCache) {
+            detailsCache.get(detailsKey)?.let { (ts, cachedDetails) ->
+                if (System.currentTimeMillis() - ts < detailsTtlMs && cachedDetails.cast.isNotEmpty()) {
+                    return cachedDetails
+                }
+            }
+        }
+        val cached = itemCache[id]
+        val tmdbId = id.toIntOrNull() ?: cached?.tmdbId?.takeIf { it > 0 }
+        if (tmdbId != null && !id.startsWith("allmovieshub:")) {
+            val fetchCore: suspend () -> MediaDetails? = {
+                if (type == MediaType.MOVIE) tmdbRepo.getMovieDetailsCore(tmdbId)
+                else tmdbRepo.getTvDetailsCore(tmdbId)
+            }
+            val core = withTimeoutOrNull(6500L) { fetchCore() }
+                ?: withTimeoutOrNull(5000L) { fetchCore() }
+            if (core != null) return core
+        }
+        return getDetails(id, type)
+    }
+
+    suspend fun getDetailsExtras(
+        tmdbId: Int,
+        type: MediaType,
+        needsLogo: Boolean
+    ): TmdbRepository.MediaDetailsExtras? {
+        return withTimeoutOrNull(10000L) {
+            tmdbRepo.getDetailsExtras(tmdbId, type, needsLogo)
+        }
+    }
+
     suspend fun getDetails(id: String, type: MediaType): MediaDetails? {
+        val detailsKey = "${type.name}:$id"
+        synchronized(detailsCache) {
+            detailsCache.get(detailsKey)?.let { (ts, cachedDetails) ->
+                if (System.currentTimeMillis() - ts < detailsTtlMs) {
+                    return cachedDetails
+                }
+            }
+        }
         val cached = itemCache[id]
         if (id.startsWith("allmovieshub:")) {
             return try {
-                AllMoviesHubClient.details(id, cached)
+                AllMoviesHubClient.details(id, cached)?.also { det ->
+                    synchronized(detailsCache) { detailsCache.put(detailsKey, System.currentTimeMillis() to det) }
+                }
             } catch (_: java.io.IOException) {
                 null
             }
@@ -1391,16 +1442,23 @@ class MediaRepository(
         val cleanId = id.removePrefix("play4u:").removePrefix("moviebox:").trim()
         val tmdbId = id.toIntOrNull() ?: cached?.tmdbId?.takeIf { it > 0 } ?: run {
             if (cleanId.startsWith("tt")) {
-                tmdbRepo.findTmdbIdByImdbId(cleanId, type)
+                withTimeoutOrNull(6000L) { tmdbRepo.findTmdbIdByImdbId(cleanId, type) }
             } else null
         }
         if (tmdbId != null) {
-            val tmdbDetails = if (type == MediaType.MOVIE) {
-                tmdbRepo.getMovieDetails(tmdbId)
-            } else {
-                tmdbRepo.getTvDetails(tmdbId)
+            val fetchTmdb: suspend () -> MediaDetails? = {
+                if (type == MediaType.MOVIE) {
+                    tmdbRepo.getMovieDetails(tmdbId)
+                } else {
+                    tmdbRepo.getTvDetails(tmdbId)
+                }
             }
-            if (tmdbDetails != null) return tmdbDetails
+            val tmdbDetails = withTimeoutOrNull(8000L) { fetchTmdb() }
+                ?: withTimeoutOrNull(6000L) { fetchTmdb() }
+            if (tmdbDetails != null) {
+                synchronized(detailsCache) { detailsCache.put(detailsKey, System.currentTimeMillis() to tmdbDetails) }
+                return tmdbDetails
+            }
         }
 
         if (id.startsWith("moviebox:")) {
@@ -1646,16 +1704,28 @@ class MediaRepository(
         )
         val candidateYear = cached?.year ?: Regex("""\b(19\d{2}|20\d{2})\b""").find(cleanId)?.value
 
-        if (candidateTitle.isNotBlank()) {
-            val matched = tmdbRepo.search(candidateTitle).matchDetails(candidateTitle, type, candidateYear)
-            if (matched?.tmdbId != null) {
-                val fullDetails = if (matched.mediaType == MediaType.MOVIE) {
-                    tmdbRepo.getMovieDetails(matched.tmdbId)
-                } else {
-                    tmdbRepo.getTvDetails(matched.tmdbId)
-                }
-                if (fullDetails != null) return fullDetails
+        val isNumericOnly = candidateTitle.isNotBlank() && candidateTitle.all { it.isDigit() }
+        if (candidateTitle.isNotBlank() && !isNumericOnly) {
+            val matched = withTimeoutOrNull(6000L) {
+                tmdbRepo.search(candidateTitle).matchDetails(candidateTitle, type, candidateYear)
             }
+            if (matched?.tmdbId != null) {
+                val fullDetails = withTimeoutOrNull(7000L) {
+                    if (matched.mediaType == MediaType.MOVIE) {
+                        tmdbRepo.getMovieDetails(matched.tmdbId)
+                    } else {
+                        tmdbRepo.getTvDetails(matched.tmdbId)
+                    }
+                }
+                if (fullDetails != null) {
+                    synchronized(detailsCache) { detailsCache.put(detailsKey, System.currentTimeMillis() to fullDetails) }
+                    return fullDetails
+                }
+            }
+        }
+
+        if (cached == null && cleanId.isNotBlank() && cleanId.all { it.isDigit() }) {
+            return null
         }
 
         val fallbackTitle = cached?.title ?: candidateTitle.ifBlank { "Untitled" }
