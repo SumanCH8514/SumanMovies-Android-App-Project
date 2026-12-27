@@ -165,6 +165,7 @@ class PlaybackResolver(
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.HENTAIMAMA -> hentaiMamaClient.getStreams(
                         idOrUrl = providerId.orEmpty(),
+                        episodeNumber = if (episode > 0) episode else 1,
                         probeTracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.VEGAMOVIEZ -> resolveVegaMoviez(searchTitle, season, episode, providerId, releaseYear, tracker)

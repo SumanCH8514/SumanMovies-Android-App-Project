@@ -1518,6 +1518,37 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         initialEpTitle: String?
     ) {
         viewModelScope.launch {
+            if (mediaId.startsWith("hentaimama:", ignoreCase = true)) {
+                val hmDetails = runCatching {
+                    com.sumanonline.sumanmovies.data.remote.hentaimama.HentaiMamaMobileClient()
+                        .fetchSeriesDetails(mediaId)
+                }.getOrNull()
+                if (hmDetails != null && hmDetails.episodes.isNotEmpty()) {
+                    val realEpisodes = hmDetails.episodes.map { ep ->
+                        Episode(
+                            id = "${mediaId}-1-${ep.number}",
+                            episodeNumber = ep.number,
+                            seasonNumber = 1,
+                            title = ep.title.ifBlank { "Episode ${ep.number}" },
+                            overview = ep.overview.ifBlank { null },
+                            stillUrl = ep.thumbUrl ?: hmDetails.posterUrl,
+                            durationMinutes = null,
+                            airDate = ep.airDate.ifBlank { null }
+                        )
+                    }
+                    _seasonEpisodesCache[1] = realEpisodes
+                    val activeEp = realEpisodes.firstOrNull { it.episodeNumber == epNum }
+                    _uiState.value = _uiState.value.copy(
+                        releaseYear = hmDetails.year ?: _uiState.value.releaseYear,
+                        backdropUrl = hmDetails.backdropUrl ?: _uiState.value.backdropUrl,
+                        seasonsList = listOf(Season(1, "Season 1", realEpisodes.size)),
+                        selectedDrawerSeason = 1,
+                        currentSeasonEpisodes = realEpisodes,
+                        episodeTitle = activeEp?.title ?: initialEpTitle
+                    )
+                    return@launch
+                }
+            }
             try {
                 val details = repository.getDetails(mediaId, mediaType)
                 val yr = details?.year ?: details?.releaseDate?.take(4)

@@ -331,6 +331,7 @@ fun HentaiMamaScreen(
                                     title = "Latest",
                                     items = feed.latest,
                                     accent = accent,
+                                    isLandscape = true,
                                     onSeeAll = { viewModel.selectTab(HentaiMamaTab.RECENT) },
                                     onItemClick = handleItemClick
                                 )
@@ -407,12 +408,15 @@ fun HentaiMamaScreen(
                 }
             }
         } else {
+            val isEpisodeGrid = !state.hasActiveFilters && state.selectedTab == HentaiMamaTab.RECENT
+            val gridColumns = if (isEpisodeGrid) 2 else 3
+            val gridAspect = if (isEpisodeGrid) 16f / 9f else 0.68f
             when {
                 state.isLoading && state.items.isEmpty() -> {
                     ProviderPosterSkeletonGrid(
-                        columns = 3,
-                        itemCount = 12,
-                        aspectRatio = 0.68f,
+                        columns = gridColumns,
+                        itemCount = if (isEpisodeGrid) 10 else 12,
+                        aspectRatio = gridAspect,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
@@ -438,7 +442,7 @@ fun HentaiMamaScreen(
                 }
                 else -> {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(gridColumns),
                         state = gridState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -446,10 +450,15 @@ fun HentaiMamaScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(state.items, key = { it.id }) { item ->
-                            HentaiMamaPosterCard(item = item, onClick = { handleItemClick(item) })
+                            val itemLandscape = isEpisodeGrid || item.id.contains("/episodes/", ignoreCase = true)
+                            HentaiMamaPosterCard(
+                                item = item,
+                                isLandscape = itemLandscape,
+                                onClick = { handleItemClick(item) }
+                            )
                         }
                         if (state.isLoadingMore) {
-                            item(span = { GridItemSpan(3) }) {
+                            item(span = { GridItemSpan(gridColumns) }) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -460,7 +469,7 @@ fun HentaiMamaScreen(
                                 }
                             }
                         }
-                        item(span = { GridItemSpan(3) }) {
+                        item(span = { GridItemSpan(gridColumns) }) {
                             BrandFooterWatermark(modifier = Modifier.padding(top = 8.dp, bottom = 18.dp))
                         }
                     }
@@ -503,9 +512,11 @@ private fun HentaiMamaHorizontalSection(
     title: String,
     items: List<MediaItem>,
     accent: Color,
+    isLandscape: Boolean = false,
     onSeeAll: () -> Unit,
     onItemClick: (MediaItem) -> Unit
 ) {
+    val cardWidth = if (isLandscape) 178.dp else 114.dp
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -530,8 +541,9 @@ private fun HentaiMamaHorizontalSection(
             items(items, key = { "${title}_${it.id}" }) { item ->
                 HentaiMamaPosterCard(
                     item = item,
+                    isLandscape = isLandscape,
                     onClick = { onItemClick(item) },
-                    modifier = Modifier.width(114.dp)
+                    modifier = Modifier.width(cardWidth)
                 )
             }
         }
@@ -543,7 +555,8 @@ private fun HentaiMamaHorizontalSection(
 private fun HentaiMamaPosterCard(
     item: MediaItem,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLandscape: Boolean = false
 ) {
     Column(
         modifier = modifier
@@ -553,7 +566,7 @@ private fun HentaiMamaPosterCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.68f)
+                .aspectRatio(if (isLandscape) 16f / 9f else 0.68f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardDark)
                 .border(1.dp, BorderDark, RoundedCornerShape(10.dp))

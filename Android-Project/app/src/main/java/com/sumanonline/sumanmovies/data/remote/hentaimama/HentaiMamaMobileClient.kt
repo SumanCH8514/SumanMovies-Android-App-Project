@@ -44,7 +44,8 @@ data class HentaiMamaEpisode(
     val title: String,
     val url: String,
     val thumbUrl: String? = null,
-    val airDate: String = ""
+    val airDate: String = "",
+    val overview: String = ""
 )
 
 data class HentaiMamaSeriesDetails(
@@ -191,14 +192,19 @@ class HentaiMamaMobileClient(
                 HentaiMamaTab.SERIES -> "$origin/hentai-series/$pagePath"
                 HentaiMamaTab.RECENT -> "$origin/recent-episodes/$pagePath"
                 HentaiMamaTab.TRENDING -> "$origin/trending/$pagePath"
-                HentaiMamaTab.TOP_RATED -> "$origin/ratings/$pagePath"
+                HentaiMamaTab.TOP_RATED -> "$origin/trending/$pagePath?get=tv"
                 HentaiMamaTab.UNCENSORED -> "$origin/genre/uncensored/$pagePath"
                 HentaiMamaTab.THREE_D -> "$origin/genre/3d/$pagePath"
             }
         }
 
         val html = getHtml(url, "$origin/") ?: return@withContext HentaiMamaPage(emptyList(), false)
-        val items = parseArticles(html, origin)
+        val parsed = parseArticles(html, origin)
+        val items = if (tab == HentaiMamaTab.TOP_RATED && genres.isEmpty() && studios.isEmpty() && cleanQuery.isBlank()) {
+            parsed.sortedByDescending { it.rating ?: 0f }
+        } else {
+            parsed
+        }
         HentaiMamaPage(items = items, hasMore = items.size >= 12)
     }
 
@@ -310,8 +316,21 @@ class HentaiMamaMobileClient(
             val ogImage = Regex(
                 "property=\"og:image\"\\s+content=\"([^\"]+)\"",
                 RegexOption.IGNORE_CASE
-            ).find(html)?.groupValues?.get(1)
-            val poster = ogImage?.let { absoluteUrl(decodeHtml(it), origin) }
+            ).find(html)?.groupValues?.get(1)?.let { absoluteUrl(decodeHtml(it), origin) }
+
+            val heroEnd = html.indexOf("dt-se-list", ignoreCase = true).takeIf { it > 0 } ?: minOf(html.length, 45000)
+            val heroSlice = html.substring(0, heroEnd)
+            val portraitPoster = Regex(
+                "<img[^>]+(?:data-src|src)=\"(https?://[^\"]*(?:500x750|300x750|poster[^\"]*-dtp)[^\"]*)\"",
+                RegexOption.IGNORE_CASE
+            ).find(heroSlice)?.groupValues?.get(1)?.let { absoluteUrl(decodeHtml(it), origin) }
+                ?: Regex(
+                    "class=\"[^\"]*poster[^\"]*\"[^>]*>.*?<img[^>]+(?:data-src|src)=\"([^\"]+)\"",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+                ).find(heroSlice)?.groupValues?.get(1)?.let { absoluteUrl(decodeHtml(it), origin) }
+
+            val poster = portraitPoster ?: ogImage
+            val backdrop = ogImage ?: portraitPoster
 
             val rating = Regex("class=\"dt_rating_vgs\"[^>]*>([0-9.]+)<", RegexOption.IGNORE_CASE)
                 .find(html)?.groupValues?.get(1)?.toFloatOrNull()
@@ -334,18 +353,49 @@ class HentaiMamaMobileClient(
                 .distinct()
                 .toList()
 
-            val synopsis = Regex(
+            val dscSynopsis = Regex(
+                "<div[^>]*class=\"[^\"]*dsc-desc[^\"]*\"[^>]*>(.*?)</div>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).find(html)?.groupValues?.get(1)
+                ?.let {
+                    decodeHtml(stripTags(it))
+                        .replace(Regex("\\s+"), " ")
+                        .replace(Regex("^\\s*Synopsis\\s*", RegexOption.IGNORE_CASE), "")
+                        .trim()
+                }
+                .orEmpty()
+
+            val wpContentSynopsis = Regex(
+                "<div[^>]*class=\"[^\"]*wp-content[^\"]*\"[^>]*>(.*?)</div>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).find(html)?.groupValues?.get(1)
+                ?.let { decodeHtml(stripTags(it)).replace(Regex("\\s+"), " ").trim() }
+                .orEmpty()
+
+            val metaSynopsis = Regex(
                 "<meta[^>]+name=\"description\"[^>]+content=\"([^\"]+)\"",
                 RegexOption.IGNORE_CASE
             ).find(html)?.groupValues?.get(1)?.let { decodeHtml(it).trim() }.orEmpty()
 
-            val epArticleRegex = Regex(
+            val synopsis = dscSynopsis
+                .ifBlank { wpContentSynopsis }
+                .ifBlank { metaSynopsis }
+
+            val dtEpRegex = Regex(
+                "<a[^>]*class=\"[^\"]*dt-se-item[^\"]*\"[^>]*href=\"([^\"]*/episodes/[^\"]+)\"[^>]*>(.*?)</a>",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            )
+            val fallbackEpRegex = Regex(
                 "<a[^>]+href=\"([^\"]*/episodes/[^\"]+)\"[^>]*>(.*?)</a>",
                 setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
             )
+            val epMatches = dtEpRegex.findAll(html).toList().ifEmpty {
+                fallbackEpRegex.findAll(html).toList()
+            }
+
             val episodes = mutableListOf<HentaiMamaEpisode>()
             val seenEpUrls = mutableSetOf<String>()
-            for (m in epArticleRegex.findAll(html)) {
+            for (m in epMatches) {
                 val epUrl = absoluteUrl(decodeHtml(m.groupValues[1]), origin)
                 if (!seenEpUrls.add(epUrl)) continue
                 val epNum = Regex("episode-(\\d+)", RegexOption.IGNORE_CASE)
@@ -354,18 +404,24 @@ class HentaiMamaMobileClient(
                 val inner = m.groupValues[2]
                 val thumb = Regex("<img[^>]+(?:data-src|src)=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
                     .find(inner)?.groupValues?.get(1)?.let { absoluteUrl(decodeHtml(it), origin) }
-                val rawLabel = decodeHtml(stripTags(inner)).replace(Regex("\\s+"), " ").trim()
-                val epTitle = if (rawLabel.length in 3..60 && !rawLabel.contains("Watch Ep", true)) {
-                    rawLabel
-                } else {
-                    "Episode $epNum"
-                }
+                val airDate = Regex("class=\"dt-se-date\"[^>]*>(.*?)</span>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                    .find(inner)?.groupValues?.get(1)?.let { decodeHtml(stripTags(it)).trim() }.orEmpty()
+                val rawTitle = Regex("class=\"dt-se-title\"[^>]*>(.*?)</span>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                    .find(inner)?.groupValues?.get(1)?.let { decodeHtml(stripTags(it)).trim() }.orEmpty()
+                val rawOverview = Regex("class=\"dt-se-(?:syn|desc|overview)\"[^>]*>(.*?)</span>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                    .find(inner)?.groupValues?.get(1)?.let { decodeHtml(stripTags(it)).trim() }
+                    ?.takeUnless { it.contains("no synopsis added", ignoreCase = true) }
+                    .orEmpty()
+                val epTitle = rawTitle
+                    .ifBlank { "Episode $epNum" }
                 episodes.add(
                     HentaiMamaEpisode(
                         number = epNum,
                         title = epTitle,
                         url = epUrl,
-                        thumbUrl = thumb
+                        thumbUrl = thumb,
+                        airDate = airDate,
+                        overview = rawOverview
                     )
                 )
             }
@@ -375,7 +431,7 @@ class HentaiMamaMobileClient(
                 url = url,
                 title = title,
                 posterUrl = poster,
-                backdropUrl = poster,
+                backdropUrl = backdrop,
                 year = year,
                 rating = rating,
                 studio = studio,
@@ -387,6 +443,7 @@ class HentaiMamaMobileClient(
 
     suspend fun getStreams(
         idOrUrl: String,
+        episodeNumber: Int = 1,
         probeTracker: ProviderProbeTracker? = null
     ): List<StreamSource> = withContext(Dispatchers.IO) {
         val origin = ensureBaseUrl()
@@ -400,8 +457,10 @@ class HentaiMamaMobileClient(
         if (pageUrl.isBlank()) return@withContext emptyList()
 
         val epUrl = if (pageUrl.contains("/tvshows/", true)) {
-            val details = fetchSeriesDetails(pageUrl)
-            details?.episodes?.firstOrNull()?.url ?: return@withContext emptyList()
+            val details = fetchSeriesDetails(pageUrl) ?: return@withContext emptyList()
+            details.episodes.firstOrNull { it.number == episodeNumber }?.url
+                ?: details.episodes.firstOrNull()?.url
+                ?: return@withContext emptyList()
         } else {
             pageUrl
         }
