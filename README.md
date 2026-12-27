@@ -10,7 +10,7 @@ Built by **SumanOnline Web Services** with Jetpack Compose, AndroidX Media3 ExoP
 
 [![Platform](https://img.shields.io/badge/Platform-Android_8.0+_(API_26+)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
 [![Target SDK](https://img.shields.io/badge/Target_SDK-35_(Android_15)-0284C7?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/about/versions/15)
-[![Mobile Release](https://img.shields.io/badge/Android-v1.3.2_(Build_16)-E50914?style=flat-square&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
+[![Mobile Release](https://img.shields.io/badge/Android-v1.3.3_(Build_17)-E50914?style=flat-square&logo=github&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 [![TV Release](https://img.shields.io/badge/Android_TV-v1.0.0_(Build_1)-6366F1?style=flat-square&logo=android&logoColor=white)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Media3](https://img.shields.io/badge/Media3-1.5.0-FF4081?style=flat-square&logo=youtube&logoColor=white)](https://developer.android.com/guide/topics/media/media3)
@@ -35,7 +35,7 @@ All upstream API keys, domain configurations, and proxy logic are isolated behin
 
 | Platform | Variant | Version | Architecture | Min OS | Artifact |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Android Mobile** | Signed Release (R8) | `v1.3.2` (Build `16`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-v1.3.2-Android.apk`](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.3.2/SumanMovies-v1.3.2-Android.apk) |
+| **Android Mobile** | Signed Release (R8) | `v1.3.3` (Build `17`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-v1.3.3-Android.apk`](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases/download/v1.3.3/SumanMovies-v1.3.3-Android.apk) |
 | **Android TV / Google TV** | Debug | `v1.0.0` (Build `1`) | `arm64-v8a`, `armeabi-v7a`, `x86_64` | Android 8.0 (API 26) | [`SumanMovies-TV-v1.0.0-debug.apk`](apk/SumanMovies-TV-v1.0.0-debug.apk) |
 
 Release artifacts are also archived in [`apk/`](apk/) and distributed via [GitHub Releases](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) and the [official SumanMovies website](https://sumanmoviesapp.sumanonline.com). The Android app automatically checks for new releases on startup and supports in-app APK download and installation via the Download Manager.
@@ -107,10 +107,10 @@ Release artifacts are also archived in [`apk/`](apk/) and distributed via [GitHu
 
 | Category | Providers | Notes |
 | :--- | :--- | :--- |
-| **Movies, Series & Micro-Dramas** | Play4U, MovieBox, VegaMovies9, AllMoviesHub, HiStream, VegaMoviez, HDHub4U, 4KHDHub, Dramachi, YoTurkish, KMDL, Short MicroTV Stories | Dynamic genre/platform/language/year filters, provider-scoped Continue Watching, R2 / G-Direct / PixelDrain resolution, provider pre-selection into Details |
-| **Anime Hub** | SumanAnime (FlixCloud, Anikoto & Xanime), Xanime, AnimeXin | AniList GraphQL enrichment, Dailymotion multi-quality HLS, Top 10 Trending, Studio Spotlight, Seasonal Anime, Latest Released, infinite catalog scroll, main-player UI parity |
+| **Movies, Series & Micro-Dramas** | Play4U, MovieBox, GoojaM, VegaMovies9, AllMoviesHub, HiStream, VegaMoviez, HDHub4U, 4KHDHub, Dramachi, YoTurkish, KMDL, Short MicroTV Stories | Dynamic genre/platform/language/year filters, provider-scoped Continue Watching, R2 / G-Direct / PixelDrain resolution, live file size probing |
+| **Anime Hub** | SumanAnime (FlixCloud, Anikoto & Xanime), Xanime, AnimeXin | AniList GraphQL enrichment, Dailymotion multi-quality HLS, 50-episode chunking & jump search, Top 10 Trending, main-player UI parity |
 | **Live TV / IPTV** | Categorized M3U8 Channel Hub | Entertainment, Movies, Sports, News, and Music with live-window error recovery |
-| **Opt-in 18+ (Disabled by Default)** | XPrimeHub, Japan JAV, KoreaJAV | Strictly gated behind **Settings → Explicit Content** toggle; excluded from Home Continue Watching & All tab |
+| **Opt-in 18+ (Disabled by Default)** | XPrimeHub, Japan JAV, KoreaJAV, MMSBunny, Xmela, Kantotero, HentaiMama | Strictly gated behind **Settings → Explicit Content** toggle; excluded from Watch History, Continue Watching, Tracker & All tab |
 
 ---
 
@@ -132,10 +132,11 @@ SumanMovies/
 │   │   ├── models/                    # MediaItem, StreamSource, Episode, Segment models
 │   │   ├── remote/                    # Provider & downloader clients (allmovieshub, anilist,
 │   │   │                              #   animexin, backend, downloader, dramachi, firebase,
-│   │   │                              #   fourkhdhub, hdhub4u, histream, japanjav, kissjav,
-│   │   │                              #   kmdl, megaplay, microtv, moviebox, nxsha, play4u,
-│   │   │                              #   reanime, theintrodb, tmdb, update, vegamovies9,
-│   │   │                              #   vegamoviez, xanime, xprimehub, yoturkish)
+│   │   │                              #   fourkhdhub, goojam, hdhub4u, hentaimama, histream,
+│   │   │                              #   japanjav, kantotero, kissjav, kmdl, megaplay, microtv,
+│   │   │                              #   mmsbunny, moviebox, nxsha, play4u, reanime, theintrodb,
+│   │   │                              #   tmdb, update, vegamovies9, vegamoviez, xanime,
+│   │   │                              #   xmela, xprimehub, yoturkish)
 │   │   ├── subtitles/                 # OpenSubtitlesService (in-player search & download)
 │   │   ├── tracker/                   # Independent Tracker, AniList & Firestore sync, ReleaseJob
 │   │   └── repository/                # MediaRepository, sync & playback orchestration
@@ -237,7 +238,7 @@ npm run build
 
 ## Releases & Changelog
 
-- **Latest Mobile Release:** [`v1.3.2` (Build `16`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Signed R8 release APK (`SumanMovies-v1.3.2-Android.apk`)
+- **Latest Mobile Release:** [`v1.3.3` (Build `17`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Signed R8 release APK (`SumanMovies-v1.3.3-Android.apk`)
 - **Android TV Release:** [`v1.0.0` (Build `1`)](https://github.com/SumanCH8514/SumanMovies-Android-App-Project/releases) — Dedicated Android TV / Google TV build
 - **Full History:** See [`CHANGELOG.md`](CHANGELOG.md) for detailed release notes across every version.
 

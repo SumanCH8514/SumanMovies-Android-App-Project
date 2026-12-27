@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.3] - 2026-12-28
+
+### What's New
+- **GoojaM Provider**: Browse and stream movies and series with genre/year filters, skeleton loading, Continue Watching, series episode switching, A-Z index search, and on-device CDN stream resolution.
+- **Opt-In 18+ Providers (MMSBunny, Xmela, Kantotero, HentaiMama)**: Added four explicit-content-gated providers (disabled by default behind **Settings → Explicit Content**), including MMSBunny preview banners, Xmela categories & paginated actors, Kantotero HLS resolution, and HentaiMama multi-quality `1080p`/`720p`/`480p` direct MP4 streams.
+- **In-App Feedback & User Guide**: Added **Report an Issue** and **Request a Feature** modals plus an in-app **User Guide** viewer under **Profile → App & support**.
+- **Startup Notification Check**: Checks system notification permission and channel status on launch so you never miss download, episode, or app update alerts.
+- **AnimeXin Episode Tools**: Added 50-episode chunk tabs, newest-first sorting, release dates, `SUB`/`DUB` badges, and jump-to-episode search for long-running series.
+
+### UI & Experience Improvements
+- **Redesigned About Project Screen**: Added downloader highlights, quick tips, and a bordered Legal Disclaimer modal.
+- **18+ Watch History & Tracker Privacy**: Automatically excluded all 18+ providers and Media Downloader items from Watch History, Continue Watching, and the Watch Tracker.
+- **WhatsApp Status Export Choice**: Save WhatsApp video statuses as original MP4s or upscaled 100%-quality JPEG still frames.
+
+### Streaming & Playback
+- **Hardened MovieBox Streams & Subtitles**: Improved MovieBox host fallback, `1080p` H5 playback and subtitle fetching, 16-connection pooling, and tuned ExoPlayer startup and lookahead buffers, while prioritizing full-length servers over preview-only sources.
+- **Xanime Subtitles & Live Stream Probing**: Added WebVTT subtitle support for Xanime episodes and real-time filename/size probing across all direct-file providers in Stream Links.
+
+### Performance & Stability
+- **Faster Two-Stage Content Details**: Split TMDB loading into a fast core/logo fetch and background cast/trailers/recommendations fetch with in-memory caching and a single auto-retry for transient offline errors.
+- **Dynamic Backend Domains**: Migrated Dramachi and all new providers to live backend domain lookup via `ProviderDomainManager`.
+
+### Bug Fixes
+- **Premature "No Streams Found" Fix**: Fixed player server pre-fetch state tracking so active background searches no longer flash premature empty errors.
+
+---
+
 ## [1.3.2] - 2026-12-26
 
 ### What's New

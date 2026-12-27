@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.3.2",
-  repositoryVersionCode: 16,
+  repositoryVersionName: "1.3.3",
+  repositoryVersionCode: 17,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -461,6 +461,26 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.3.3",
+    date: "2026-12-28",
+    summary:
+      "Adds GoojaM and opt-in 18+ providers with full Watch History & Tracker privacy isolation, hardens MovieBox 1080p streams & subtitles, speeds up two-stage Content Details loading, and introduces in-app Issue/Feature feedback, an in-app User Guide, and startup notification checks.",
+    added: [
+      "GoojaM provider with genre/year filters, skeleton loading, A-Z index search, series episode switching, and on-device CDN resolution.",
+      "Opt-in 18+ providers (MMSBunny, Xmela, Kantotero, HentaiMama) gated behind Settings → Explicit Content and isolated from Watch History, Continue Watching, and the Tracker.",
+      "In-app Report an Issue / Request a Feature modals, User Guide WebView, and startup notification status checks.",
+      "AnimeXin 50-episode chunk tabs, newest-first sorting, SUB/DUB badges, and jump-to-episode search.",
+    ],
+    changed: [
+      "Hardened MovieBox 1080p playback, subtitles, 16-connection pooling, and ExoPlayer startup/lookahead buffers while prioritizing full-length servers.",
+      "Accelerated Content Details with two-stage TMDB loading, caching, single auto-retry, and live file size probing across direct-file providers.",
+      "Redesigned About Project screen and added original MP4 vs. 100%-quality JPEG export for WhatsApp video statuses.",
+    ],
+    fixed: [
+      "Fixed premature 'No streams found' player errors during background server pre-fetching and added Xanime WebVTT subtitle support.",
+    ],
+  },
   {
     version: "1.3.2",
     date: "2026-12-26",
