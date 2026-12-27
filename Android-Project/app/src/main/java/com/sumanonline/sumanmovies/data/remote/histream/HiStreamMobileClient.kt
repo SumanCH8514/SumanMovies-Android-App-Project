@@ -39,9 +39,17 @@ data class HiStreamPlatform(
 
 class HiStreamMobileClient {
 
+    private val configuredBaseUrl: String
+        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream").trimEnd('/')
+
+    @Volatile
+    private var resolvedAppOrigin: String = ""
+
     private val baseUrl: String
-        get() = com.sumanonline.sumanmovies.data.remote.ProviderDomainManager.getBaseUrl("HiStream")
-    private val gateReferer = "https://histream.app/"
+        get() = resolvedAppOrigin.ifBlank { configuredBaseUrl }
+
+    private val gateReferer: String
+        get() = "${configuredBaseUrl}/"
     private val mobileUserAgent =
         "Mozilla/5.0 (Linux; Android 13; SM-S908B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
@@ -174,16 +182,42 @@ class HiStreamMobileClient {
             }
             withContext(Dispatchers.IO) {
                 try {
-                    val req = Request.Builder()
-                        .url("$baseUrl/enter")
-                        .header("User-Agent", mobileUserAgent)
-                        .header("Referer", gateReferer)
-                        .build()
-                    client.newCall(req).execute().use { resp ->
-                        resp.body?.close()
-                        if (resp.isSuccessful) {
-                            lastSessionAt = System.currentTimeMillis()
+                    val configured = configuredBaseUrl
+                    if (configured.isBlank()) return@withContext
+                    var targetOrigin = resolvedAppOrigin.ifBlank { configured }
+
+                    val tryEnter: (String) -> Int = { origin ->
+                        val req = Request.Builder()
+                            .url("$origin/enter")
+                            .header("User-Agent", mobileUserAgent)
+                            .header("Referer", gateReferer)
+                            .build()
+                        client.newCall(req).execute().use { resp ->
+                            resp.body?.close()
+                            resp.code
                         }
+                    }
+
+                    var code = tryEnter(targetOrigin)
+                    if (code !in 200..299) {
+                        val landingReq = Request.Builder()
+                            .url("$configured/")
+                            .header("User-Agent", mobileUserAgent)
+                            .build()
+                        val discoveredOrigin = client.newCall(landingReq).execute().use { resp ->
+                            val html = resp.body?.string().orEmpty()
+                            Regex("href=\"(https?://[^\"']+)/enter\"", RegexOption.IGNORE_CASE)
+                                .find(html)?.groupValues?.getOrNull(1)?.trimEnd('/')
+                        }
+                        if (!discoveredOrigin.isNullOrBlank()) {
+                            targetOrigin = discoveredOrigin
+                            code = tryEnter(targetOrigin)
+                        }
+                    }
+
+                    if (code in 200..299) {
+                        resolvedAppOrigin = targetOrigin
+                        lastSessionAt = System.currentTimeMillis()
                     }
                 } catch (_: Exception) {}
             }
