@@ -8,6 +8,7 @@ import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ProviderCatalogGenre
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
 import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.data.models.cleanMediaFileName
 import com.sumanonline.sumanmovies.data.models.deduplicateStreams
@@ -23,9 +24,12 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class DramachiMobileClient(
-    private val baseUrl: String = "https://api.nodeobjects.com/",
+    private val configuredBaseUrl: String? = null,
     private val imageCdnBase: String = "https://static.nodeobjects.com/thumbnail/"
 ) {
+    private val baseUrl: String
+        get() = configuredBaseUrl?.takeIf { it.isNotBlank() }
+            ?: ProviderDomainManager.getBaseUrl("Dramachi")
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)

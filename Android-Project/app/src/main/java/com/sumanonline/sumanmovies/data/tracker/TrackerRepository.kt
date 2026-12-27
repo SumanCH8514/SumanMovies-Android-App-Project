@@ -34,6 +34,276 @@ class TrackerRepository(
     private val cloudSync: FirestoreTrackerSyncManager? = null
 ) {
     private val runtimeBackfillAttempted = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val autoResolveMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val autoResolveCacheTtlMs = 10 * 60 * 1000L
+    private val autoResolveMinScore = 0.78
+
+    private data class ResolvedMatch(
+        val category: TrackerCategory,
+        val tmdbId: Int?,
+        val anilistId: Int?,
+        val canonicalKey: String,
+        val title: String,
+        val posterUrl: String?,
+        val totalEpisodes: Int,
+        val confidence: Float
+    )
+
+    private fun normalizeMatchTitle(raw: String): String {
+        return raw
+            .replace(Regex("""\s*[-–—]\s*S\d+\s*E\d+.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*S\d+\s*E\d+.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\b(?:Episode|Ep\.?)\s*\d+.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\bSeason\s*\d+\b.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\(\s*(?:Sub|Dub|Subbed|Dubbed|HD|TV|UNCENSORED|\d{4})\s*\)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\[\s*(?:Sub|Dub|HD|FHD|1080p|720p)\s*]""", RegexOption.IGNORE_CASE), "")
+            .replace('’', '\'')
+            .replace('‘', '\'')
+            .replace('“', '"')
+            .replace('”', '"')
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun canonicalizeForScore(raw: String): String {
+        return normalizeMatchTitle(raw)
+            .lowercase()
+            .replace("'", "")
+            .replace(Regex("""[^a-z0-9\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun computeTitleMatchScore(
+        query: String,
+        candidateTitle: String,
+        originalTitle: String = ""
+    ): Double {
+        val q = canonicalizeForScore(query)
+        if (q.isBlank()) return 0.0
+        val targets = listOf(candidateTitle, originalTitle)
+            .map { canonicalizeForScore(it) }
+            .filter { it.isNotBlank() }
+        var best = 0.0
+        for (t in targets) {
+            if (t == q) return 1.0
+            val shorter = minOf(q.length, t.length).toDouble()
+            val longer = maxOf(q.length, t.length).toDouble()
+            if (longer > 0 && shorter / longer >= 0.72 && (t.contains(q) || q.contains(t))) {
+                best = maxOf(best, 0.88)
+            }
+            val qTokens = q.split(" ").filter { it.isNotBlank() }.toSet()
+            val tTokens = t.split(" ").filter { it.isNotBlank() }.toSet()
+            if (qTokens.isNotEmpty() && tTokens.isNotEmpty()) {
+                val intersection = qTokens.intersect(tTokens).size.toDouble()
+                val union = qTokens.union(tTokens).size.toDouble()
+                val jaccard = intersection / union
+                best = maxOf(best, jaccard * 0.92)
+            }
+        }
+        return best
+    }
+
+    private suspend fun autoResolveCanonicalIds(
+        uid: String,
+        providerName: String,
+        rawTitle: String,
+        category: TrackerCategory,
+        ignoreMissCache: Boolean = false
+    ): ResolvedMatch? {
+        val cleaned = normalizeMatchTitle(rawTitle)
+        if (cleaned.length < 2) return null
+
+        val lowerProvider = providerName.lowercase()
+        val preferAnime = category == TrackerCategory.ANIME ||
+            lowerProvider.contains("xanime") ||
+            lowerProvider.contains("animexin") ||
+            lowerProvider.contains("reanime")
+
+        val missKey = "${cleaned.lowercase()}:${if (preferAnime) "anime" else category.key}"
+        if (!ignoreMissCache) {
+            val missedAt = autoResolveMissCache[missKey]
+            if (missedAt != null && System.currentTimeMillis() - missedAt < autoResolveCacheTtlMs) {
+                return null
+            }
+        }
+
+        val localEntries = trackerDao.getAllEntriesList(uid)
+        var bestLocal: TrackerEntryEntity? = null
+        var bestLocalScore = 0.0
+        for (entry in localEntries) {
+            if (entry.anilistId == null && entry.tmdbId == null) continue
+            val score = computeTitleMatchScore(cleaned, entry.title)
+            if (score > bestLocalScore) {
+                bestLocalScore = score
+                bestLocal = entry
+            }
+        }
+        if (bestLocal != null && bestLocalScore >= 0.88) {
+            val resolvedCat = TrackerCategory.values().firstOrNull { it.key == bestLocal.category } ?: category
+            return ResolvedMatch(
+                category = resolvedCat,
+                tmdbId = bestLocal.tmdbId,
+                anilistId = bestLocal.anilistId,
+                canonicalKey = bestLocal.canonicalKey,
+                title = bestLocal.title,
+                posterUrl = bestLocal.posterUrl,
+                totalEpisodes = bestLocal.totalEpisodes,
+                confidence = bestLocalScore.toFloat()
+            )
+        }
+
+        val searchOrder = if (preferAnime) {
+            listOf(TrackerCategory.ANIME, TrackerCategory.SERIES, TrackerCategory.MOVIE)
+        } else {
+            listOf(category, TrackerCategory.ANIME).distinct()
+        }
+
+        for (targetCat in searchOrder) {
+            val candidates = runCatching {
+                when (targetCat) {
+                    TrackerCategory.ANIME -> aniListApi.searchAnime(cleaned, page = 1)
+                    TrackerCategory.SERIES -> tmdbRepository.search(cleaned, page = 1)
+                        .filter { it.mediaType == MediaType.SERIES }
+                        .map { mediaItemToSearchItem(it, TrackerCategory.SERIES) }
+                    TrackerCategory.MOVIE -> tmdbRepository.search(cleaned, page = 1)
+                        .filter { it.mediaType == MediaType.MOVIE }
+                        .map { mediaItemToSearchItem(it, TrackerCategory.MOVIE) }
+                }
+            }.getOrDefault(emptyList())
+
+            var bestItem: TrackerSearchItem? = null
+            var bestScore = 0.0
+            for (cand in candidates) {
+                val score = computeTitleMatchScore(cleaned, cand.title, cand.originalTitle)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestItem = cand
+                }
+            }
+            if (bestItem != null && bestScore >= autoResolveMinScore && (bestItem.anilistId != null || bestItem.tmdbId != null)) {
+                autoResolveMissCache.remove(missKey)
+                val key = if (bestItem.anilistId != null) {
+                    "anilist:${bestItem.anilistId}"
+                } else {
+                    "tmdb_${if (targetCat == TrackerCategory.MOVIE) "movie" else "tv"}:${bestItem.tmdbId}"
+                }
+                return ResolvedMatch(
+                    category = targetCat,
+                    tmdbId = bestItem.tmdbId,
+                    anilistId = bestItem.anilistId,
+                    canonicalKey = key,
+                    title = bestItem.title,
+                    posterUrl = bestItem.posterUrl,
+                    totalEpisodes = bestItem.totalEpisodes,
+                    confidence = bestScore.toFloat()
+                )
+            }
+        }
+
+        autoResolveMissCache[missKey] = System.currentTimeMillis()
+        return null
+    }
+
+    suspend fun reconcileUnmatchedActivity(): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        val uid = currentUserId()
+        val pending = trackerDao.observeUnmatched(uid).first()
+        if (pending.isEmpty()) return@withContext 0 to 0
+
+        val matchCache = mutableMapOf<String, ResolvedMatch?>()
+        var matchedCount = 0
+
+        for (item in pending) {
+            val cleaned = normalizeMatchTitle(item.title)
+            val baseCat = TrackerCategory.values().firstOrNull { it.key == item.categoryHint }
+                ?: TrackerCategory.SERIES
+            val cacheKey = "${cleaned.lowercase()}:${baseCat.key}:${item.providerName.lowercase()}"
+            val resolved = if (matchCache.containsKey(cacheKey)) {
+                matchCache[cacheKey]
+            } else {
+                autoResolveCanonicalIds(
+                    uid = uid,
+                    providerName = item.providerName,
+                    rawTitle = item.title,
+                    category = baseCat,
+                    ignoreMissCache = true
+                ).also { matchCache[cacheKey] = it }
+            }
+
+            if (resolved == null) continue
+
+            val now = System.currentTimeMillis()
+            val existing = when {
+                resolved.anilistId != null -> trackerDao.getEntryByAniList(uid, resolved.anilistId)
+                resolved.tmdbId != null -> trackerDao.getEntryByTmdb(uid, resolved.tmdbId, resolved.category.key)
+                else -> trackerDao.getEntryByCanonicalKey(uid, resolved.canonicalKey)
+            }
+
+            val entry = existing ?: TrackerEntryEntity(
+                id = UUID.randomUUID().toString(),
+                userId = uid,
+                canonicalKey = resolved.canonicalKey,
+                category = resolved.category.key,
+                tmdbId = resolved.tmdbId,
+                anilistId = resolved.anilistId,
+                title = resolved.title,
+                posterUrl = resolved.posterUrl,
+                totalEpisodes = resolved.totalEpisodes,
+                status = TrackerStatus.WATCHING.key,
+                totalDurationMs = item.durationMs,
+                startDateMs = now,
+                lastWatchedAtMs = now,
+                createdAt = now,
+                updatedAt = now
+            )
+
+            if (existing == null) {
+                trackerDao.upsertEntry(entry)
+            }
+
+            trackerDao.upsertMapping(
+                TrackerIdentityMappingEntity(
+                    userId = uid,
+                    providerName = item.providerName,
+                    providerContentId = item.providerContentId,
+                    trackerId = entry.id,
+                    category = resolved.category.key,
+                    tmdbId = resolved.tmdbId,
+                    anilistId = resolved.anilistId,
+                    confidence = resolved.confidence
+                )
+            )
+
+            val season = item.seasonNumber.coerceAtLeast(1)
+            val epNum = item.episodeNumber.coerceAtLeast(1)
+            val nextWatched = maxOf(entry.watchedEpisodes, epNum)
+            val totalEps = maxOf(entry.totalEpisodes, resolved.totalEpisodes)
+            val nextStatus = if (totalEps > 0 && nextWatched >= totalEps) {
+                TrackerStatus.COMPLETED.key
+            } else {
+                TrackerStatus.WATCHING.key
+            }
+            val updatedEntry = entry.copy(
+                watchedEpisodes = nextWatched,
+                totalEpisodes = totalEps,
+                currentSeason = maxOf(entry.currentSeason, season),
+                currentEpisode = if (nextWatched > entry.watchedEpisodes) epNum else maxOf(entry.currentEpisode, epNum),
+                progressPercent = TrackerProgressEngine.computePercent(nextWatched, totalEps),
+                status = nextStatus,
+                lastWatchedAtMs = maxOf(entry.lastWatchedAtMs ?: 0L, item.createdAt),
+                completedDateMs = if (nextStatus == TrackerStatus.COMPLETED.key) (entry.completedDateMs ?: now) else entry.completedDateMs,
+                updatedAt = now
+            )
+            trackerDao.upsertEntry(updatedEntry)
+            if (updatedEntry.category == TrackerCategory.ANIME.key && updatedEntry.anilistId != null) {
+                queueAniListSyncIfEnabled(updatedEntry)
+            }
+            trackerDao.deleteUnmatched(uid, item.id)
+            matchedCount++
+        }
+
+        matchedCount to pending.size
+    }
 
     suspend fun syncCloudTwoWay(): Pair<Int, Int> {
         return cloudSync?.syncAllTwoWay() ?: (0 to 0)
@@ -998,13 +1268,20 @@ class TrackerRepository(
         val minMs = prefs.minPlaybackSeconds * 1000L
         if (uniqueWatchedMs < minMs && (totalDurationMs <= 0 || uniqueWatchedMs < totalDurationMs / 2)) return@withContext
 
+        var resolvedCat = cat
+        var resolvedTmdbId = tmdbId
+        var resolvedAnilistId = anilistId
+        var resolvedTitle = title
+        var resolvedPosterUrl = posterUrl
+        var resolvedTotalEpisodes = 0
+
         val uid = owner
         val mapped = trackerDao.getMapping(uid, providerName, providerContentId)?.takeIf { it.category == cat.key }
-        val existing = when {
-            anilistId != null -> trackerDao.getEntryByAniList(uid, anilistId)
-            tmdbId != null -> trackerDao.getEntryByTmdb(uid, tmdbId, cat.key)
+        var existing = when {
+            resolvedAnilistId != null -> trackerDao.getEntryByAniList(uid, resolvedAnilistId)
+            resolvedTmdbId != null -> trackerDao.getEntryByTmdb(uid, resolvedTmdbId, resolvedCat.key)
             mapped != null -> trackerDao.getEntryById(uid, mapped.trackerId)
-            cat == TrackerCategory.ANIME && providerName == "reanime" ->
+            resolvedCat == TrackerCategory.ANIME && providerName == "reanime" ->
                 trackerDao.getEntryByCanonicalKey(uid, "local_$providerContentId")
             else -> null
         }
@@ -1020,7 +1297,30 @@ class TrackerRepository(
 
         val entry = existing ?: run {
             if (!prefs.autoCreateEntries) return@withContext
-            if (tmdbId == null && anilistId == null) {
+            if (resolvedTmdbId == null && resolvedAnilistId == null) {
+                val autoMatch = autoResolveCanonicalIds(
+                    uid = uid,
+                    providerName = providerName,
+                    rawTitle = title,
+                    category = resolvedCat
+                )
+                if (autoMatch != null) {
+                    resolvedCat = autoMatch.category
+                    resolvedTmdbId = autoMatch.tmdbId
+                    resolvedAnilistId = autoMatch.anilistId
+                    resolvedTitle = autoMatch.title
+                    resolvedPosterUrl = resolvedPosterUrl ?: autoMatch.posterUrl
+                    resolvedTotalEpisodes = autoMatch.totalEpisodes
+                    existing = when {
+                        resolvedAnilistId != null -> trackerDao.getEntryByAniList(uid, resolvedAnilistId)
+                        resolvedTmdbId != null -> trackerDao.getEntryByTmdb(uid, resolvedTmdbId, resolvedCat.key)
+                        else -> trackerDao.getEntryByCanonicalKey(uid, autoMatch.canonicalKey)
+                    }
+                    trackerDao.deleteUnmatched(uid, "${uid}_${providerName}_${providerContentId}_S${seasonNumber}E$episodeNumber")
+                }
+            }
+            existing?.let { return@run it }
+            if (resolvedTmdbId == null && resolvedAnilistId == null) {
                 trackerDao.insertUnmatched(
                     TrackerUnmatchedActivityEntity(
                         id = "${uid}_${providerName}_${providerContentId}_S${seasonNumber}E$episodeNumber",
@@ -1028,7 +1328,7 @@ class TrackerRepository(
                         providerName = providerName,
                         providerContentId = providerContentId,
                         title = title,
-                        categoryHint = cat.key,
+                        categoryHint = resolvedCat.key,
                         seasonNumber = seasonNumber,
                         episodeNumber = episodeNumber,
                         watchedMs = uniqueWatchedMs,
@@ -1037,17 +1337,18 @@ class TrackerRepository(
                 )
                 return@withContext
             }
-            val key = if (anilistId != null) "anilist:$anilistId" else "tmdb_${if (cat == TrackerCategory.MOVIE) "movie" else "tv"}:$tmdbId"
+            val key = if (resolvedAnilistId != null) "anilist:$resolvedAnilistId" else "tmdb_${if (resolvedCat == TrackerCategory.MOVIE) "movie" else "tv"}:$resolvedTmdbId"
             val runtimeMin = if (totalDurationMs > 0L) (totalDurationMs / 60_000L).toInt() else 0
             TrackerEntryEntity(
                 id = UUID.randomUUID().toString(),
                 userId = uid,
                 canonicalKey = key,
-                category = cat.key,
-                tmdbId = tmdbId,
-                anilistId = anilistId,
-                title = cleanWatchHistoryTitle(title, cat != TrackerCategory.MOVIE),
-                posterUrl = posterUrl,
+                category = resolvedCat.key,
+                tmdbId = resolvedTmdbId,
+                anilistId = resolvedAnilistId,
+                title = cleanWatchHistoryTitle(resolvedTitle, resolvedCat != TrackerCategory.MOVIE),
+                posterUrl = resolvedPosterUrl,
+                totalEpisodes = resolvedTotalEpisodes,
                 runtimeMinutes = runtimeMin,
                 status = TrackerStatus.WATCHING.key,
                 totalDurationMs = totalDurationMs,
@@ -1058,17 +1359,19 @@ class TrackerRepository(
             )
         }
 
-        if (existing == null) {
-            trackerDao.upsertEntry(entry)
+        if (existing == null || mapped == null) {
+            if (existing == null) {
+                trackerDao.upsertEntry(entry)
+            }
             trackerDao.upsertMapping(
                 TrackerIdentityMappingEntity(
                     userId = uid,
                     providerName = providerName,
                     providerContentId = providerContentId,
                     trackerId = entry.id,
-                    category = cat.key,
-                    tmdbId = tmdbId,
-                    anilistId = anilistId
+                    category = entry.category,
+                    tmdbId = entry.tmdbId ?: resolvedTmdbId,
+                    anilistId = entry.anilistId ?: resolvedAnilistId
                 )
             )
         }

@@ -87,6 +87,7 @@ fun TrackerSettingsScreen(
     }
     val aniList by viewModel.aniListAccount.collectAsState()
     val unmatched by viewModel.unmatchedActivity.collectAsState()
+    val autoMatching by viewModel.autoMatchingUnmatched.collectAsState()
 
     var showResetConfirm by rememberSaveable { mutableStateOf(false) }
 
@@ -236,7 +237,41 @@ fun TrackerSettingsScreen(
 
             if (unmatched.isNotEmpty()) {
                 item(key = "unmatched_hdr") {
-                    SectionTitle("Unmatched activity (${unmatched.size})", colors)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SectionTitle("Unmatched activity (${unmatched.size})", colors)
+                        TextButton(
+                            enabled = !autoMatching,
+                            onClick = {
+                                viewModel.autoMatchUnmatched { matched, total ->
+                                    val msg = if (matched > 0) {
+                                        "Auto-matched $matched of $total items & updated tracker"
+                                    } else {
+                                        "No confident matches found for remaining items"
+                                    }
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        ) {
+                            if (autoMatching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = if (autoMatching) "Matching..." else "Auto-Match",
+                                color = colors.accent,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
                 items(unmatched, key = { it.id }) { item ->
                     Row(

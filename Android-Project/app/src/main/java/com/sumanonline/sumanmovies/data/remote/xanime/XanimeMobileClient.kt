@@ -4,6 +4,7 @@ import com.sumanonline.sumanmovies.data.models.MediaItem
 import com.sumanonline.sumanmovies.data.models.MediaType
 import com.sumanonline.sumanmovies.data.models.ProviderProbeTracker
 import com.sumanonline.sumanmovies.data.models.StreamSource
+import com.sumanonline.sumanmovies.data.models.SubtitleTrack
 import com.sumanonline.sumanmovies.data.remote.ProviderDomainManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -242,9 +243,21 @@ class XanimeMobileClient(
         episodeNumber: Int = 1,
         titleHint: String? = null,
         probeTracker: ProviderProbeTracker? = null
-    ): List<StreamSource> = withContext(Dispatchers.IO) {
+    ): List<StreamSource> = getStreamsAndSubtitles(
+        idOrUrl = idOrUrl,
+        episodeNumber = episodeNumber,
+        titleHint = titleHint,
+        probeTracker = probeTracker
+    ).first
+
+    suspend fun getStreamsAndSubtitles(
+        idOrUrl: String,
+        episodeNumber: Int = 1,
+        titleHint: String? = null,
+        probeTracker: ProviderProbeTracker? = null
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> = withContext(Dispatchers.IO) {
         val resolvedBase = ensureBaseUrl()
-        if (resolvedBase.isBlank()) return@withContext emptyList()
+        if (resolvedBase.isBlank()) return@withContext emptyList<StreamSource>() to emptyList()
         try {
             var episodeUrl: String? = null
             val trimmed = idOrUrl.trim()
@@ -267,7 +280,7 @@ class XanimeMobileClient(
                 }
             }
 
-            if (episodeUrl.isNullOrBlank()) return@withContext emptyList()
+            if (episodeUrl.isNullOrBlank()) return@withContext emptyList<StreamSource>() to emptyList()
 
             val epReq = Request.Builder()
                 .url(episodeUrl)
@@ -280,10 +293,12 @@ class XanimeMobileClient(
                 probeTracker?.recordStreamResponse(resp.code, body, baseUrl)
                 if (resp.isSuccessful && body != null) body else ""
             }
-            if (epHtml.isBlank()) return@withContext emptyList()
+            if (epHtml.isBlank()) return@withContext emptyList<StreamSource>() to emptyList()
 
             val masterEntries = extractMasterPlaylistEntries(epHtml)
-            if (masterEntries.isEmpty()) return@withContext emptyList()
+            if (masterEntries.isEmpty()) return@withContext emptyList<StreamSource>() to emptyList()
+
+            val subtitles = extractSubtitles(epHtml)
 
             val playbackHeaders = mapOf(
                 "User-Agent" to userAgent,
@@ -347,10 +362,88 @@ class XanimeMobileClient(
             if (ordered.isNotEmpty()) {
                 probeTracker?.recordRawStreamsFound(ordered.size)
             }
-            ordered
+            ordered to subtitles
         } catch (e: Exception) {
             probeTracker?.recordStreamException(e)
-            emptyList()
+            emptyList<StreamSource>() to emptyList()
+        }
+    }
+
+    private fun extractSubtitles(html: String): List<SubtitleTrack> {
+        val patternFull = Regex(
+            "\"([^\"]{1,60})\",\"(?:captions|subtitles)\",(?:true|false),\"[^\"]*\\.vtt\",\"(https?://[^\"]+\\.vtt[^\"]*)\"",
+            RegexOption.IGNORE_CASE
+        )
+        val patternCompact = Regex(
+            "\"([^\"]{1,60})\",\"[^\"]*\\.vtt\",\"(https?://[^\"]+\\.vtt[^\"]*)\"",
+            RegexOption.IGNORE_CASE
+        )
+        val seenUrls = mutableSetOf<String>()
+        val seenLabels = mutableSetOf<String>()
+        val tracks = mutableListOf<SubtitleTrack>()
+
+        fun addTrack(rawLabel: String, rawUrl: String) {
+            val url = decodeHtml(rawUrl).trim()
+            if (!url.startsWith("http") || !seenUrls.add(url)) return
+            val label = decodeHtml(rawLabel).trim().ifBlank { return }
+            if (label.contains(".vtt", ignoreCase = true) || label.startsWith("http", ignoreCase = true)) return
+            if (label.equals("captions", ignoreCase = true) || label.equals("subtitles", ignoreCase = true)) return
+            val normalizedKey = label.lowercase()
+            if (!seenLabels.add(normalizedKey)) return
+            val lang = inferLanguageCode(label)
+            val id = "xanime_sub_${tracks.size}_${lang}"
+            tracks.add(
+                SubtitleTrack(
+                    id = id,
+                    language = lang,
+                    label = label,
+                    url = url,
+                    format = "vtt"
+                )
+            )
+        }
+
+        for (match in patternFull.findAll(html)) {
+            addTrack(match.groupValues[1], match.groupValues[2])
+        }
+        for (match in patternCompact.findAll(html)) {
+            addTrack(match.groupValues[1], match.groupValues[2])
+        }
+
+        return tracks.sortedBy { track ->
+            val lower = track.label.lowercase()
+            when {
+                lower == "english" -> 0
+                lower.startsWith("english") && !lower.contains("forced") && !lower.contains("sdh") -> 1
+                lower.startsWith("english") && lower.contains("sdh") -> 2
+                lower.startsWith("english") && lower.contains("forced") -> 3
+                else -> 4
+            }
+        }
+    }
+
+    private fun inferLanguageCode(label: String): String {
+        val lower = label.lowercase()
+        return when {
+            lower.startsWith("english") -> "en"
+            lower.startsWith("arabic") -> "ar"
+            lower.startsWith("german") -> "de"
+            lower.startsWith("spanish") -> "es"
+            lower.startsWith("french") -> "fr"
+            lower.startsWith("indonesian") -> "id"
+            lower.startsWith("italian") -> "it"
+            lower.startsWith("malay") -> "ms"
+            lower.startsWith("polish") -> "pl"
+            lower.startsWith("portuguese") -> "pt"
+            lower.startsWith("russian") -> "ru"
+            lower.startsWith("thai") -> "th"
+            lower.startsWith("vietnamese") -> "vi"
+            lower.startsWith("japanese") -> "ja"
+            lower.startsWith("korean") -> "ko"
+            lower.startsWith("chinese") -> "zh"
+            lower.startsWith("hindi") -> "hi"
+            lower.startsWith("turkish") -> "tr"
+            else -> lower.take(2).ifBlank { "en" }
         }
     }
 

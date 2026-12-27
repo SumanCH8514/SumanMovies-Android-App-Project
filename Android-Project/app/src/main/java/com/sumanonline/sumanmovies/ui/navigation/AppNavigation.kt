@@ -71,6 +71,8 @@ import com.sumanonline.sumanmovies.ui.screens.moviebox.MovieBoxViewModel
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinScreen
 import com.sumanonline.sumanmovies.ui.screens.animexin.AnimeXinViewModel
+import com.sumanonline.sumanmovies.ui.screens.goojam.GoojaMScreen
+import com.sumanonline.sumanmovies.ui.screens.goojam.GoojaMViewModel
 import com.sumanonline.sumanmovies.ui.screens.xanime.XanimeScreen
 import com.sumanonline.sumanmovies.ui.screens.xanime.XanimeViewModel
 import com.sumanonline.sumanmovies.ui.screens.reanime.ReAnimeDetailsScreen
@@ -91,6 +93,13 @@ import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavScreen
 import com.sumanonline.sumanmovies.ui.screens.japanjav.JapanJavViewModel
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavScreen
 import com.sumanonline.sumanmovies.ui.screens.kissjav.KissJavViewModel
+import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaDetailsScreen
+import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaScreen
+import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaViewModel
+import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroScreen
+import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroViewModel
+import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaScreen
+import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaViewModel
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvScreen
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvViewModel
 import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishDetailsScreen
@@ -810,6 +819,35 @@ fun AppNavigation(
                         }
                     )
                 }
+                composable(Screen.GoojaM.route) { entry ->
+                    val goojamVm = androidx.lifecycle.viewmodel.compose.viewModel<GoojaMViewModel>(
+                        viewModelStoreOwner = entry
+                    )
+                    GoojaMScreen(
+                        viewModel = goojamVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayMovie = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.GOOJAM)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.GOOJAM
+                            )
+                        },
+                        onPlayEpisode = { item, season, episode ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.GOOJAM)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                season = season,
+                                episode = episode,
+                                server = StreamingServer.GOOJAM
+                            )
+                        }
+                    )
+                }
                 composable(Screen.Xanime.route) { entry ->
                     val xanimeVm = androidx.lifecycle.viewmodel.compose.viewModel<XanimeViewModel>(
                         viewModelStoreOwner = entry,
@@ -1015,6 +1053,97 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.HentaiMama.route) { backStackEntry ->
+                    val hmVm = androidx.lifecycle.viewmodel.compose.viewModel<HentaiMamaViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    HentaiMamaScreen(
+                        viewModel = hmVm,
+                        onBack = { navController.popBackStack() },
+                        onSeriesClick = { item ->
+                            repository.cacheItem(item)
+                            navController.navigate(Screen.HentaiMamaDetails.createRoute(item.id)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onPlayEpisode = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.HENTAIMAMA)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.HENTAIMAMA
+                            )
+                        }
+                    )
+                }
+
+                composable(Screen.HentaiMamaDetails.route) { backStackEntry ->
+                    val rawId = backStackEntry.arguments?.getString("mediaId").orEmpty()
+                    val mediaId = try {
+                        java.net.URLDecoder.decode(rawId, "UTF-8")
+                    } catch (_: Exception) {
+                        rawId
+                    }
+                    val hmVm = androidx.lifecycle.viewmodel.compose.viewModel<HentaiMamaViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    HentaiMamaDetailsScreen(
+                        seriesIdOrUrl = mediaId,
+                        viewModel = hmVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayEpisode = { item, epNum ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.HENTAIMAMA)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                season = 1,
+                                episode = epNum,
+                                server = StreamingServer.HENTAIMAMA
+                            )
+                        }
+                    )
+                }
+
+                composable(Screen.Kantotero.route) { backStackEntry ->
+                    val kantoteroVm = androidx.lifecycle.viewmodel.compose.viewModel<KantoteroViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    KantoteroScreen(
+                        viewModel = kantoteroVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayVideo = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.KANTOTERO)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.KANTOTERO
+                            )
+                        }
+                    )
+                }
+
+                composable(Screen.Xmela.route) { backStackEntry ->
+                    val xmelaVm = androidx.lifecycle.viewmodel.compose.viewModel<XmelaViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    XmelaScreen(
+                        viewModel = xmelaVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayVideo = { item ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.XMELA)
+                            launchPlayer(
+                                context = context,
+                                item = item,
+                                server = StreamingServer.XMELA
+                            )
+                        }
+                    )
+                }
+
                 composable(Screen.KissJav.route) { backStackEntry ->
                     val kissJavViewModel: KissJavViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry,
@@ -1204,6 +1333,7 @@ fun AppNavigation(
                         onNavigateToKMDL = { navController.navigate(Screen.KMDL.route) },
                         onNavigateToAnimeXin = { navController.navigate(Screen.AnimeXin.route) },
                         onNavigateToXanime = { navController.navigate(Screen.Xanime.route) },
+                        onNavigateToGoojaM = { navController.navigate(Screen.GoojaM.route) },
                         onNavigateToReAnime = { navController.navigate(Screen.ReAnime.route) },
                         onNavigateToHDHub4u = { navController.navigate(Screen.HDHub4u.route) },
                         onNavigateToFourKHdHub = { navController.navigate(Screen.FourKHdHub.route) },
@@ -1212,6 +1342,9 @@ fun AppNavigation(
                         onNavigateToXPrimeHub = { navController.navigate(Screen.XPrimeHub.route) },
                         onNavigateToJapanJav = { navController.navigate(Screen.JapanJav.route) },
                         onNavigateToKissJav = { navController.navigate(Screen.KissJav.route) },
+                        onNavigateToXmela = { navController.navigate(Screen.Xmela.route) },
+                        onNavigateToKantotero = { navController.navigate(Screen.Kantotero.route) },
+                        onNavigateToHentaiMama = { navController.navigate(Screen.HentaiMama.route) },
                         onNavigateToVegaMovies9 = { navController.navigate(Screen.VegaMovies9.route) },
                         onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
@@ -1332,7 +1465,6 @@ fun AppNavigation(
                     )
                 }
             }
-            // Destinations paint opaque backgrounds. This non-interactive wash sits above them.
             if (auroraEnabled) {
                 AuroraBackgroundOverlay(
                     accentColor = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.adaptive,

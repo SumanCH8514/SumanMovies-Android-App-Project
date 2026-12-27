@@ -127,6 +127,7 @@ fun StreamingProvidersScreen(
     onNavigateToKMDL: (() -> Unit)? = null,
     onNavigateToAnimeXin: (() -> Unit)? = null,
     onNavigateToXanime: (() -> Unit)? = null,
+    onNavigateToGoojaM: (() -> Unit)? = null,
     onNavigateToReAnime: (() -> Unit)? = null,
     onNavigateToHDHub4u: (() -> Unit)? = null,
     onNavigateToFourKHdHub: (() -> Unit)? = null,
@@ -135,6 +136,9 @@ fun StreamingProvidersScreen(
     onNavigateToXPrimeHub: (() -> Unit)? = null,
     onNavigateToJapanJav: (() -> Unit)? = null,
     onNavigateToKissJav: (() -> Unit)? = null,
+    onNavigateToXmela: (() -> Unit)? = null,
+    onNavigateToKantotero: (() -> Unit)? = null,
+    onNavigateToHentaiMama: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToMicroTv: (() -> Unit)? = null,
     onNavigateToYoTurkish: (() -> Unit)? = null,
@@ -297,11 +301,20 @@ fun StreamingProvidersScreen(
                         onAction = { onNavigateToAnimeXin?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
+                        id = "goojam",
+                        name = "GoojaM",
+                        subtitle = "Wootly Direct MP4 · Movies & Series",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Movies", "Web Series"),
+                        searchKeywords = "goojam goojara wootly movies series popular genre year mp4",
+                        onAction = { onNavigateToGoojaM?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
                         id = "xanime",
                         name = "Xanime",
-                        subtitle = "1080p HLS · Anime & 18+ filters",
+                        subtitle = "1080p HLS · Sub & Dub Anime",
                         icon = Icons.Default.AutoAwesome,
-                        categories = if (showExplicitContent) setOf("Anime", "18+") else setOf("Anime"),
+                        categories = setOf("Anime"),
                         searchKeywords = "xanime anime hls 1080p 720p ecchi sub dub",
                         onAction = { onNavigateToXanime?.invoke() ?: onNavigateToPlay4U() }
                     ),
@@ -449,6 +462,45 @@ fun StreamingProvidersScreen(
                         searchKeywords = "koreajav kissjav 18+ explicit mp4 korean kvip jvip",
                         isExplicit = true,
                         onAction = { onNavigateToKissJav?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "xmela",
+                        name = "Xmela",
+                        subtitle = "Viral Indian & Desi · Direct MP4",
+                        tagBadge = "18+",
+                        icon = Icons.Default.VideoLibrary,
+                        categories = setOf("18+"),
+                        searchKeywords = "xmela 18+ explicit mp4 indian desi categories actors",
+                        isExplicit = true,
+                        onAction = { onNavigateToXmela?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "kantotero",
+                        name = "Kantotero",
+                        subtitle = "Pinay, Viral, Ex GFs & Rapbeh · HLS",
+                        tagBadge = "18+",
+                        icon = Icons.Default.VideoLibrary,
+                        categories = setOf("18+"),
+                        searchKeywords = "kantotero 18+ explicit hls pinay viral ex gfs rapbeh",
+                        isExplicit = true,
+                        onAction = { onNavigateToKantotero?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "hentaimama",
+                        name = "HentaiMama",
+                        subtitle = "Hentai Series, 3D & Uncensored · 1080p MP4",
+                        tagBadge = "18+",
+                        icon = Icons.Default.VideoLibrary,
+                        categories = setOf("18+"),
+                        searchKeywords = "hentaimama hentai 18+ explicit 3d uncensored studios genres mp4",
+                        isExplicit = true,
+                        onAction = { onNavigateToHentaiMama?.invoke() ?: onNavigateToPlay4U() }
                     )
                 )
             }

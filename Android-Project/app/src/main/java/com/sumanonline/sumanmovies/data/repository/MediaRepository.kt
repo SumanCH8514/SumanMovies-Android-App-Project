@@ -109,19 +109,48 @@ class MediaRepository(
         searchHistoryManager?.clearSearchHistory()
         userSyncManager?.clearSearchHistory()
     }
+    private val historyExcludedKeys = setOf(
+        "xprimehub",
+        "japanjav",
+        "kissjav",
+        "koreajav",
+        "xmela",
+        "kantotero",
+        "hentaimama",
+        "ytdl",
+        "youtube",
+        "youtube_shorts",
+        "youtubeshorts",
+        "instagram",
+        "facebook",
+        "twitter",
+        "whatsapp",
+        "whatsapp_status",
+        "whatsappstatus",
+        "linkedin",
+        "music",
+        "spotify",
+        "app_update"
+    )
+
+    private fun shouldExcludeFromHistory(mediaId: String, providerName: String?): Boolean {
+        val lowerId = mediaId.trim().lowercase()
+        if (lowerId == "app_update" || historyExcludedKeys.any { lowerId.startsWith("$it:") }) {
+            return true
+        }
+        val normalizedProvider = providerName
+            ?.trim()
+            ?.lowercase()
+            ?.replace(" ", "")
+            ?.replace("_", "")
+            .orEmpty()
+        return normalizedProvider.isNotEmpty() && normalizedProvider in historyExcludedKeys
+    }
+
     fun getContinueWatchingFlow(): Flow<List<WatchHistoryEntity>> {
         return database.watchHistoryDao().getContinueWatching().map { list ->
-            list.filter {
-                !it.mediaId.startsWith("xprimehub:", ignoreCase = true) &&
-                    !it.mediaId.startsWith("japanjav:", ignoreCase = true) &&
-                    !it.mediaId.startsWith("kissjav:", ignoreCase = true) &&
-                    !it.providerName.equals("XPRIMEHUB", ignoreCase = true) &&
-                    !it.providerName.equals("XPrimeHub", ignoreCase = true) &&
-                    !it.providerName.equals("JAPANJAV", ignoreCase = true) &&
-                    !it.providerName.equals("Japan JAV", ignoreCase = true) &&
-                    !it.providerName.equals("KISSJAV", ignoreCase = true) &&
-                    !it.providerName.equals("KissJAV", ignoreCase = true)
-            }.distinctBy { it.mediaId }
+            list.filterNot { shouldExcludeFromHistory(it.mediaId, it.providerName) }
+                .distinctBy { it.mediaId }
         }
     }
 
@@ -133,19 +162,24 @@ class MediaRepository(
         val cleanPrefix = "${mediaIdPrefix.trim().lowercase()}:"
         return database.watchHistoryDao().getContinueWatching().map { list ->
             list.filter { entity ->
-                val matchesPrefix = entity.mediaId.startsWith(cleanPrefix, ignoreCase = true)
-                val matchesProvider = entity.providerName?.trim()?.lowercase() == cleanKey
-                matchesPrefix || matchesProvider
+                !shouldExcludeFromHistory(entity.mediaId, entity.providerName) && (
+                    entity.mediaId.startsWith(cleanPrefix, ignoreCase = true) ||
+                        entity.providerName?.trim()?.lowercase() == cleanKey
+                    )
             }.distinctBy { it.mediaId }
         }
     }
 
     fun getAllHistoryFlow(): Flow<List<WatchHistoryEntity>> {
-        return database.watchHistoryDao().getAllHistory()
+        return database.watchHistoryDao().getAllHistory().map { list ->
+            list.filterNot { shouldExcludeFromHistory(it.mediaId, it.providerName) }
+        }
     }
 
     fun getCompletedHistoryFlow(): Flow<List<WatchHistoryEntity>> {
-        return database.watchHistoryDao().getCompleted()
+        return database.watchHistoryDao().getCompleted().map { list ->
+            list.filterNot { shouldExcludeFromHistory(it.mediaId, it.providerName) }
+        }
     }
 
     suspend fun saveWatchProgress(
@@ -162,16 +196,7 @@ class MediaRepository(
         providerName: String? = null,
         providerDataType: String? = null
     ) {
-        if (mediaId.startsWith("xprimehub:", ignoreCase = true) ||
-            mediaId.startsWith("japanjav:", ignoreCase = true) ||
-            mediaId.startsWith("kissjav:", ignoreCase = true) ||
-            providerName.equals("XPRIMEHUB", ignoreCase = true) ||
-            providerName.equals("XPrimeHub", ignoreCase = true) ||
-            providerName.equals("JAPANJAV", ignoreCase = true) ||
-            providerName.equals("Japan JAV", ignoreCase = true) ||
-            providerName.equals("KISSJAV", ignoreCase = true) ||
-            providerName.equals("KissJAV", ignoreCase = true)
-        ) {
+        if (shouldExcludeFromHistory(mediaId, providerName)) {
             return
         }
         val isCompleted = durationMs > 0 && positionMs >= (durationMs * 0.95)
@@ -406,7 +431,6 @@ class MediaRepository(
         return playbackResolver.filterValidPixelDrainStreams(streams)
     }
 
-    // Both buttons and the metadata probe must refer to the same resolved file.
     suspend fun resolveDownload(source: StreamSource): StreamSource? = withContext(Dispatchers.IO) {
         val candidate = if (source.isLockerUrl || isLockerUrl(source.url)) {
             val direct = resolveLockerUrl(source.url) ?: return@withContext null
@@ -1014,7 +1038,6 @@ class MediaRepository(
         val match = tmdbRepo.search(title).matchDetails(title, item.mediaType, item.year)
         if (match != null) return match
 
-        // A season's release year can differ from the series premiere year.
         if (item.mediaType == MediaType.MOVIE) return null
         val series = title.replace(Regex("""(?i)\s+(?:[-–:]\s*)?(?:season\s*\d+|s\d+|\d+(?:st|nd|rd|th)\s+season)$"""), "").trim()
         if (series.isEmpty() || series == title) return null

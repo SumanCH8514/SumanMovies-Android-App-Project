@@ -393,9 +393,24 @@ class TrackerViewModel(
         }
     }
 
+    private val _autoMatchingUnmatched = MutableStateFlow(false)
+    val autoMatchingUnmatched: StateFlow<Boolean> = _autoMatchingUnmatched.asStateFlow()
+
     fun dismissUnmatched(id: String) {
         viewModelScope.launch {
             repository.dismissUnmatched(id)
+        }
+    }
+
+    fun autoMatchUnmatched(onDone: (Int, Int) -> Unit) {
+        if (_autoMatchingUnmatched.value) return
+        _autoMatchingUnmatched.value = true
+        viewModelScope.launch {
+            val (matched, total) = runCatching {
+                repository.reconcileUnmatchedActivity()
+            }.getOrDefault(0 to 0)
+            _autoMatchingUnmatched.value = false
+            onDone(matched, total)
         }
     }
 

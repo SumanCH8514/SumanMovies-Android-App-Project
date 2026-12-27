@@ -46,6 +46,7 @@ sealed class Screen(val route: String) {
     object KMDL : Screen("kmdl")
     object AnimeXin : Screen("animexin")
     object Xanime : Screen("xanime")
+    object GoojaM : Screen("goojam")
     object AnimeXinDetails : Screen("animexin_details/{mediaId}") {
         fun createRoute(id: String) = "animexin_details/" + android.net.Uri.encode(id)
     }
@@ -57,6 +58,13 @@ sealed class Screen(val route: String) {
     object XPrimeHub : Screen("xprimehub")
     object JapanJav : Screen("japanjav")
     object KissJav : Screen("kissjav")
+    object Xmela : Screen("xmela")
+    object Kantotero : Screen("kantotero")
+    object HentaiMama : Screen("hentaimama")
+    object HentaiMamaDetails : Screen("hentaimama_details/{mediaId}") {
+        fun createRoute(mediaId: String) =
+            "hentaimama_details/${java.net.URLEncoder.encode(mediaId, "UTF-8")}"
+    }
     object VegaMovies9 : Screen("vegamovies9")
     object AllMoviesHub : Screen("allmovieshub")
     object VegaMoviez : Screen("vegamoviez")
