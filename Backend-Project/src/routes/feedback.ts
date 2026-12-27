@@ -3,7 +3,11 @@ import { resolveSmtpConfig, sendSmtpEmail } from "../services/smtpClient";
 
 export const feedbackRouter = new Hono();
 
-const SUPPORT_EMAIL = "support_sumanmovies@sumanonline.com";
+function resolveRecipientEmail(env: Record<string, unknown>): string {
+  const fromEnv = typeof env.ADMIN_MAIL_ID === "string" ? env.ADMIN_MAIL_ID.trim() : "";
+  if (!fromEnv) return "";
+  return fromEnv.split(",").map((s) => s.trim()).find((s) => s.includes("@")) || "";
+}
 
 function escapeHtml(raw: string): string {
   return raw
@@ -160,16 +164,23 @@ feedbackRouter.post("/", async (c) => {
 </body>
 </html>`.trim();
 
-  const emailPromise = smtpConfig
+  const recipientEmail = resolveRecipientEmail(env);
+
+  const emailPromise = smtpConfig && recipientEmail
     ? sendSmtpEmail(smtpConfig, {
-        to: SUPPORT_EMAIL,
+        to: recipientEmail,
         subject,
         text: textLines.join("\n"),
         html,
       })
         .then(() => ({ sent: true, error: null as string | null }))
         .catch((err: any) => ({ sent: false, error: err?.message || "Failed to send SMTP email" }))
-    : Promise.resolve({ sent: false, error: "SMTP is not configured on the backend" });
+    : Promise.resolve({
+        sent: false,
+        error: !smtpConfig
+          ? "SMTP is not configured on the backend"
+          : "ADMIN_MAIL_ID is not configured on the backend",
+      });
 
   const telegramPromise = sendFeedbackTelegramAlert(env, tgLines.join("\n"));
 
@@ -179,7 +190,7 @@ feedbackRouter.post("/", async (c) => {
   return c.json(
     {
       ok,
-      deliveredTo: emailResult.sent ? SUPPORT_EMAIL : null,
+      deliveredTo: emailResult.sent ? recipientEmail : null,
       emailSent: emailResult.sent,
       emailError: emailResult.error,
       telegramSent: telegramResult.sent,
