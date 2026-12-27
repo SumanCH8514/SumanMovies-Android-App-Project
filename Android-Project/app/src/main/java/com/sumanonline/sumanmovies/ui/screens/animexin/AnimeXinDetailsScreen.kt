@@ -111,20 +111,28 @@ private fun AnimeXinContent(
     val episodes = show.episodes
     var expanded by rememberSaveable(media.id) { mutableStateOf(false) }
     var selected by rememberSaveable(media.id) { mutableIntStateOf(show.initialEpisode ?: 1) }
-    var descendingPages by rememberSaveable(media.id) { mutableStateOf(arrayListOf<Int>()) }
+    var descendingAll by rememberSaveable(media.id) { mutableStateOf(false) }
+    var episodeQuery by rememberSaveable(media.id) { mutableStateOf("") }
     val previews = remember(show) { mutableStateMapOf<Int, AnimeXinEpisodePreview>() }
     var listMode by rememberSaveable(media.id) { mutableStateOf(false) }
     var download by rememberSaveable(media.id) { mutableStateOf<Int?>(null) }
-    val groups = remember(episodes) { episodes.chunked(30) }
+    val sortedEpisodes = remember(episodes, descendingAll) {
+        if (descendingAll) episodes.asReversed() else episodes
+    }
+    val groups = remember(sortedEpisodes) { sortedEpisodes.chunked(50) }
     var page by rememberSaveable(media.id) {
         mutableIntStateOf(groups.indexOfFirst { selected in it }.coerceAtLeast(0))
     }
-    val reverse = page in descendingPages
-    val current = remember(groups, page, reverse) {
-        orderedEpisodeRange(groups, page, reverse)
+    val filteredBySearch = remember(episodes, episodeQuery) {
+        val q = episodeQuery.trim()
+        if (q.isBlank()) null
+        else episodes.filter { it.toString().contains(q) }
+    }
+    val current = remember(groups, page, filteredBySearch) {
+        filteredBySearch ?: groups.getOrNull(page) ?: groups.firstOrNull().orEmpty()
     }
     LaunchedEffect(episodes) {
-        if (selected !in episodes) selected = show.initialEpisode ?: 1
+        if (selected !in episodes) selected = show.initialEpisode ?: episodes.firstOrNull() ?: 1
         if (page !in groups.indices) page = 0
     }
     val playNumber = selected.takeIf { it in episodes }
@@ -141,7 +149,6 @@ private fun AnimeXinContent(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Optional artwork must never block the provider details or playback.
         }
     }
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
@@ -162,7 +169,6 @@ private fun AnimeXinContent(
     ) {
         item {
             Box {
-                // Keep provider artwork behind the optional TMDB layer during loading and errors.
                 Box(Modifier.fillMaxWidth().height(290.dp).background(CardDark)) {
                     val original = media.backdropUrl?.takeIf { it.isNotBlank() } ?: media.posterUrl
                     AsyncImage(
@@ -253,13 +259,14 @@ private fun AnimeXinContent(
                     Text(appText(R.string.action_episodes) + "  ·  " + episodes.size, color = TextPrimary,
                         fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     IconButton(onClick = {
-                        descendingPages = ArrayList(descendingPages).apply {
-                            if (reverse) remove(page) else add(page)
-                        }
+                        descendingAll = !descendingAll
+                        page = 0
                     }) {
-                        Icon(if (reverse) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                            if (reverse) "Sort this range ascending" else "Sort this range descending",
-                            tint = if (reverse) accent else TextSecondary)
+                        Icon(
+                            if (descendingAll) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                            if (descendingAll) "Showing newest first" else "Showing oldest first",
+                            tint = if (descendingAll) accent else TextSecondary
+                        )
                     }
                     IconButton(onClick = { listMode = !listMode }) {
                         Icon(if (listMode) Icons.Default.GridView else Icons.Default.List,
@@ -267,7 +274,42 @@ private fun AnimeXinContent(
                     }
                 }
             }
-            if (groups.size > 1) item {
+            if (episodes.size > 30) item {
+                Row(
+                    inset
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CardDark)
+                        .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Search, null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (episodeQuery.isBlank()) {
+                            Text("Jump to episode (e.g. 250)...", color = TextSecondary.copy(alpha = 0.7f), fontSize = 13.sp)
+                        }
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = episodeQuery,
+                            onValueChange = { raw -> episodeQuery = raw.filter { it.isDigit() }.take(5) },
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary, fontSize = 13.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (episodeQuery.isNotBlank()) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Clear",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(18.dp).clickable { episodeQuery = "" }
+                        )
+                    }
+                }
+            }
+            if (groups.size > 1 && filteredBySearch == null) item {
                 val ranges = androidx.compose.foundation.lazy.rememberLazyListState()
                 LaunchedEffect(page) { ranges.scrollToItem(page.coerceIn(groups.indices)) }
                 LazyRow(state = ranges, contentPadding = PaddingValues(horizontal = 16.dp),
@@ -283,14 +325,12 @@ private fun AnimeXinContent(
                 items(current, key = { "episode-$it" }) { number ->
                     LaunchedEffect(show, number) {
                         if (number !in previews) {
-                            // Skip rows that pass by during a fling.
                             kotlinx.coroutines.delay(180)
                             try {
                                 repository.getAnimeXinEpisodePreview(show, number)?.let { previews[number] = it }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                // Keep the catalog metadata and working playback controls.
                             }
                         }
                     }
@@ -408,8 +448,30 @@ private fun AnimeXinEpisodeRow(
         Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, color = if (active) accent else TextPrimary, fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!preview?.releaseDate.isNullOrBlank() || !preview?.subStatus.isNullOrBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    preview?.subStatus?.takeIf { it.isNotBlank() }?.let { badge ->
+                        Text(
+                            text = badge.uppercase(),
+                            color = accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(accent.copy(alpha = 0.14f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                    preview?.releaseDate?.takeIf { it.isNotBlank() }?.let { date ->
+                        Text(date, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             Text(description, color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp,
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onDownload) {
             Icon(Icons.Default.Download, appText(R.string.action_download) + " · $number", tint = TextPrimary)

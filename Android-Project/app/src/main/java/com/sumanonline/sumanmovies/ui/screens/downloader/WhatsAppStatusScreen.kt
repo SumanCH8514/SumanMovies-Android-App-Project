@@ -1,5 +1,7 @@
 package com.sumanonline.sumanmovies.ui.screens.downloader
 
+import com.sumanonline.sumanmovies.ui.components.FullScreenOverlay
+import com.sumanonline.sumanmovies.ui.theme.LocalThemeIsDark
 import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
@@ -23,17 +25,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -130,7 +131,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import coil.compose.AsyncImage
@@ -834,21 +834,8 @@ private fun WaStatusPreviewDialog(
     onShare: (WaStatusItem) -> Unit,
     onDelete: (WaStatusItem) -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        val view = LocalView.current
-        DisposableEffect(view) {
-            val window = (view.parent as? DialogWindowProvider)?.window
-            if (window != null) {
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
-                }
-            }
-            onDispose { }
-        }
+    CompositionLocalProvider(LocalThemeIsDark provides true) {
+        FullScreenOverlay(onDismiss = onDismiss) {
         val pager = rememberPagerState(initialPage = initialPage) { statuses.size }
         val index = pager.currentPage.coerceIn(statuses.indices)
         val item = statuses[index]
@@ -868,6 +855,8 @@ private fun WaStatusPreviewDialog(
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val compact = maxHeight < 490.dp
             val short = maxHeight < 360.dp
+            val medium = maxHeight < 680.dp
+            val bottomButtonMargin = with(LocalDensity.current) { 10.toDp().coerceAtLeast(10.dp) }
             key(item.key, item.lastModified) {
                 StatusArtwork(item, Modifier.fillMaxSize().blur(32.dp), backdrop = true)
             }
@@ -917,7 +906,6 @@ private fun WaStatusPreviewDialog(
                         }
                     }
                 }
-                // Window the segments so even a large folder keeps legible progress markers.
                 val segments = minOf(count, 24)
                 val first = (index - segments / 2).coerceIn(0, count - segments)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 2.dp else 7.dp),
@@ -953,9 +941,22 @@ private fun WaStatusPreviewDialog(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp,
-                    top = if (compact) 6.dp else 40.dp, bottom = if (compact) 4.dp else 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = when {
+                                short -> 6.dp
+                                compact -> 10.dp
+                                medium -> 18.dp
+                                else -> 24.dp
+                            },
+                            bottom = bottomButtonMargin
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     val saved = savedTab || item.isSaved
                     val saving = savingKey == item.key
                     Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
@@ -981,25 +982,26 @@ private fun WaStatusPreviewDialog(
                 }
             }
         }
-        if (confirmDelete || details) {
-            AlertDialog(
-                onDismissRequest = { confirmDelete = false; details = false },
-                title = { Text(if (confirmDelete) "Delete saved status?" else appText(R.string.action_details)) },
-                text = { Text(if (confirmDelete) item.name else "${item.name}\n$timestamp" +
-                    if (item.durationMs > 0) "\n${android.text.format.DateUtils.formatElapsedTime(item.durationMs / 1000)}" else "") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (confirmDelete) onDelete(item)
-                        confirmDelete = false
-                        details = false
-                    }) { Text(appText(if (confirmDelete) R.string.action_delete else R.string.ap_close)) }
-                },
-                dismissButton = {
-                    if (confirmDelete) TextButton(onClick = { confirmDelete = false }) {
-                        Text(appText(R.string.action_cancel))
+            if (confirmDelete || details) {
+                AlertDialog(
+                    onDismissRequest = { confirmDelete = false; details = false },
+                    title = { Text(if (confirmDelete) "Delete saved status?" else appText(R.string.action_details)) },
+                    text = { Text(if (confirmDelete) item.name else "${item.name}\n$timestamp" +
+                        if (item.durationMs > 0) "\n${android.text.format.DateUtils.formatElapsedTime(item.durationMs / 1000)}" else "") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            if (confirmDelete) onDelete(item)
+                            confirmDelete = false
+                            details = false
+                        }) { Text(appText(if (confirmDelete) R.string.action_delete else R.string.ap_close)) }
+                    },
+                    dismissButton = {
+                        if (confirmDelete) TextButton(onClick = { confirmDelete = false }) {
+                            Text(appText(R.string.action_cancel))
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }
@@ -1078,7 +1080,6 @@ private fun StatusArtwork(
     val request = remember(model, item.lastModified, backdrop) {
         coil.request.ImageRequest.Builder(context).data(model).apply {
             if (backdrop) {
-                // A tiny filtered image also softens the backdrop before Android 12.
                 size(14, 28)
                 precision(coil.size.Precision.EXACT)
             }
@@ -1277,7 +1278,6 @@ private fun loadRecentStatuses(
     return true to items
 }
 
-// Publish only complete files so failed copies do not appear as saved statuses.
 private fun writeStatusFile(dir: File, name: String, write: (FileOutputStream) -> Unit): File {
     require(name.isNotBlank() && File(name).name == name && name != "." && name != "..")
     val pending = File.createTempFile(".status-", ".tmp", dir)

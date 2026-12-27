@@ -10,7 +10,9 @@ data class AnimeXinEpisodePreview(
     val url: String,
     val title: String? = null,
     val description: String? = null,
-    val thumbnail: String? = null
+    val thumbnail: String? = null,
+    val releaseDate: String? = null,
+    val subStatus: String? = null
 )
 
 data class AnimeXinDetails(
@@ -44,7 +46,6 @@ internal object AnimeXinParser {
         }
     }
 
-    // Restrict links to the episode list so recommendations cannot become episodes.
     fun episodeLinks(doc: Document): Map<Int, AnimeXinEpisodePreview> {
         val containers = doc.select(".eplister, #episodelist, .episodelist, .episode-list, .epl")
         val anchors = if (containers.isEmpty()) doc.select("a[href*=-episode-]") else containers.select("a[href]")
@@ -54,16 +55,25 @@ internal object AnimeXinParser {
             val url = a.absUrl("href")
             if (containers.isEmpty() && !url.contains("/$slug-episode-", ignoreCase = true)) continue
             if (!url.startsWith("https://") && !url.startsWith("http://")) continue
-            val number = episodeNumber(url) ?: continue
-            if (number <= 0 || number in links) continue
             val row = a.closest("li") ?: a
+            val number = row.selectFirst(".epl-num")?.text()?.trim()
+                ?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() }
+                ?: episodeNumber(url)
+                ?: continue
+            if (number <= 0 || number in links) continue
             val image = row.selectFirst("img")
+            val rawTitle = row.selectFirst(".epl-title, .episode-title, .title, h3")?.text()?.trim()?.ifBlank { null }
+                ?: a.attr("title").trim().ifBlank { null }
+                ?: a.ownText().trim().takeIf { it.isNotBlank() && it.toIntOrNull() == null }
+            val releaseDate = row.selectFirst(".epl-date, .episode-date, .date")?.text()?.trim()?.ifBlank { null }
+            val subStatus = row.selectFirst(".epl-sub .status, .epl-sub, .sub")?.text()?.trim()?.ifBlank { null }
             links[number] = AnimeXinEpisodePreview(
                 url = url,
-                title = row.selectFirst(".epl-title, .episode-title, .title, h3")?.text()?.ifBlank { null }
-                    ?: a.attr("title").ifBlank { null } ?: a.ownText().takeIf { it.isNotBlank() && it.toIntOrNull() == null },
+                title = rawTitle,
                 description = row.selectFirst(".description, .desc, .synopsis, [itemprop=description]")?.text()?.ifBlank { null },
-                thumbnail = image?.absUrl("data-src")?.ifBlank { null } ?: image?.absUrl("src")?.ifBlank { null }
+                thumbnail = image?.absUrl("data-src")?.ifBlank { null } ?: image?.absUrl("src")?.ifBlank { null },
+                releaseDate = releaseDate,
+                subStatus = subStatus
             )
         }
         return links

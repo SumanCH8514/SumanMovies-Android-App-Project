@@ -293,7 +293,8 @@ telegramRouter.post("/webhook", async (c) => {
         "<b>Commands:</b>",
         "/status — Live health summary of all providers",
         "/domains — List all active provider domains",
-        "/set <code>&lt;Provider&gt; &lt;url&gt;</code> — Update a domain",
+        "/set <code>&lt;Provider&gt; &lt;url&gt;</code> — Add or update a domain",
+        "/update <code>&lt;Provider&gt; &lt;url&gt;</code> — Update an existing domain",
         "/delete <code>&lt;Provider&gt;</code> — Remove a domain from backend",
         "/reset <code>&lt;Provider&gt;</code> — Restore or revert to env.PROVIDERS",
       ].join("\n")
@@ -345,6 +346,41 @@ telegramRouter.post("/webhook", async (c) => {
       lines.push(`• <b>${escapeHtml(name)}</b>${tag}: <code>${escapeHtml(providers[name])}</code>`);
     }
     await sendReply(botToken, chatId, lines.join("\n"));
+    return c.json({ ok: true });
+  }
+
+  if (command === "/update") {
+    if (parts.length < 3) {
+      await sendReply(
+        botToken,
+        chatId,
+        "Usage: <code>/update &lt;Provider&gt; &lt;https://new-domain.com/&gt;</code>\nExample: <code>/update 4KHDHub 4khdhub.lol</code>"
+      );
+      return c.json({ ok: true });
+    }
+    const providerArg = parts[1];
+    const urlArg = parts[2];
+    const { providers } = await getEffectiveProviderDomains(env);
+    const canonicalName = resolveCanonicalProviderName(providerArg, providers);
+    const previousUrl = providers[canonicalName];
+    if (!previousUrl) {
+      await sendReply(
+        botToken,
+        chatId,
+        `❌ Provider <b>${escapeHtml(providerArg)}</b> was not found.\nUse <code>/domains</code> to see exact names, or <code>/set</code> to add a new provider.`
+      );
+      return c.json({ ok: true });
+    }
+    const result = await setDomainOverride(env, canonicalName, urlArg);
+    if (!result.ok) {
+      await sendReply(botToken, chatId, `❌ ${escapeHtml(result.error || "Failed to update domain.")}`);
+      return c.json({ ok: true });
+    }
+    await sendReply(
+      botToken,
+      chatId,
+      `✅ Updated <b>${escapeHtml(result.provider || canonicalName)}</b>\nPrevious: <code>${escapeHtml(previousUrl)}</code>\nNew domain: <code>${escapeHtml(result.url || urlArg)}</code>\nActive immediately for the Android app.\n\nVerify live: <a href="${DOMAINS_API_URL}">${DOMAINS_API_URL}</a>`
+    );
     return c.json({ ok: true });
   }
 

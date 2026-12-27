@@ -6,23 +6,42 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import com.sumanonline.sumanmovies.ui.theme.setAppearanceContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -189,21 +208,62 @@ class MainActivity : ComponentActivity() {
                     CinematicSplashScreen(onFinished = { showCinematicSplash = false })
                 } else {
                     val settingsState by settingsViewModel.uiState.collectAsState()
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    var checkedNotificationsThisLaunch by rememberSaveable { mutableStateOf(false) }
+                    var showNotificationDialog by remember { mutableStateOf(false) }
+                    var openSettingsForNotification by remember { mutableStateOf(false) }
                     val notificationPermissionLauncher = rememberLauncherForActivityResult(
                         contract = ActivityResultContracts.RequestPermission()
-                    ) { }
+                    ) { granted ->
+                        if (granted && !NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                            openSettingsForNotification = true
+                            showNotificationDialog = true
+                        }
+                    }
+                    DisposableEffect(lifecycleOwner) {
+                        val observer = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME &&
+                                showNotificationDialog &&
+                                areAppNotificationsAllowed(this@MainActivity)
+                            ) {
+                                showNotificationDialog = false
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(observer)
+                        onDispose {
+                            lifecycleOwner.lifecycle.removeObserver(observer)
+                        }
+                    }
                     LaunchedEffect(Unit) {
                         settingsViewModel.checkForUpdatesSilentlyOnLaunch(this@MainActivity)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val appPrefs = getSharedPreferences("sumanmovies_app_flags", Context.MODE_PRIVATE)
-                            val alreadyAsked = appPrefs.getBoolean("notification_permission_asked", false)
-                            val alreadyGranted = ContextCompat.checkSelfPermission(
-                                this@MainActivity,
-                                Manifest.permission.POST_NOTIFICATIONS
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (!alreadyAsked && !alreadyGranted) {
-                                appPrefs.edit().putBoolean("notification_permission_asked", true).apply()
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (!checkedNotificationsThisLaunch) {
+                            checkedNotificationsThisLaunch = true
+                            if (!areAppNotificationsAllowed(this@MainActivity)) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val appPrefs = getSharedPreferences("sumanmovies_app_flags", Context.MODE_PRIVATE)
+                                    val alreadyAsked = appPrefs.getBoolean("notification_permission_asked", false)
+                                    val hasRuntimePermission = ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    )
+                                    if (!hasRuntimePermission && !alreadyAsked) {
+                                        appPrefs.edit().putBoolean("notification_permission_asked", true).apply()
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else if (!hasRuntimePermission && shouldShowRationale) {
+                                        openSettingsForNotification = false
+                                        showNotificationDialog = true
+                                    } else {
+                                        openSettingsForNotification = true
+                                        showNotificationDialog = true
+                                    }
+                                } else {
+                                    openSettingsForNotification = true
+                                    showNotificationDialog = true
+                                }
                             }
                         }
                     }
@@ -359,6 +419,50 @@ class MainActivity : ComponentActivity() {
                         externalAudioRequest = pendingExternalAudio,
                         onExternalAudioHandled = { pendingExternalAudio = null }
                     )
+                    if (showNotificationDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showNotificationDialog = false },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            title = {
+                                Text(text = "Enable Notifications")
+                            },
+                            text = {
+                                Text(
+                                    text = "Notifications are currently turned off. Allow them to get download progress, new episode alerts, and app update notifications.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showNotificationDialog = false
+                                        if (!openSettingsForNotification && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            openAppNotificationSettings(this@MainActivity)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                ) {
+                                    Text(text = if (openSettingsForNotification) "Open Settings" else "Allow")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showNotificationDialog = false }) {
+                                    Text(text = "Not now")
+                                }
+                            }
+                        )
+                    }
                     if (settingsState.showUpdateDialog && settingsState.updateInfo != null) {
                         com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog(
                             info = settingsState.updateInfo!!,
@@ -462,6 +566,41 @@ class MainActivity : ComponentActivity() {
 
             if (!resolvedId.isNullOrBlank()) {
                 pendingShareTarget = resolvedType to resolvedId
+            }
+        }
+    }
+
+    private fun areAppNotificationsAllowed(context: Context): Boolean {
+        val managerEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (!managerEnabled) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
+    private fun openAppNotificationSettings(context: Context) {
+        val notificationIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+        }
+        runCatching {
+            context.startActivity(notificationIntent)
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                )
             }
         }
     }
