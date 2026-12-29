@@ -99,6 +99,12 @@ import com.sumanonline.sumanmovies.ui.screens.hentaimama.HentaiMamaViewModel
 import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyScreen
 import com.sumanonline.sumanmovies.ui.screens.mmsbunny.MMSBunnyViewModel
+import com.sumanonline.sumanmovies.ui.screens.baetoon.BaeToonDetailsScreen
+import com.sumanonline.sumanmovies.ui.screens.baetoon.BaeToonReaderScreen
+import com.sumanonline.sumanmovies.ui.screens.baetoon.BaeToonScreen
+import com.sumanonline.sumanmovies.ui.screens.baetoon.BaeToonViewModel
+import com.sumanonline.sumanmovies.ui.screens.mangadex.MangaDexViewModel
+import com.sumanonline.sumanmovies.ui.screens.comicland.ComicLandViewModel
 import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroScreen
 import com.sumanonline.sumanmovies.ui.screens.kantotero.KantoteroViewModel
 import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaScreen
@@ -126,6 +132,8 @@ import com.sumanonline.sumanmovies.ui.screens.seasons.SeasonsEpisodesViewModel
 import com.sumanonline.sumanmovies.ui.screens.settings.SettingsScreen
 import com.sumanonline.sumanmovies.ui.screens.settings.SettingsViewModel
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.sp
+import com.sumanonline.sumanmovies.ui.theme.contrastInk
 
 private val rootTabRoutes = bottomTabs.map { it.route }
 
@@ -478,6 +486,16 @@ fun AppNavigation(
                         onMediaClick = { item ->
                             navController.navigate(Screen.Details.createRoute(item.id, item.mediaType.name))
                         },
+                        onMangaClick = { manga ->
+                            val route = when (manga.provider) {
+                                "mangadex" -> Screen.MangaDexDetails.createRoute(manga.seriesSlugPath)
+                                "comicland" -> Screen.ComicLandDetails.createRoute(manga.seriesSlugPath)
+                                else -> Screen.BaeToonDetails.createRoute(manga.seriesSlugPath)
+                            }
+                            navController.navigate(route) {
+                                launchSingleTop = true
+                            }
+                        },
                         onPlayDownload = { item, stream, savedSeason, savedEpisode ->
                             val fmtUpper = stream.format.trim().uppercase()
                             val urlLower = stream.url.lowercase()
@@ -750,12 +768,60 @@ fun AppNavigation(
                 }
 
                 composable(Screen.About.route) {
+                    val settingsState by settingsViewModel.uiState.collectAsState()
+                    val aboutAccent = com.sumanonline.sumanmovies.ui.theme.LocalAppAccent.current.adaptive
                     AboutProjectScreen(
                         onBack = { navController.popBackStack() },
+                        isCheckingForUpdates = settingsState.isCheckingForUpdates,
                         onCheckForUpdates = {
-                            settingsViewModel.checkForUpdates()
+                            if (!settingsState.isCheckingForUpdates) {
+                                settingsViewModel.checkForUpdates(com.sumanonline.sumanmovies.BuildConfig.VERSION_NAME)
+                            }
                         }
                     )
+                    if (settingsState.showUpdateDialog && settingsState.updateInfo != null) {
+                        com.sumanonline.sumanmovies.ui.components.UpdateAvailableDialog(
+                            info = settingsState.updateInfo!!,
+                            accent = aboutAccent,
+                            onDismiss = { settingsViewModel.dismissUpdateDialog() },
+                            onDownloadNow = { settingsViewModel.startUpdateDownload(context) },
+                            downloadProgress = settingsState.updateDownloadProgress,
+                            onPauseResume = { settingsViewModel.togglePauseResumeUpdateDownload() },
+                            onInstallNow = { settingsViewModel.installDownloadedUpdate(context) }
+                        )
+                    }
+                    if (settingsState.showUpToDateDialog) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { settingsViewModel.dismissUpdateDialog() },
+                            containerColor = com.sumanonline.sumanmovies.ui.theme.SurfaceDark,
+                            title = {
+                                androidx.compose.material3.Text(
+                                    text = "You're up to date",
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = com.sumanonline.sumanmovies.ui.theme.TextPrimary
+                                )
+                            },
+                            text = {
+                                androidx.compose.material3.Text(
+                                    text = "SumanMovies v${com.sumanonline.sumanmovies.BuildConfig.VERSION_NAME} is the latest version available on GitHub.",
+                                    color = com.sumanonline.sumanmovies.ui.theme.TextSecondary,
+                                    fontSize = 13.5.sp
+                                )
+                            },
+                            confirmButton = {
+                                androidx.compose.material3.Button(
+                                    onClick = { settingsViewModel.dismissUpdateDialog() },
+                                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                        containerColor = aboutAccent,
+                                        contentColor = aboutAccent.contrastInk
+                                    )
+                                ) {
+                                    androidx.compose.material3.Text("OK", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                }
+                            }
+                        )
+                    }
                 }
 
                 composable(Screen.UserGuide.route) {
@@ -1118,6 +1184,409 @@ fun AppNavigation(
                     )
                 }
 
+                composable(Screen.ComicLand.route) { backStackEntry ->
+                    val clVm = androidx.lifecycle.viewmodel.compose.viewModel<ComicLandViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    BaeToonScreen(
+                        viewModel = clVm,
+                        onBack = { navController.popBackStack() },
+                        onSeriesClick = { slugPath ->
+                            navController.navigate(Screen.ComicLandDetails.createRoute(slugPath)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onResumeChapter = { entry ->
+                            navController.navigate(
+                                Screen.ComicLandReader.createRoute(
+                                    chapterId = entry.lastChapterId,
+                                    seriesSlugPath = entry.seriesSlugPath,
+                                    seriesTitle = entry.title,
+                                    coverUrl = entry.coverUrl,
+                                    label = entry.lastChapterLabel
+                                )
+                            ) {
+                                launchSingleTop = true
+                            }
+                        },
+                        providerLabel = "ComicLand",
+                        providerSubtitle = "SumanMovies · Manhwa, manga & webtoons"
+                    )
+                }
+
+                composable(
+                    route = Screen.ComicLandDetails.route,
+                    arguments = listOf(navArgument("slugPath") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val rawSlug = backStackEntry.arguments?.getString("slugPath").orEmpty()
+                    val slugPath = try {
+                        java.net.URLDecoder.decode(rawSlug, "UTF-8")
+                    } catch (_: Exception) {
+                        rawSlug
+                    }
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.ComicLand.route) }.getOrNull()
+                    }
+                    val clVm = androidx.lifecycle.viewmodel.compose.viewModel<ComicLandViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonDetailsScreen(
+                        slugPath = slugPath,
+                        viewModel = clVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenChapter = { chapterId, seriesSlug, title, cover, label ->
+                            navController.navigate(
+                                Screen.ComicLandReader.createRoute(
+                                    chapterId = chapterId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = label
+                                )
+                            )
+                        },
+                        onGenreClick = { genre ->
+                            clVm.selectGenre(genre)
+                            navController.popBackStack(Screen.ComicLand.route, inclusive = false)
+                        },
+                        providerLabel = "ComicLand"
+                    )
+                }
+
+                composable(
+                    route = Screen.ComicLandReader.route,
+                    arguments = listOf(
+                        navArgument("chapterId") { type = NavType.StringType },
+                        navArgument("series") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("title") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("cover") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("label") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
+                ) { backStackEntry ->
+                    val dec: (String?) -> String = { raw ->
+                        if (raw.isNullOrBlank()) ""
+                        else try {
+                            java.net.URLDecoder.decode(raw, "UTF-8")
+                        } catch (_: Exception) {
+                            raw
+                        }
+                    }
+                    val chapterId = dec(backStackEntry.arguments?.getString("chapterId"))
+                    val seriesSlug = dec(backStackEntry.arguments?.getString("series"))
+                    val title = dec(backStackEntry.arguments?.getString("title"))
+                    val cover = dec(backStackEntry.arguments?.getString("cover")).takeIf { it.isNotBlank() }
+                    val label = dec(backStackEntry.arguments?.getString("label"))
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.ComicLand.route) }.getOrNull()
+                    }
+                    val clVm = androidx.lifecycle.viewmodel.compose.viewModel<ComicLandViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonReaderScreen(
+                        chapterId = chapterId,
+                        seriesSlugPath = seriesSlug,
+                        seriesTitle = title,
+                        coverUrl = cover,
+                        chapterLabel = label,
+                        viewModel = clVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenAdjacentChapter = { nextUrlOrId ->
+                            navController.navigate(
+                                Screen.ComicLandReader.createRoute(
+                                    chapterId = nextUrlOrId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = ""
+                                )
+                            ) {
+                                popUpTo(Screen.ComicLandReader.route) { inclusive = true }
+                            }
+                        },
+                        providerLabel = "ComicLand",
+                        domainKey = "ComicLand"
+                    )
+                }
+
+                composable(Screen.MangaDex.route) { backStackEntry ->
+                    val mdVm = androidx.lifecycle.viewmodel.compose.viewModel<MangaDexViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    BaeToonScreen(
+                        viewModel = mdVm,
+                        onBack = { navController.popBackStack() },
+                        onSeriesClick = { slugPath ->
+                            navController.navigate(Screen.MangaDexDetails.createRoute(slugPath)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onResumeChapter = { entry ->
+                            navController.navigate(
+                                Screen.MangaDexReader.createRoute(
+                                    chapterId = entry.lastChapterId,
+                                    seriesSlugPath = entry.seriesSlugPath,
+                                    seriesTitle = entry.title,
+                                    coverUrl = entry.coverUrl,
+                                    label = entry.lastChapterLabel
+                                )
+                            ) {
+                                launchSingleTop = true
+                            }
+                        },
+                        providerLabel = "MangaDex",
+                        providerSubtitle = "SumanMovies · Manga, manhwa & comics"
+                    )
+                }
+
+                composable(
+                    route = Screen.MangaDexDetails.route,
+                    arguments = listOf(navArgument("slugPath") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val rawSlug = backStackEntry.arguments?.getString("slugPath").orEmpty()
+                    val slugPath = try {
+                        java.net.URLDecoder.decode(rawSlug, "UTF-8")
+                    } catch (_: Exception) {
+                        rawSlug
+                    }
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.MangaDex.route) }.getOrNull()
+                    }
+                    val mdVm = androidx.lifecycle.viewmodel.compose.viewModel<MangaDexViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonDetailsScreen(
+                        slugPath = slugPath,
+                        viewModel = mdVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenChapter = { chapterId, seriesSlug, title, cover, label ->
+                            navController.navigate(
+                                Screen.MangaDexReader.createRoute(
+                                    chapterId = chapterId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = label
+                                )
+                            )
+                        },
+                        onGenreClick = { genre ->
+                            mdVm.selectGenre(genre)
+                            navController.popBackStack(Screen.MangaDex.route, inclusive = false)
+                        },
+                        providerLabel = "MangaDex"
+                    )
+                }
+
+                composable(
+                    route = Screen.MangaDexReader.route,
+                    arguments = listOf(
+                        navArgument("chapterId") { type = NavType.StringType },
+                        navArgument("series") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("title") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("cover") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("label") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
+                ) { backStackEntry ->
+                    val dec: (String?) -> String = { raw ->
+                        if (raw.isNullOrBlank()) ""
+                        else try {
+                            java.net.URLDecoder.decode(raw, "UTF-8")
+                        } catch (_: Exception) {
+                            raw
+                        }
+                    }
+                    val chapterId = dec(backStackEntry.arguments?.getString("chapterId"))
+                    val seriesSlug = dec(backStackEntry.arguments?.getString("series"))
+                    val title = dec(backStackEntry.arguments?.getString("title"))
+                    val cover = dec(backStackEntry.arguments?.getString("cover")).takeIf { it.isNotBlank() }
+                    val label = dec(backStackEntry.arguments?.getString("label"))
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.MangaDex.route) }.getOrNull()
+                    }
+                    val mdVm = androidx.lifecycle.viewmodel.compose.viewModel<MangaDexViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonReaderScreen(
+                        chapterId = chapterId,
+                        seriesSlugPath = seriesSlug,
+                        seriesTitle = title,
+                        coverUrl = cover,
+                        chapterLabel = label,
+                        viewModel = mdVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenAdjacentChapter = { nextUrlOrId ->
+                            navController.navigate(
+                                Screen.MangaDexReader.createRoute(
+                                    chapterId = nextUrlOrId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = ""
+                                )
+                            ) {
+                                popUpTo(Screen.MangaDexReader.route) { inclusive = true }
+                            }
+                        },
+                        providerLabel = "MangaDex",
+                        domainKey = "MangaDex"
+                    )
+                }
+
+                composable(Screen.BaeToon.route) { backStackEntry ->
+                    val btVm = androidx.lifecycle.viewmodel.compose.viewModel<BaeToonViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    BaeToonScreen(
+                        viewModel = btVm,
+                        onBack = { navController.popBackStack() },
+                        onSeriesClick = { slugPath ->
+                            navController.navigate(Screen.BaeToonDetails.createRoute(slugPath)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onResumeChapter = { entry ->
+                            navController.navigate(
+                                Screen.BaeToonReader.createRoute(
+                                    chapterId = entry.lastChapterId,
+                                    seriesSlugPath = entry.seriesSlugPath,
+                                    seriesTitle = entry.title,
+                                    coverUrl = entry.coverUrl,
+                                    label = entry.lastChapterLabel
+                                )
+                            ) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.BaeToonDetails.route,
+                    arguments = listOf(navArgument("slugPath") { type = NavType.StringType })
+                ) { backStackEntry ->
+                    val rawSlug = backStackEntry.arguments?.getString("slugPath").orEmpty()
+                    val slugPath = try {
+                        java.net.URLDecoder.decode(rawSlug, "UTF-8")
+                    } catch (_: Exception) {
+                        rawSlug
+                    }
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.BaeToon.route) }.getOrNull()
+                    }
+                    val btVm = androidx.lifecycle.viewmodel.compose.viewModel<BaeToonViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonDetailsScreen(
+                        slugPath = slugPath,
+                        viewModel = btVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenChapter = { chapterId, seriesSlug, title, cover, label ->
+                            navController.navigate(
+                                Screen.BaeToonReader.createRoute(
+                                    chapterId = chapterId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = label
+                                )
+                            )
+                        },
+                        onGenreClick = { genre ->
+                            btVm.selectGenre(genre)
+                            navController.popBackStack(Screen.BaeToon.route, inclusive = false)
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.BaeToonReader.route,
+                    arguments = listOf(
+                        navArgument("chapterId") { type = NavType.StringType },
+                        navArgument("series") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("title") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("cover") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
+                        navArgument("label") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
+                ) { backStackEntry ->
+                    val dec: (String?) -> String = { raw ->
+                        if (raw.isNullOrBlank()) ""
+                        else try {
+                            java.net.URLDecoder.decode(raw, "UTF-8")
+                        } catch (_: Exception) {
+                            raw
+                        }
+                    }
+                    val chapterId = dec(backStackEntry.arguments?.getString("chapterId"))
+                    val seriesSlug = dec(backStackEntry.arguments?.getString("series"))
+                    val title = dec(backStackEntry.arguments?.getString("title"))
+                    val cover = dec(backStackEntry.arguments?.getString("cover")).takeIf { it.isNotBlank() }
+                    val label = dec(backStackEntry.arguments?.getString("label"))
+                    val parentEntry = remember(backStackEntry) {
+                        runCatching { navController.getBackStackEntry(Screen.BaeToon.route) }.getOrNull()
+                    }
+                    val btVm = androidx.lifecycle.viewmodel.compose.viewModel<BaeToonViewModel>(
+                        viewModelStoreOwner = parentEntry ?: backStackEntry
+                    )
+                    BaeToonReaderScreen(
+                        chapterId = chapterId,
+                        seriesSlugPath = seriesSlug,
+                        seriesTitle = title,
+                        coverUrl = cover,
+                        chapterLabel = label,
+                        viewModel = btVm,
+                        onBack = { navController.popBackStack() },
+                        onOpenAdjacentChapter = { nextUrlOrId ->
+                            navController.navigate(
+                                Screen.BaeToonReader.createRoute(
+                                    chapterId = nextUrlOrId,
+                                    seriesSlugPath = seriesSlug,
+                                    seriesTitle = title,
+                                    coverUrl = cover,
+                                    label = ""
+                                )
+                            ) {
+                                popUpTo(Screen.BaeToonReader.route) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
                 composable(Screen.MMSBunny.route) { backStackEntry ->
                     val mbVm = androidx.lifecycle.viewmodel.compose.viewModel<MMSBunnyViewModel>(
                         viewModelStoreOwner = backStackEntry
@@ -1443,6 +1912,9 @@ fun AppNavigation(
                         onNavigateToKantotero = { navController.navigate(Screen.Kantotero.route) },
                         onNavigateToHentaiMama = { navController.navigate(Screen.HentaiMama.route) },
                         onNavigateToMMSBunny = { navController.navigate(Screen.MMSBunny.route) },
+                        onNavigateToBaeToon = { navController.navigate(Screen.BaeToon.route) },
+                        onNavigateToMangaDex = { navController.navigate(Screen.MangaDex.route) },
+                        onNavigateToComicLand = { navController.navigate(Screen.ComicLand.route) },
                         onNavigateToVegaMovies9 = { navController.navigate(Screen.VegaMovies9.route) },
                         onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },

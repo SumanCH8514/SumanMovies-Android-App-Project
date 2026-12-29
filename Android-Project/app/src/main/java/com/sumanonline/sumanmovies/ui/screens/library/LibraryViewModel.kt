@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import com.sumanonline.sumanmovies.data.download.DownloadProgress
 import com.sumanonline.sumanmovies.data.local.entities.DownloadEntity
 import com.sumanonline.sumanmovies.data.local.entities.FavoriteEntity
+import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonBookmark
+import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonReadingStore
 import com.sumanonline.sumanmovies.data.repository.MediaRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ data class LibraryPlaylist(val id: String, val name: String, val titles: List<Me
 data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.FAVORITES,
     val favorites: List<FavoriteEntity> = emptyList(),
+    val mangaBookmarks: List<BaeToonBookmark> = emptyList(),
     val downloads: List<DownloadEntity> = emptyList(),
     val progressMap: Map<String, DownloadProgress> = emptyMap(),
     val playlists: List<LibraryPlaylist> = emptyList(),
@@ -40,6 +43,9 @@ class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
     private val app = SumanMoviesApp.get()
+    private val mangaStore = BaeToonReadingStore(app)
+    private val mangaDexStore = BaeToonReadingStore(app, prefsName = "mangadex_reader_prefs", providerId = "mangadex")
+    private val comicLandStore = BaeToonReadingStore(app, prefsName = "comicland_reader_prefs", providerId = "comicland")
     private val storage = app.getSharedPreferences("library_playlists", android.content.Context.MODE_PRIVATE)
     private val gson = Gson()
     private val writes = Dispatchers.IO.limitedParallelism(1)
@@ -58,6 +64,7 @@ class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
             }
         }
         observeFavorites()
+        refreshMangaBookmarks()
         observeDownloads()
         observeProgress()
         startDownloadSync()
@@ -120,6 +127,21 @@ class LibraryViewModel(private val repository: MediaRepository) : ViewModel() {
 
     fun toggleFavorite(item: MediaItem) {
         viewModelScope.launch { repository.toggleFavorite(item) }
+    }
+
+    fun refreshMangaBookmarks() {
+        val combined = (mangaStore.getBookmarkItems() + mangaDexStore.getBookmarkItems() + comicLandStore.getBookmarkItems())
+            .sortedByDescending { it.savedAt }
+        _uiState.value = _uiState.value.copy(mangaBookmarks = combined)
+    }
+
+    fun removeMangaBookmark(seriesSlugPath: String, provider: String = "baetoon") {
+        when (provider) {
+            "mangadex" -> mangaDexStore.toggleBookmark(seriesSlugPath)
+            "comicland" -> comicLandStore.toggleBookmark(seriesSlugPath)
+            else -> mangaStore.toggleBookmark(seriesSlugPath)
+        }
+        refreshMangaBookmarks()
     }
 
     fun playlistArtwork(item: MediaItem): String? {

@@ -44,6 +44,7 @@ class TrackerRepository(
         "japanjav",
         "kissjav",
         "koreajav",
+        "comicland",
         "xmela",
         "kantotero",
         "hentaimama",

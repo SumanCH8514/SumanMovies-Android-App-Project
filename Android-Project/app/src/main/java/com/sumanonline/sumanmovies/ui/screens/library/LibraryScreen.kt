@@ -53,9 +53,13 @@ fun LibraryScreen(
     onMediaClick: (MediaItem) -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onMangaClick: (com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonBookmark) -> Unit = {},
     onPlayDownload: (MediaItem, StreamSource, Int, Int) -> Unit = { _, _, _, _ -> }
 ) {
     val state by viewModel.uiState.collectAsState()
+    LaunchedEffect(state.selectedTab) {
+        if (state.selectedTab == LibraryTab.FAVORITES) viewModel.refreshMangaBookmarks()
+    }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val accent = LocalAppAccent.current.adaptive
@@ -107,7 +111,7 @@ fun LibraryScreen(
         if (state.selectedTab == LibraryTab.DOWNLOADS) {
             DownloadList(state, query.trim(), downloadsScroll, viewModel, onPlayDownload)
         } else {
-            FavoriteList(state, query.trim(), favoritesScroll, viewModel, onMediaClick) { playlistId = it }
+            FavoriteList(state, query.trim(), favoritesScroll, viewModel, onMediaClick, onMangaClick) { playlistId = it }
         }
     }
 }

@@ -87,6 +87,7 @@ import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 fun AboutProjectScreen(
     onBack: () -> Unit,
     onCheckForUpdates: (() -> Unit)? = null,
+    isCheckingForUpdates: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAppAccent.current.adaptive
@@ -242,25 +243,42 @@ fun AboutProjectScreen(
                         if (onCheckForUpdates != null) {
                             Spacer(modifier = Modifier.height(14.dp))
                             Button(
-                                onClick = onCheckForUpdates,
+                                onClick = { if (!isCheckingForUpdates) onCheckForUpdates() },
+                                enabled = !isCheckingForUpdates,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accent,
-                                    contentColor = accent.contrastInk
+                                    contentColor = accent.contrastInk,
+                                    disabledContainerColor = accent.copy(alpha = 0.65f),
+                                    disabledContentColor = accent.contrastInk
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.SystemUpdate,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Check for Updates",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (isCheckingForUpdates) {
+                                    androidx.compose.material3.CircularProgressIndicator(
+                                        color = accent.contrastInk,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Checking...",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.SystemUpdate,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Check for Updates",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }

@@ -60,6 +60,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudDownload
@@ -140,6 +141,9 @@ fun StreamingProvidersScreen(
     onNavigateToKantotero: (() -> Unit)? = null,
     onNavigateToHentaiMama: (() -> Unit)? = null,
     onNavigateToMMSBunny: (() -> Unit)? = null,
+    onNavigateToBaeToon: (() -> Unit)? = null,
+    onNavigateToMangaDex: (() -> Unit)? = null,
+    onNavigateToComicLand: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToMicroTv: (() -> Unit)? = null,
     onNavigateToYoTurkish: (() -> Unit)? = null,
@@ -238,6 +242,7 @@ fun StreamingProvidersScreen(
             add("Movies")
             add("Web Series")
             add("Anime")
+            add("Manga")
             add("TV")
             add("K-Drama")
             if (showExplicitContent) add("18+")
@@ -413,6 +418,26 @@ fun StreamingProvidersScreen(
                         onAction = { onNavigateToYoTurkish?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
+                        id = "baetoon",
+                        name = "BaeToon",
+                        subtitle = "Korean Manhwa & Webtoons · HD WebP Reader",
+                        tagBadge = "MANGA",
+                        icon = Icons.Default.AutoStories,
+                        categories = setOf("Manga"),
+                        searchKeywords = "baetoon manga manhwa webtoon comic reader chapters webp",
+                        onAction = { onNavigateToBaeToon?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
+                        id = "mangadex",
+                        name = "MangaDex",
+                        subtitle = "Manga, Manhwa & Comics · Official HD API",
+                        tagBadge = "MANGA",
+                        icon = Icons.Default.AutoStories,
+                        categories = setOf("Manga"),
+                        searchKeywords = "mangadex manga manhwa manhua comic reader chapters english",
+                        onAction = { onNavigateToMangaDex?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
                         id = "iptv",
                         name = "IpTV",
                         subtitle = "500+ HD channels · Sports & news",
@@ -515,6 +540,19 @@ fun StreamingProvidersScreen(
                         searchKeywords = "mmsbunny 18+ explicit mp4 models exclusive verified categories tags",
                         isExplicit = true,
                         onAction = { onNavigateToMMSBunny?.invoke() ?: onNavigateToPlay4U() }
+                    )
+                )
+                add(
+                    ProviderInfo(
+                        id = "comicland",
+                        name = "ComicLand",
+                        subtitle = "Manhwa, Manga & Webtoons · HD WebP Reader",
+                        tagBadge = "18+",
+                        icon = Icons.Default.AutoStories,
+                        categories = setOf("Manga", "18+"),
+                        searchKeywords = "comicland 18+ explicit manga manhwa webtoon comic reader chapters webp",
+                        isExplicit = true,
+                        onAction = { onNavigateToComicLand?.invoke() ?: onNavigateToPlay4U() }
                     )
                 )
             }

@@ -66,6 +66,69 @@ sealed class Screen(val route: String) {
         fun createRoute(mediaId: String) =
             "hentaimama_details/${java.net.URLEncoder.encode(mediaId, "UTF-8")}"
     }
+    object BaeToon : Screen("baetoon")
+    object BaeToonDetails : Screen("baetoon_details/{slugPath}") {
+        fun createRoute(slugPath: String) =
+            "baetoon_details/${java.net.URLEncoder.encode(slugPath, "UTF-8")}"
+    }
+    object BaeToonReader : Screen("baetoon_reader/{chapterId}?series={series}&title={title}&cover={cover}&label={label}") {
+        fun createRoute(
+            chapterId: String,
+            seriesSlugPath: String = "",
+            seriesTitle: String = "",
+            coverUrl: String? = null,
+            label: String = ""
+        ): String {
+            val encCh = java.net.URLEncoder.encode(chapterId, "UTF-8")
+            val encSeries = java.net.URLEncoder.encode(seriesSlugPath, "UTF-8")
+            val encTitle = java.net.URLEncoder.encode(seriesTitle, "UTF-8")
+            val encCover = java.net.URLEncoder.encode(coverUrl.orEmpty(), "UTF-8")
+            val encLabel = java.net.URLEncoder.encode(label, "UTF-8")
+            return "baetoon_reader/$encCh?series=$encSeries&title=$encTitle&cover=$encCover&label=$encLabel"
+        }
+    }
+    object MangaDex : Screen("mangadex")
+    object MangaDexDetails : Screen("mangadex_details/{slugPath}") {
+        fun createRoute(slugPath: String) =
+            "mangadex_details/${java.net.URLEncoder.encode(slugPath, "UTF-8")}"
+    }
+    object MangaDexReader : Screen("mangadex_reader/{chapterId}?series={series}&title={title}&cover={cover}&label={label}") {
+        fun createRoute(
+            chapterId: String,
+            seriesSlugPath: String = "",
+            seriesTitle: String = "",
+            coverUrl: String? = null,
+            label: String = ""
+        ): String {
+            val encCh = java.net.URLEncoder.encode(chapterId, "UTF-8")
+            val encSeries = java.net.URLEncoder.encode(seriesSlugPath, "UTF-8")
+            val encTitle = java.net.URLEncoder.encode(seriesTitle, "UTF-8")
+            val encCover = java.net.URLEncoder.encode(coverUrl.orEmpty(), "UTF-8")
+            val encLabel = java.net.URLEncoder.encode(label, "UTF-8")
+            return "mangadex_reader/$encCh?series=$encSeries&title=$encTitle&cover=$encCover&label=$encLabel"
+        }
+    }
+    object ComicLand : Screen("comicland")
+    object ComicLandDetails : Screen("comicland_details/{slugPath}") {
+        fun createRoute(slugPath: String) =
+            "comicland_details/${java.net.URLEncoder.encode(slugPath, "UTF-8")}"
+    }
+    object ComicLandReader : Screen("comicland_reader/{chapterId}?series={series}&title={title}&cover={cover}&label={label}") {
+        fun createRoute(
+            chapterId: String,
+            seriesSlugPath: String = "",
+            seriesTitle: String = "",
+            coverUrl: String? = null,
+            label: String = ""
+        ): String {
+            val encCh = java.net.URLEncoder.encode(chapterId, "UTF-8")
+            val encSeries = java.net.URLEncoder.encode(seriesSlugPath, "UTF-8")
+            val encTitle = java.net.URLEncoder.encode(seriesTitle, "UTF-8")
+            val encCover = java.net.URLEncoder.encode(coverUrl.orEmpty(), "UTF-8")
+            val encLabel = java.net.URLEncoder.encode(label, "UTF-8")
+            return "comicland_reader/$encCh?series=$encSeries&title=$encTitle&cover=$encCover&label=$encLabel"
+        }
+    }
     object MMSBunny : Screen("mmsbunny")
     object MMSBunnyDetails : Screen("mmsbunny_details/{mediaId}?thumb={thumb}&preview={preview}") {
         fun createRoute(mediaId: String, thumb: String? = null, preview: String? = null): String {
