@@ -171,6 +171,7 @@ fun BaeToonScreen(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val isHomeMode = state.selectedFilter == BaeToonFilter.ALL &&
+        state.selectedCustomTab == null &&
         state.selectedGenre == null &&
         !state.isSearchActive
 
@@ -334,25 +335,70 @@ fun BaeToonScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items(BaeToonFilter.entries) { filter ->
-                val selected = !state.isSearchActive && state.selectedGenre == null && state.selectedFilter == filter
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (selected) BtAccent else BtCard)
-                        .border(
-                            BorderStroke(1.dp, if (selected) BtAccent else BtBorder),
-                            CircleShape
+            if (state.customTabs.isNotEmpty()) {
+                item {
+                    val selected = !state.isSearchActive && state.selectedGenre == null && state.selectedCustomTab == null && state.selectedFilter == BaeToonFilter.ALL
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) BtAccent else BtCard)
+                            .border(
+                                BorderStroke(1.dp, if (selected) BtAccent else BtBorder),
+                                CircleShape
+                            )
+                            .clickable { viewModel.selectFilter(BaeToonFilter.ALL) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "All",
+                            color = if (selected) BtAccent.contrastInk else BtTextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
-                        .clickable { viewModel.selectFilter(filter) }
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = filter.label,
-                        color = if (selected) BtAccent.contrastInk else BtTextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
+                    }
+                }
+                items(state.customTabs, key = { it.slug }) { tab ->
+                    val selected = !state.isSearchActive && state.selectedGenre == null && state.selectedCustomTab?.slug == tab.slug
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) BtAccent else BtCard)
+                            .border(
+                                BorderStroke(1.dp, if (selected) BtAccent else BtBorder),
+                                CircleShape
+                            )
+                            .clickable { viewModel.selectCustomTab(tab) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = tab.name,
+                            color = if (selected) BtAccent.contrastInk else BtTextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            } else {
+                items(BaeToonFilter.entries) { filter ->
+                    val selected = !state.isSearchActive && state.selectedGenre == null && state.selectedFilter == filter
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) BtAccent else BtCard)
+                            .border(
+                                BorderStroke(1.dp, if (selected) BtAccent else BtBorder),
+                                CircleShape
+                            )
+                            .clickable { viewModel.selectFilter(filter) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = filter.label,
+                            color = if (selected) BtAccent.contrastInk else BtTextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 }
             }
             if (state.genres.isNotEmpty()) {
@@ -514,6 +560,7 @@ fun BaeToonScreen(
                             val title = when {
                                 state.isSearchActive -> "Results for \"${state.searchQuery.trim()}\""
                                 state.selectedGenre != null -> state.selectedGenre?.name ?: "Genre"
+                                state.selectedCustomTab != null -> state.selectedCustomTab?.name ?: "Catalog"
                                 else -> state.selectedFilter.label
                             }
                             SectionHeader(title = title, actionLabel = null, onAction = null)

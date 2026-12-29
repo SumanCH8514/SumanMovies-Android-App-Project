@@ -50,6 +50,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
@@ -95,7 +96,8 @@ private data class MediaDownloaderPlatform(
     val subtitle: String,
     val logoRes: Int,
     val categories: Set<String>,
-    val searchKeywords: String
+    val searchKeywords: String,
+    val iconVector: ImageVector? = null
 )
 
 @Composable
@@ -112,7 +114,7 @@ fun MediaDownloaderScreen(
     val uiEaseOut = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     val filterOptions = remember {
-        listOf("All", "Video", "Audio", "Short Video", "Social")
+        listOf("All", "AI", "Video", "Audio", "Short Video", "Social")
     }
     var selectedFilter by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
@@ -126,6 +128,15 @@ fun MediaDownloaderScreen(
 
     val platforms = remember {
         listOf(
+            MediaDownloaderPlatform(
+                id = "ai_video_generator",
+                name = "AIVideoGenerator",
+                subtitle = "Text-to-Video & Image-to-Video with audio · LTX-2.5",
+                logoRes = R.drawable.ic_brand_youtube,
+                categories = setOf("AI", "Video"),
+                searchKeywords = "ai video generator text to video image to video ltx hunyuan prompt generate",
+                iconVector = Icons.Default.AutoAwesome
+            ),
             MediaDownloaderPlatform(
                 id = "spotify",
                 name = "Spotify & YouTube Music",
@@ -486,17 +497,28 @@ private fun MediaDownloaderCard(
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val accent = LocalAppAccent.current.adaptive
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (platform.iconVector != null) accent.copy(alpha = 0.16f) else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = platform.logoRes),
-                contentDescription = platform.name,
-                modifier = Modifier.size(44.dp)
-            )
+            if (platform.iconVector != null) {
+                Icon(
+                    imageVector = platform.iconVector,
+                    contentDescription = platform.name,
+                    tint = accent,
+                    modifier = Modifier.size(26.dp)
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = platform.logoRes),
+                    contentDescription = platform.name,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(14.dp))

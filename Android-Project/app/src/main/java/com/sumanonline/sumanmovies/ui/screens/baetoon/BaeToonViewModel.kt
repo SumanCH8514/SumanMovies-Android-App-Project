@@ -31,6 +31,8 @@ enum class BaeToonFilter(val label: String) {
 
 data class BaeToonUiState(
     val selectedFilter: BaeToonFilter = BaeToonFilter.ALL,
+    val selectedCustomTab: BaeToonGenre? = null,
+    val customTabs: List<BaeToonGenre> = emptyList(),
     val selectedGenre: BaeToonGenre? = null,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
@@ -64,14 +66,25 @@ data class BaeToonReaderUiState(
 
 open class BaeToonViewModel(
     application: Application,
-    private val client: MangaCatalogClient = BaeToonMobileClient(),
-    private val store: BaeToonReadingStore = BaeToonReadingStore(application),
-    private val offline: BaeToonOffline = BaeToonOffline(application),
+    private val client: MangaCatalogClient,
+    private val store: BaeToonReadingStore,
+    private val offline: BaeToonOffline,
     private val providerName: String = "BaeToon"
 ) : AndroidViewModel(application) {
 
+    constructor(application: Application) : this(
+        application = application,
+        client = BaeToonMobileClient(),
+        store = BaeToonReadingStore(application),
+        offline = BaeToonOffline(application),
+        providerName = "BaeToon"
+    )
+
     private val _uiState = MutableStateFlow(
-        BaeToonUiState(continueReading = store.getContinueReading())
+        BaeToonUiState(
+            customTabs = client.customTabs(),
+            continueReading = store.getContinueReading()
+        )
     )
     val uiState: StateFlow<BaeToonUiState> = _uiState.asStateFlow()
 
@@ -116,6 +129,7 @@ open class BaeToonViewModel(
         _uiState.update {
             it.copy(
                 selectedFilter = filter,
+                selectedCustomTab = null,
                 selectedGenre = null,
                 isSearchActive = false,
                 searchQuery = "",
@@ -132,9 +146,24 @@ open class BaeToonViewModel(
         }
     }
 
+    fun selectCustomTab(tab: BaeToonGenre) {
+        _uiState.update {
+            it.copy(
+                selectedCustomTab = tab,
+                selectedGenre = null,
+                isSearchActive = false,
+                searchQuery = "",
+                page = 1,
+                error = null
+            )
+        }
+        loadCustomTab(tab, reset = true)
+    }
+
     fun selectGenre(genre: BaeToonGenre) {
         _uiState.update {
             it.copy(
+                selectedCustomTab = null,
                 selectedGenre = genre,
                 isSearchActive = false,
                 searchQuery = "",
@@ -158,6 +187,7 @@ open class BaeToonViewModel(
         _uiState.update {
             it.copy(
                 isSearchActive = true,
+                selectedCustomTab = null,
                 selectedGenre = null,
                 page = 1,
                 error = null
@@ -177,6 +207,7 @@ open class BaeToonViewModel(
         when {
             st.isSearchActive && st.searchQuery.isNotBlank() -> loadSearch(st.searchQuery.trim(), reset = true)
             st.selectedGenre != null -> loadGenre(st.selectedGenre, reset = true)
+            st.selectedCustomTab != null -> loadCustomTab(st.selectedCustomTab, reset = true)
             st.selectedFilter == BaeToonFilter.ALL -> loadHome()
             st.selectedFilter == BaeToonFilter.LATEST -> loadLatest(reset = true)
             st.selectedFilter == BaeToonFilter.ACTION -> loadGenre(BaeToonGenre("Action", "action"), reset = true)
@@ -191,6 +222,7 @@ open class BaeToonViewModel(
         when {
             st.isSearchActive && st.searchQuery.isNotBlank() -> loadSearch(st.searchQuery.trim(), reset = false)
             st.selectedGenre != null -> loadGenre(st.selectedGenre, reset = false)
+            st.selectedCustomTab != null -> loadCustomTab(st.selectedCustomTab, reset = false)
             st.selectedFilter == BaeToonFilter.LATEST -> loadLatest(reset = false)
             st.selectedFilter == BaeToonFilter.ACTION -> loadGenre(BaeToonGenre("Action", "action"), reset = false)
             st.selectedFilter == BaeToonFilter.FANTASY -> loadGenre(BaeToonGenre("Fantasy", "fantasy"), reset = false)
@@ -198,11 +230,31 @@ open class BaeToonViewModel(
         }
     }
 
+    private fun loadCustomTab(tab: BaeToonGenre, reset: Boolean) {
+        val nextPage = if (reset) 1 else _uiState.value.page + 1
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = reset, isLoadingMore = !reset, error = if (reset) null else it.error) }
+            val res = runCatching { client.fetchByTab(tab.slug, nextPage) }.getOrNull()
+                ?: BaeToonPage(emptyList(), false)
+            _uiState.update { s ->
+                val merged = if (reset) res.items else (s.gridItems + res.items).distinctBy { it.slugPath }
+                s.copy(
+                    gridItems = merged,
+                    page = nextPage,
+                    hasMore = res.hasMore,
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = if (reset && merged.isEmpty()) "No titles found in ${tab.name}" else null
+                )
+            }
+        }
+    }
+
     private fun loadHome() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             val feed = runCatching { client.fetchHomeFeed() }.getOrElse {
-                _uiState.update { s -> s.copy(isLoading = false, error = "Failed to load BaeToon feed") }
+                _uiState.update { s -> s.copy(isLoading = false, error = "Failed to load $providerName feed") }
                 return@launch
             }
             _uiState.update { s ->

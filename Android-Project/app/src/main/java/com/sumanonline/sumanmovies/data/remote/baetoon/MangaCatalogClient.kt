@@ -7,4 +7,6 @@ interface MangaCatalogClient {
     suspend fun search(query: String, page: Int = 1): BaeToonPage
     suspend fun fetchSeriesDetails(slugPathOrUrl: String): BaeToonSeriesDetails?
     suspend fun fetchChapterPages(chapterIdOrUrl: String): BaeToonChapterPages?
+    fun customTabs(): List<BaeToonGenre> = emptyList()
+    suspend fun fetchByTab(tabKey: String, page: Int = 1): BaeToonPage? = null
 }

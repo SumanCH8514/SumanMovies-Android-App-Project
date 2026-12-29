@@ -637,6 +637,7 @@ fun AppNavigation(
                         onBack = { navController.popBackStack() },
                         onSelectPlatform = { platformId ->
                             when (platformId) {
+                                "ai_video_generator" -> navController.navigate(Screen.AIVideoGenerator.route)
                                 "spotify" -> navController.navigate(Screen.MusicDownloader.createRoute())
                                 "whatsapp_status" -> navController.navigate(Screen.WhatsAppStatusDownloader.route)
                                 "linkedin" -> navController.navigate(Screen.LinkedInDownloader.createRoute())
@@ -648,6 +649,16 @@ fun AppNavigation(
                                 )
                             }
                         }
+                    )
+                }
+
+                composable(Screen.AIVideoGenerator.route) { backStackEntry ->
+                    val aiVm = androidx.lifecycle.viewmodel.compose.viewModel<com.sumanonline.sumanmovies.ui.screens.downloader.AiVideoGeneratorViewModel>(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    com.sumanonline.sumanmovies.ui.screens.downloader.AiVideoGeneratorScreen(
+                        viewModel = aiVm,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 

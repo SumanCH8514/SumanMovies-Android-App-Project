@@ -35,11 +35,63 @@ class ComicLandMobileClient(
     private val pageSize = 24
 
     private val defaultGenres = listOf(
-        "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Harem",
-        "Historical", "Horror", "Isekai", "Martial Arts", "Mystery",
-        "Psychological", "Romance", "School Life", "Sci-Fi", "Seinen",
-        "Shoujo", "Shounen", "Slice of Life", "Sports", "Supernatural", "Thriller"
+        "Action", "Adult", "Adventure", "BL", "Comedy", "Drama", "Ecchi",
+        "Fantasy", "GL", "Harem", "Historical", "Horror", "Isekai",
+        "Josei", "Martial Arts", "Mature", "Mystery", "Psychological",
+        "Romance", "School Life", "Sci-Fi", "Seinen", "Shoujo", "Shounen",
+        "Slice of Life", "Smut", "Sports", "Supernatural", "Thriller",
+        "Yaoi", "Yuri"
     ).map { BaeToonGenre(name = it, slug = it) }
+
+    private val siteTabs = listOf(
+        BaeToonGenre(name = "Ongoing", slug = "ongoing"),
+        BaeToonGenre(name = "Popular", slug = "popular"),
+        BaeToonGenre(name = "Official", slug = "official"),
+        BaeToonGenre(name = "Recommend", slug = "recommend"),
+        BaeToonGenre(name = "Uncensored", slug = "uncensored")
+    )
+
+    override fun customTabs(): List<BaeToonGenre> = siteTabs
+
+    override suspend fun fetchByTab(tabKey: String, page: Int): BaeToonPage = withContext(Dispatchers.IO) {
+        val origin = ensureOrigin()
+        if (origin.isBlank()) return@withContext BaeToonPage(emptyList(), false)
+        val api = apiBaseFrom(origin)
+        val offset = ((page - 1).coerceAtLeast(0)) * pageSize
+        when (tabKey.lowercase()) {
+            "ongoing" -> {
+                val json = getJson("$api/comics?offset=$offset&limit=$pageSize&status=ongoing", origin)
+                val items = parseCardArray(json?.optJSONObject("data")?.optJSONArray("list"))
+                BaeToonPage(items = items, hasMore = items.size >= pageSize)
+            }
+            "popular" -> {
+                if (page > 1) return@withContext BaeToonPage(emptyList(), false)
+                val json = getJson("$api/comics/popular", origin)
+                val items = parseCardArray(json?.optJSONObject("data")?.optJSONArray("list"))
+                BaeToonPage(items = items, hasMore = false)
+            }
+            "official" -> {
+                val json = getJson("$api/comics/official?offset=$offset&limit=$pageSize", origin)
+                val data = json?.optJSONObject("data")
+                val arr = data?.optJSONArray("items") ?: data?.optJSONArray("list")
+                val items = parseCardArray(arr)
+                BaeToonPage(items = items, hasMore = items.size >= pageSize)
+            }
+            "uncensored" -> {
+                val json = getJson("$api/comic/search?q=uncensored&offset=$offset&limit=$pageSize", origin)
+                val data = json?.optJSONObject("data")
+                val arr = data?.optJSONArray("items") ?: data?.optJSONArray("list")
+                val items = parseCardArray(arr)
+                val hasMore = data?.optBoolean("has_more", items.size >= pageSize) ?: false
+                BaeToonPage(items = items, hasMore = hasMore)
+            }
+            else -> {
+                val json = getJson("$api/comics?offset=$offset&limit=$pageSize", origin)
+                val items = parseCardArray(json?.optJSONObject("data")?.optJSONArray("list"))
+                BaeToonPage(items = items, hasMore = items.size >= pageSize)
+            }
+        }
+    }
 
     private val configuredBaseUrl: String
         get() = ProviderDomainManager.getBaseUrl("ComicLand").trimEnd('/')

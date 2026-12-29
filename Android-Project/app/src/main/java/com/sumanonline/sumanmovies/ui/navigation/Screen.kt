@@ -8,6 +8,7 @@ sealed class Screen(val route: String) {
     object Profile : Screen("profile")
     object LinkedDevices : Screen("linked_devices")
     object MediaDownloader : Screen("media_downloader")
+    object AIVideoGenerator : Screen("ai_video_generator")
     object WhatsAppStatusDownloader : Screen("whatsapp_status_downloader")
     object LinkedInDownloader : Screen("linkedin_downloader?url={url}") {
         fun createRoute(url: String = ""): String {
