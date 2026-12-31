@@ -111,6 +111,8 @@ import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaScreen
 import com.sumanonline.sumanmovies.ui.screens.xmela.XmelaViewModel
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvScreen
 import com.sumanonline.sumanmovies.ui.screens.microtv.MicroTvViewModel
+import com.sumanonline.sumanmovies.ui.screens.goodshort.GoodShortScreen
+import com.sumanonline.sumanmovies.ui.screens.goodshort.GoodShortViewModel
 import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishDetailsScreen
 import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishScreen
 import com.sumanonline.sumanmovies.ui.screens.yoturkish.YoTurkishViewModel
@@ -1755,6 +1757,20 @@ fun AppNavigation(
                         }
                     )
                 }
+                composable(Screen.GoodShort.route) { backStackEntry ->
+                    val gsVm: GoodShortViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                        viewModelStoreOwner = backStackEntry
+                    )
+                    GoodShortScreen(
+                        viewModel = gsVm,
+                        onBack = { navController.popBackStack() },
+                        onPlayDrama = { item, ep ->
+                            repository.cacheItem(item)
+                            repository.setSelectedServer(item.id, StreamingServer.GOODSHORT)
+                            launchPlayer(context, item, season = 1, episode = ep, server = StreamingServer.GOODSHORT)
+                        }
+                    )
+                }
                 composable(Screen.YoTurkish.route) { backStackEntry ->
                     val yoTurkishViewModel: YoTurkishViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
                         viewModelStoreOwner = backStackEntry
@@ -1930,6 +1946,7 @@ fun AppNavigation(
                         onNavigateToAllMoviesHub = { navController.navigate(Screen.AllMoviesHub.route) },
                         onNavigateToVegaMoviez = { navController.navigate(Screen.VegaMoviez.route) },
                         onNavigateToMicroTv = { navController.navigate(Screen.MicroTv.route) },
+                        onNavigateToGoodShort = { navController.navigate(Screen.GoodShort.route) },
                         onNavigateToYoTurkish = { navController.navigate(Screen.YoTurkish.route) },
                         showExplicitContent = showExplicit,
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },

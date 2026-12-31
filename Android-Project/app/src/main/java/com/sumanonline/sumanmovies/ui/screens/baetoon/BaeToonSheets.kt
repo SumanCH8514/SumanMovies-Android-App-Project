@@ -37,6 +37,7 @@ import androidx.compose.foundation.selection.toggleable
 import android.app.Activity
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.view.WindowManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +47,7 @@ internal data class ReaderOptions(
     val paged: Boolean = false,
     val fit: Int = 0,
     val brightness: Int = 75,
+    val customBrightness: Boolean = false,
     val background: Int = 0,
     val gaps: Boolean = false,
     val progress: Boolean = true,
@@ -54,6 +56,7 @@ internal data class ReaderOptions(
     val color get() = papers[background]
     fun save(prefs: SharedPreferences) {
         prefs.edit().putBoolean("paged", paged).putInt("fit", fit).putInt("brightness", brightness)
+            .putBoolean("customBrightness", customBrightness)
             .putInt("background", background).putBoolean("gaps", gaps).putBoolean("progress", progress)
             .putBoolean("awake", awake).apply()
     }
@@ -62,7 +65,8 @@ internal data class ReaderOptions(
         val papers = listOf(Color.Black, Color.Gray, Color.White)
         fun load(prefs: SharedPreferences) = ReaderOptions(
             prefs.getBoolean("paged", false), prefs.getInt("fit", 0).coerceIn(0, 2),
-            prefs.getInt("brightness", 75).coerceIn(1, 100), prefs.getInt("background", 0).coerceIn(0, 2),
+            prefs.getInt("brightness", 75).coerceIn(1, 100), prefs.getBoolean("customBrightness", false),
+            prefs.getInt("background", 0).coerceIn(0, 2),
             prefs.getBoolean("gaps", false), prefs.getBoolean("progress", true), prefs.getBoolean("awake", true)
         )
     }
@@ -71,17 +75,28 @@ internal data class ReaderOptions(
 @Composable
 internal fun ReaderDisplay(options: ReaderOptions) {
     val view = LocalView.current
-    DisposableEffect(view, options.awake, options.brightness) {
+    DisposableEffect(view, options.awake, options.customBrightness, options.brightness) {
         val activity = generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
             .filterIsInstance<Activity>().firstOrNull()
         val window = activity?.window
-        val old = window?.attributes?.screenBrightness ?: -1f
         val keep = view.keepScreenOn
         view.keepScreenOn = options.awake
-        if (window != null) window.attributes = window.attributes.apply { screenBrightness = options.brightness / 100f }
+        if (window != null) {
+            window.attributes = window.attributes.apply {
+                screenBrightness = if (options.customBrightness) {
+                    (options.brightness / 100f).coerceIn(0.01f, 1.0f)
+                } else {
+                    WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            }
+        }
         onDispose {
             view.keepScreenOn = keep
-            if (window != null) window.attributes = window.attributes.apply { screenBrightness = old }
+            if (window != null && options.customBrightness) {
+                window.attributes = window.attributes.apply {
+                    screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            }
         }
     }
 }
@@ -166,9 +181,14 @@ internal fun SettingsSheet(initial: ReaderOptions, close: () -> Unit, commit: (R
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LightMode, null)
                 Text("  Brightness", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text("${draft.brightness}%")
+                if (draft.customBrightness) {
+                    TextButton(onClick = { draft = draft.copy(customBrightness = false) }) {
+                        Text("Use system", color = Lilac, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text(if (draft.customBrightness) "${draft.brightness}%" else "System")
             }
-            Slider(draft.brightness.toFloat(), { draft = draft.copy(brightness = it.roundToInt()) },
+            Slider(draft.brightness.toFloat(), { draft = draft.copy(brightness = it.roundToInt(), customBrightness = true) },
                 Modifier.semantics { contentDescription = "Reader brightness" }, valueRange = 1f..100f,
                 colors = SliderDefaults.colors(thumbColor = Lilac, activeTrackColor = Lilac, inactiveTrackColor = ReaderLine))
             HorizontalDivider(color = ReaderLine)

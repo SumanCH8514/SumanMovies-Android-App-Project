@@ -12,13 +12,12 @@ class DramachiViewModel(
 
     override val tabs: List<ProviderCatalogTab> = listOf(
         ProviderCatalogTab("all", "All"),
-        ProviderCatalogTab("k-drama", "K-Drama"),
-        ProviderCatalogTab("c-drama", "C-Drama"),
         ProviderCatalogTab("drama", "Drama"),
-        ProviderCatalogTab("series", "Series"),
+        ProviderCatalogTab("series", "TV Series"),
         ProviderCatalogTab("movies", "Movies"),
-        ProviderCatalogTab("hollywood", "Hollywood"),
-        ProviderCatalogTab("bollywood", "Bollywood")
+        ProviderCatalogTab("kdrama", "K-Drama"),
+        ProviderCatalogTab("cdrama", "C-Drama"),
+        ProviderCatalogTab("hollywood", "Hollywood")
     )
 
     init {

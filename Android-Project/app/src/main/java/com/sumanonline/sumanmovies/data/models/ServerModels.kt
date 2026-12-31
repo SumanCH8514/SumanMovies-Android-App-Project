@@ -28,6 +28,7 @@ enum class StreamingServer(
     ALLMOVIESHUB("allmovieshub", "AllMoviesHub", "R2 / PixelDrain"),
     VEGAMOVIES9("vegamovies9", "VegaMovies9", "GDFlix / Direct"),
     MICROTV("microtv", "MicroTV", "Short Stories"),
+    GOODSHORT("goodshort", "GoodShort", "Short Dramas HLS"),
     YOTURKISH("yoturkish", "YoTurkish", "HLS / MP4");
 
     companion object {
@@ -137,12 +138,15 @@ fun resolvePlayerContentCategory(
     drawerSelectedServer: StreamingServer? = null,
     serverStreamsMap: Map<StreamingServer, List<StreamSource>> = emptyMap()
 ): ContentCategory {
+    val animeServers = setOf(StreamingServer.REANIME, StreamingServer.XANIME, StreamingServer.ANIMEXIN)
+    val hasAnimeStreams = serverStreamsMap.any { (srv, list) -> srv in animeServers && list.isNotEmpty() }
     val isAnime = mediaType == MediaType.ANIME ||
-        selectedServer == StreamingServer.REANIME ||
-        selectedServer == StreamingServer.XANIME ||
-        selectedServer == StreamingServer.ANIMEXIN ||
+        selectedServer in animeServers ||
+        drawerSelectedServer in animeServers ||
+        hasAnimeStreams ||
         mediaId.startsWith("reanime:", ignoreCase = true) ||
         mediaId.startsWith("xanime:", ignoreCase = true) ||
+        mediaId.startsWith("animexin:", ignoreCase = true) ||
         isAnimeCandidate(title, mediaType, null, mediaId)
     if (isAnime) return ContentCategory.ANIME
     val isKDrama = mediaType == MediaType.DRAMA ||

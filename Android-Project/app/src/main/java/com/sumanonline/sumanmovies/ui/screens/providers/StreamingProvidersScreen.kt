@@ -146,6 +146,7 @@ fun StreamingProvidersScreen(
     onNavigateToComicLand: (() -> Unit)? = null,
     onNavigateToVegaMoviez: (() -> Unit)? = null,
     onNavigateToMicroTv: (() -> Unit)? = null,
+    onNavigateToGoodShort: (() -> Unit)? = null,
     onNavigateToYoTurkish: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
     showBackButton: Boolean = true,
@@ -407,6 +408,16 @@ fun StreamingProvidersScreen(
                         categories = setOf("Movies", "Web Series"),
                         searchKeywords = "microtv short microtv stories vertical drama hindi reels full episode",
                         onAction = { onNavigateToMicroTv?.invoke() ?: onNavigateToPlay4U() }
+                    ),
+                    ProviderInfo(
+                        id = "goodshort",
+                        name = "GoodShort",
+                        subtitle = "Short vertical dramas · HD HLS",
+                        tagBadge = "Short Drama",
+                        icon = Icons.Default.Movie,
+                        categories = setOf("Web Series"),
+                        searchKeywords = "goodshort short drama vertical romance billionaire revenge werewolf mafia hls",
+                        onAction = { onNavigateToGoodShort?.invoke() ?: onNavigateToPlay4U() }
                     ),
                     ProviderInfo(
                         id = "yoturkish",

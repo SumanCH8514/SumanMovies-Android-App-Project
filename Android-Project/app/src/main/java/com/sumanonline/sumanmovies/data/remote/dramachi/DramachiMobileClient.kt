@@ -85,10 +85,10 @@ class DramachiMobileClient(
     fun getGenres(): List<ProviderCatalogGenre> = listOf(
         ProviderCatalogGenre("K-Drama", "korean"),
         ProviderCatalogGenre("C-Drama", "chinese"),
-        ProviderCatalogGenre("J-Drama", "japanese"),
         ProviderCatalogGenre("Drama", "drama"),
+        ProviderCatalogGenre("TV Series", "tv series"),
+        ProviderCatalogGenre("Movies", "movies"),
         ProviderCatalogGenre("Hollywood", "hollywood"),
-        ProviderCatalogGenre("Bollywood", "bollywood"),
         ProviderCatalogGenre("Action", "action"),
         ProviderCatalogGenre("Romance", "romance"),
         ProviderCatalogGenre("Thriller", "thriller"),
@@ -103,16 +103,22 @@ class DramachiMobileClient(
     ): Pair<List<MediaItem>, Boolean> = withContext(Dispatchers.IO) {
         try {
             val safePage = page.coerceAtLeast(1)
+            val normalizedFilter = contentFilter.trim().lowercase().replace("-", "")
             val searchQuery = when {
                 !genreFilter.isNullOrBlank() -> genreFilter.trim()
-                contentFilter == "kdrama" -> "korean"
-                contentFilter == "cdrama" -> "chinese"
+                normalizedFilter == "kdrama" -> "korean"
+                normalizedFilter == "cdrama" -> "chinese"
+                normalizedFilter == "drama" -> "drama"
+                normalizedFilter == "series" -> "tv series"
+                normalizedFilter == "movies" -> "movies"
+                normalizedFilter == "hollywood" -> "hollywood"
+                normalizedFilter == "bollywood" -> "bollywood"
                 else -> ""
             }
             val encodedQ = URLEncoder.encode(searchQuery, "UTF-8")
             val collected = mutableListOf<MediaItem>()
             var lastRawCount = 0
-            val maxScanPages = if (contentFilter == "all" && genreFilter.isNullOrBlank()) 1 else 3
+            val maxScanPages = if (normalizedFilter == "all" && genreFilter.isNullOrBlank()) 1 else 3
 
             for (offset in 0 until maxScanPages) {
                 val targetPage = (safePage - 1) * maxScanPages + 1 + offset
@@ -124,7 +130,7 @@ class DramachiMobileClient(
                 lastRawCount = dataArr.size()
                 if (lastRawCount == 0) break
 
-                val parsed = parseDataArray(dataArr, contentFilter, genreFilter)
+                val parsed = parseDataArray(dataArr, normalizedFilter, genreFilter)
                 collected.addAll(parsed)
                 if (collected.size >= 18) break
             }
@@ -153,12 +159,13 @@ class DramachiMobileClient(
             val content = obj.get("content")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
             val category = obj.get("category")?.takeIf { !it.isJsonNull }?.asString?.lowercase().orEmpty()
 
-            val matchesTab = when (contentFilter.lowercase()) {
+            val normalizedTab = contentFilter.trim().lowercase().replace("-", "")
+            val matchesTab = when (normalizedTab) {
                 "movies" -> content == "movie" || content == "movies"
-                "series" -> content == "series" || content.contains("series") || content.contains("drama") || category.contains("series")
-                "drama" -> content.contains("drama") || category.contains("drama") || category.contains("korean") || category.contains("chinese") || category.contains("japanese")
-                "kdrama" -> category.contains("korean") || title.contains("korean", ignoreCase = true) || title.contains("kdrama", ignoreCase = true)
-                "cdrama" -> category.contains("chinese") || title.contains("chinese", ignoreCase = true) || title.contains("cdrama", ignoreCase = true)
+                "series" -> content == "series" || content == "tv series" || content.contains("series") || content.contains("drama") || category.contains("series")
+                "drama" -> content.contains("drama") || category.contains("drama") || category.contains("k drama") || category.contains("c drama")
+                "kdrama" -> category.contains("k drama") || category.contains("korean") || title.contains("korean", ignoreCase = true) || title.contains("kdrama", ignoreCase = true)
+                "cdrama" -> category.contains("c drama") || category.contains("chinese") || title.contains("chinese", ignoreCase = true) || title.contains("cdrama", ignoreCase = true)
                 "hollywood" -> category.contains("hollywood")
                 "bollywood" -> category.contains("bollywood")
                 else -> true

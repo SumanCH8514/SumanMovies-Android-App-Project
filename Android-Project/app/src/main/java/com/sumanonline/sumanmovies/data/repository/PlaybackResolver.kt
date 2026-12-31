@@ -17,6 +17,7 @@ import com.sumanonline.sumanmovies.data.remote.histream.HiStreamMobileClient
 import com.sumanonline.sumanmovies.data.remote.kmdl.KMDLMobileClient
 import com.sumanonline.sumanmovies.data.remote.megaplay.MegaPlayAnikotoClient
 import com.sumanonline.sumanmovies.data.remote.microtv.MicroTvMobileClient
+import com.sumanonline.sumanmovies.data.remote.goodshort.GoodShortMobileClient
 import com.sumanonline.sumanmovies.data.remote.moviebox.MovieBoxMobileClient
 import com.sumanonline.sumanmovies.data.remote.play4u.Play4UMobileClient
 import com.sumanonline.sumanmovies.data.remote.reanime.ReAnimeMobileClient
@@ -44,6 +45,7 @@ class PlaybackResolver(
     private val fourKHdHubClient: FourKHdHubMobileClient = FourKHdHubMobileClient(),
     private val hdHub4uClient: HDHub4uMobileClient = HDHub4uMobileClient(),
     private val microTvClient: MicroTvMobileClient = MicroTvMobileClient(),
+    private val goodShortClient: GoodShortMobileClient = GoodShortMobileClient(),
     private val yoTurkishClient: YoTurkishMobileClient = YoTurkishMobileClient(),
     private val play4UClient: Play4UMobileClient = Play4UMobileClient(),
     private val reAnimeClient: ReAnimeMobileClient = ReAnimeMobileClient(),
@@ -126,6 +128,7 @@ class PlaybackResolver(
                 StreamingServer.ALLMOVIESHUB,
                 StreamingServer.VEGAMOVIES9,
                 StreamingServer.MICROTV,
+                StreamingServer.GOODSHORT,
                 StreamingServer.YOTURKISH -> 30000L
                 else -> 15000L
             }
@@ -186,6 +189,7 @@ class PlaybackResolver(
                         tracker = tracker
                     ) to emptyList<SubtitleTrack>()
                     StreamingServer.MICROTV -> resolveMicroTv(providerId, tracker)
+                    StreamingServer.GOODSHORT -> resolveGoodShort(providerId, episode, tracker)
                     StreamingServer.YOTURKISH -> resolveYoTurkish(searchTitle, episode, providerId, tracker)
                 }
 
@@ -1141,6 +1145,19 @@ class PlaybackResolver(
     ): Pair<List<StreamSource>, List<SubtitleTrack>> {
         val streams = microTvClient.resolveStreams(
             mediaIdOrSlug = providerId.orEmpty(),
+            tracker = tracker
+        )
+        return streams to emptyList()
+    }
+
+    private suspend fun resolveGoodShort(
+        providerId: String?,
+        episode: Int,
+        tracker: ProviderProbeTracker
+    ): Pair<List<StreamSource>, List<SubtitleTrack>> {
+        val streams = goodShortClient.resolveStreams(
+            mediaIdOrSlug = providerId.orEmpty(),
+            episode = episode.coerceAtLeast(1),
             tracker = tracker
         )
         return streams to emptyList()

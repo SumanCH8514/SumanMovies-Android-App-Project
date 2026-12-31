@@ -143,6 +143,7 @@ sealed class Screen(val route: String) {
     object AllMoviesHub : Screen("allmovieshub")
     object VegaMoviez : Screen("vegamoviez")
     object MicroTv : Screen("microtv")
+    object GoodShort : Screen("goodshort")
     object YoTurkish : Screen("yoturkish")
     object YoTurkishDetails : Screen("yoturkish_details/{slug}") {
         fun createRoute(slug: String) =

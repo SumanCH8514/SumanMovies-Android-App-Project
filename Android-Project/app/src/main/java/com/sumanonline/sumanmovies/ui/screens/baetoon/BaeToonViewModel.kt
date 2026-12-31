@@ -8,6 +8,7 @@ import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonChapterPages
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonGenre
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonHomeFeed
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonMobileClient
+import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonPage
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonReadingProgress
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonReadingStore
 import com.sumanonline.sumanmovies.data.remote.baetoon.BaeToonSeriesDetails

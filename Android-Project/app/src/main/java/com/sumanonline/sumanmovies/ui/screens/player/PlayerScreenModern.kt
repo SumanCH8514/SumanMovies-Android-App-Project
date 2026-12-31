@@ -4,6 +4,7 @@ import com.sumanonline.sumanmovies.ui.theme.inactivePlayerText
 import com.sumanonline.sumanmovies.ui.theme.LocalPlayerAccent
 import com.sumanonline.sumanmovies.ui.theme.contrastInk
 import com.sumanonline.sumanmovies.R
+import com.sumanonline.sumanmovies.data.models.ContentCategory
 import com.sumanonline.sumanmovies.ui.theme.appText
 import com.sumanonline.sumanmovies.ui.theme.amoledSurface
 
@@ -3376,9 +3377,21 @@ private fun DrawersAndDialogs(
                         serverStreamsMap = uiState.serverStreamsMap
                     )
 
-                    val isAnimeContent = uiState.mediaType == MediaType.ANIME ||
-                        uiState.selectedServer == StreamingServer.REANIME ||
-                        uiState.selectedServer == StreamingServer.ANIMEXIN ||
+                    val animeServers = remember {
+                        setOf(
+                            StreamingServer.REANIME,
+                            StreamingServer.XANIME,
+                            StreamingServer.ANIMEXIN
+                        )
+                    }
+                    val hasAnyAnimeStreams = remember(uiState.serverStreamsMap) {
+                        uiState.serverStreamsMap.any { (srv, list) -> srv in animeServers && list.isNotEmpty() }
+                    }
+                    val isAnimeContent = contentCategory == ContentCategory.ANIME ||
+                        uiState.mediaType == MediaType.ANIME ||
+                        uiState.selectedServer in animeServers ||
+                        uiState.drawerSelectedServer in animeServers ||
+                        hasAnyAnimeStreams ||
                         com.sumanonline.sumanmovies.data.models.isAnimeCandidate(
                             title = uiState.mediaTitle,
                             mediaType = uiState.mediaType,
@@ -3396,21 +3409,32 @@ private fun DrawersAndDialogs(
                         isAnimeContent,
                         isTurkishContent,
                         uiState.selectedServer,
+                        uiState.drawerSelectedServer,
                         uiState.serverStreamsMap,
                         uiState.loadingServers
                     ) {
+                        val effectiveCategory = if (isAnimeContent) ContentCategory.ANIME else contentCategory
                         val base = StreamingServer.getAvailableServers(
-                            contentCategory,
-                            isAnimeContent || uiState.selectedServer == StreamingServer.REANIME
+                            effectiveCategory,
+                            isAnimeContent
                         ).filter { srv ->
                             when (srv) {
-                                StreamingServer.REANIME -> isAnimeContent || uiState.selectedServer == StreamingServer.REANIME
-                                StreamingServer.ANIMEXIN -> isAnimeContent || uiState.selectedServer == StreamingServer.ANIMEXIN
+                                StreamingServer.REANIME,
+                                StreamingServer.XANIME,
+                                StreamingServer.ANIMEXIN ->
+                                    isAnimeContent ||
+                                        uiState.selectedServer == srv ||
+                                        uiState.drawerSelectedServer == srv ||
+                                        !uiState.serverStreamsMap[srv].isNullOrEmpty()
                                 StreamingServer.YOTURKISH -> isTurkishContent
                                 else -> true
                             }
                         }
-                        base.sortedBy { srv ->
+                        val extraWithStreams = uiState.serverStreamsMap
+                            .filterValues { it.isNotEmpty() }
+                            .keys
+                            .filter { it !in base }
+                        (base + extraWithStreams).sortedBy { srv ->
                             val hasStreams = !uiState.serverStreamsMap[srv].isNullOrEmpty()
                             val isChecked = uiState.serverStreamsMap.containsKey(srv)
                             val isBusy = uiState.loadingServers.contains(srv)

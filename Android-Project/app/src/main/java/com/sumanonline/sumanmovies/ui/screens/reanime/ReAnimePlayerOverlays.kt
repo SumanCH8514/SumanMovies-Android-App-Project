@@ -1003,6 +1003,18 @@ private fun ReAnimeFullscreenBottomActions(
                     modifier = Modifier.size(20.dp)
                 )
             }
+
+            IconButton(
+                onClick = onToggleFullscreen,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FullscreenExit,
+                    contentDescription = "Exit Fullscreen",
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
     }
 }
@@ -1031,6 +1043,7 @@ private fun ReAnimeInlineBottomActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f, fill = false),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1069,16 +1082,18 @@ private fun ReAnimeInlineBottomActions(
 
             val rawSrvName = state.selectedServer?.serverName?.trim().orEmpty()
             val serverDisplay = when {
-                rawSrvName.equals("HD-1", ignoreCase = true) -> "SumanAnime[HD-1]"
-                rawSrvName.equals("HD-2", ignoreCase = true) -> "SumanAnime[HD-2]"
-                rawSrvName.contains("anikoto", ignoreCase = true) -> "SumanAnime[Anikoto]"
-                rawSrvName.contains("xanime", ignoreCase = true) -> "SumanAnime[Xanime]"
+                rawSrvName.equals("HD-1", ignoreCase = true) -> "HD-1"
+                rawSrvName.equals("HD-2", ignoreCase = true) -> "HD-2"
+                rawSrvName.contains("anikoto", ignoreCase = true) -> "Anikoto"
+                rawSrvName.contains("xanime", ignoreCase = true) -> "Xanime"
+                rawSrvName.isNotBlank() -> rawSrvName
                 else -> "SumanAnime"
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), RoundedCornerShape(6.dp))
@@ -1096,14 +1111,17 @@ private fun ReAnimeInlineBottomActions(
                     color = Color.White,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
+        Spacer(modifier = Modifier.width(6.dp))
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val speedText = if (playbackSpeed == 1.0f) "1x" else "${playbackSpeed}x"
             Box(
