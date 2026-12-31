@@ -993,15 +993,18 @@ fun MoviePlayerScreen(
                 val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
                     configuration.screenWidthDp < 600
                 val bottomControlsScrollState = rememberScrollState()
-                val isMicroTvPlayback = uiState.selectedServer == StreamingServer.MICROTV ||
-                    uiState.mediaId.startsWith("microtv:", ignoreCase = true)
-                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber) {
+                val shouldAutoScrollControls = isPortraitOrCompact ||
+                    uiState.selectedServer == StreamingServer.MICROTV ||
+                    uiState.selectedServer == StreamingServer.GOODSHORT ||
+                    uiState.mediaId.startsWith("microtv:", ignoreCase = true) ||
+                    uiState.mediaId.startsWith("goodshort:", ignoreCase = true)
+                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber, isPortraitOrCompact) {
                     mutableStateOf(false)
                 }
-                LaunchedEffect(isMicroTvPlayback, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
-                    if (isMicroTvPlayback && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
+                LaunchedEffect(shouldAutoScrollControls, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
+                    if (shouldAutoScrollControls && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
                         hasAutoScrolledMicroTv = true
-                        bottomControlsScrollState.scrollTo(bottomControlsScrollState.maxValue)
+                        bottomControlsScrollState.animateScrollTo(bottomControlsScrollState.maxValue)
                     }
                 }
 
@@ -1893,15 +1896,18 @@ fun SeriesPlayerScreen(
                 val isPortraitOrCompact = configuration.orientation == Configuration.ORIENTATION_PORTRAIT ||
                     configuration.screenWidthDp < 600
                 val bottomControlsScrollState = rememberScrollState()
-                val isMicroTvPlayback = uiState.selectedServer == StreamingServer.MICROTV ||
-                    uiState.mediaId.startsWith("microtv:", ignoreCase = true)
-                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber) {
+                val shouldAutoScrollControls = isPortraitOrCompact ||
+                    uiState.selectedServer == StreamingServer.MICROTV ||
+                    uiState.selectedServer == StreamingServer.GOODSHORT ||
+                    uiState.mediaId.startsWith("microtv:", ignoreCase = true) ||
+                    uiState.mediaId.startsWith("goodshort:", ignoreCase = true)
+                var hasAutoScrolledMicroTv by remember(uiState.mediaId, uiState.seasonNumber, uiState.episodeNumber, isPortraitOrCompact) {
                     mutableStateOf(false)
                 }
-                LaunchedEffect(isMicroTvPlayback, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
-                    if (isMicroTvPlayback && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
+                LaunchedEffect(shouldAutoScrollControls, isPortraitOrCompact, bottomControlsScrollState.maxValue) {
+                    if (shouldAutoScrollControls && isPortraitOrCompact && !hasAutoScrolledMicroTv && bottomControlsScrollState.maxValue > 0) {
                         hasAutoScrolledMicroTv = true
-                        bottomControlsScrollState.scrollTo(bottomControlsScrollState.maxValue)
+                        bottomControlsScrollState.animateScrollTo(bottomControlsScrollState.maxValue)
                     }
                 }
 
@@ -3576,15 +3582,17 @@ private fun DrawersAndDialogs(
                     ) {
                         Column(
                             modifier = Modifier
-                                .width(130.dp)
+                                .width(94.dp)
                                 .fillMaxHeight()
                         ) {
                             Text(
                                 text = "RESOLUTIONS",
                                 color = Color(0xFF94A3B8),
-                                fontSize = 10.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.6.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(8.dp))
 
@@ -3677,8 +3685,10 @@ private fun DrawersAndDialogs(
                                             Text(
                                                 text = "$quality ($linkCount)",
                                                 color = qText,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (isQualitySelected) FontWeight.Bold else FontWeight.SemiBold
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isQualitySelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -3686,9 +3696,9 @@ private fun DrawersAndDialogs(
                             }
                         }
 
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.fillMaxHeight().width(1.dp).background(Color(0xFF1F1F27)))
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Column(
                             modifier = Modifier
