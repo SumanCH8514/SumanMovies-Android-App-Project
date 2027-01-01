@@ -164,6 +164,13 @@ class GoodShortMobileClient(
             .ifBlank { dramaSlug }
     }
 
+    private fun cleanTitle(raw: String): String {
+        return cleanText(raw)
+            .replace(Regex("^(?:poster|cover|thumbnail)(?:\\s*[:\\-|]\\s*|\\s+)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("(?:\\s*[:\\-|]\\s*|\\s+)(?:poster|cover|thumbnail)$", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+
     private fun parseCardsFromBlock(html: String, origin: String): List<GoodShortItem> {
         val map = LinkedHashMap<String, GoodShortItem>()
         val linkRegex = Regex("href=\"(/(\\d+-[a-z0-9-]+)/(\\d+-episode-\\d+))\"", RegexOption.IGNORE_CASE)
@@ -188,10 +195,10 @@ class GoodShortMobileClient(
 
             val rawCover = imgRegex.find(block)?.groupValues?.getOrNull(1)
             val coverUrl = rawCover?.let { absoluteUrl(it, origin) }?.takeIf { it.isNotBlank() }
-            val h3Title = h3Regex.find(block)?.groupValues?.getOrNull(1)?.let { cleanText(it) }
+            val h3Title = h3Regex.find(block)?.groupValues?.getOrNull(1)?.let { cleanTitle(it) }
                 ?.takeIf { it.length in 2..140 }
-            val altTitle = altRegex.find(block)?.groupValues?.getOrNull(1)?.let { cleanText(it) }
-                ?.takeIf { it.length in 2..140 }
+            val altTitle = altRegex.find(block)?.groupValues?.getOrNull(1)?.let { cleanTitle(it) }
+                ?.takeIf { it.length in 2..140 && !it.equals("poster", true) && !it.equals("cover", true) }
             val title = h3Title ?: altTitle ?: titleFromSlug(dramaSlug)
 
             val existing = map[dramaSlug]

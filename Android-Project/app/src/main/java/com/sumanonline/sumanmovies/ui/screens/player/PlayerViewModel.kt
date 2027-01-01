@@ -1528,6 +1528,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         initialEpTitle: String?
     ) {
         viewModelScope.launch {
+            if (mediaId.startsWith("goodshort:", ignoreCase = true)) {
+                val gsEpisodes = runCatching {
+                    com.sumanonline.sumanmovies.data.remote.goodshort.GoodShortMobileClient()
+                        .fetchEpisodes(mediaId)
+                }.getOrDefault(emptyList())
+                if (gsEpisodes.isNotEmpty()) {
+                    val cover = _uiState.value.posterUrl ?: _uiState.value.backdropUrl
+                    val realEpisodes = gsEpisodes.map { ep ->
+                        Episode(
+                            id = "${mediaId}-1-${ep.number}",
+                            episodeNumber = ep.number,
+                            seasonNumber = 1,
+                            title = ep.label.ifBlank { "Episode ${ep.number}" },
+                            overview = null,
+                            stillUrl = cover,
+                            durationMinutes = null,
+                            airDate = null
+                        )
+                    }
+                    _seasonEpisodesCache[1] = realEpisodes
+                    val activeEp = realEpisodes.firstOrNull { it.episodeNumber == epNum }
+                    val maxEp = realEpisodes.maxOfOrNull { it.episodeNumber } ?: realEpisodes.size
+                    _uiState.value = _uiState.value.copy(
+                        seasonsList = listOf(Season(1, "Season 1", realEpisodes.size)),
+                        selectedDrawerSeason = 1,
+                        currentSeasonEpisodes = realEpisodes,
+                        episodeTitle = activeEp?.title ?: initialEpTitle,
+                        episodeStillUrl = activeEp?.stillUrl ?: _uiState.value.episodeStillUrl,
+                        hasNextEpisode = epNum < maxEp,
+                        hasPreviousEpisode = epNum > 1
+                    )
+                    return@launch
+                }
+            }
             if (mediaId.startsWith("hentaimama:", ignoreCase = true)) {
                 val hmDetails = runCatching {
                     com.sumanonline.sumanmovies.data.remote.hentaimama.HentaiMamaMobileClient()

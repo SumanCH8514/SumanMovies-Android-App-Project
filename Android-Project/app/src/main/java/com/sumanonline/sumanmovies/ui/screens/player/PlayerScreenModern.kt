@@ -102,6 +102,8 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
@@ -133,6 +135,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -2545,120 +2548,201 @@ fun SeriesPlayerScreen(
                                 ?: Season(uiState.selectedDrawerSeason, "Season ${uiState.selectedDrawerSeason}", uiState.currentSeasonEpisodes.size.coerceAtLeast(8))
                             val seasonYear = uiState.releaseYear ?: "2022"
                             val seasonMetaText = "S${String.format(Locale.US, "%02d", curSeason.seasonNumber)} - ${curSeason.name} · ${curSeason.episodeCount} eps · $seasonYear"
+                            var isEpisodesGridView by rememberSaveable(uiState.mediaId) { mutableStateOf(false) }
 
-                            Text(
-                                text = seasonMetaText,
-                                color = Color(0xFF9CA3AF),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = seasonMetaText,
+                                    color = Color(0xFF9CA3AF),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { isEpisodesGridView = !isEpisodesGridView },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isEpisodesGridView) Icons.Default.ViewList else Icons.Default.GridView,
+                                        contentDescription = if (isEpisodesGridView) "List view" else "Grid view",
+                                        tint = if (isEpisodesGridView) playerAccent else Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            LazyColumn(
-                                state = episodesListState,
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(uiState.currentSeasonEpisodes) { ep ->
-                                    val isCurrentEp = ep.seasonNumber == uiState.seasonNumber && ep.episodeNumber == uiState.episodeNumber
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isCurrentEp) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
-                                            .border(
-                                                BorderStroke(
-                                                    1.dp,
-                                                    if (isCurrentEp) playerAccent else Color.White.copy(alpha = 0.06f)
-                                                ),
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .clickable {
-                                                viewModel.playEpisode(ep.seasonNumber, ep.episodeNumber)
-                                            }
-                                            .padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(108.dp)
-                                                .height(62.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(amoledSurface(Color(0xFF181820)))
+                            if (isEpisodesGridView) {
+                                val isPortraitOrCompact = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+                                val gridColumns = if (isPortraitOrCompact) 5 else 7
+                                val chunked = remember(uiState.currentSeasonEpisodes, gridColumns) {
+                                    uiState.currentSeasonEpisodes.chunked(gridColumns)
+                                }
+                                LazyColumn(
+                                    state = episodesListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(chunked, key = { row -> row.joinToString("_") { "${it.seasonNumber}_${it.episodeNumber}" } }) { row ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            if (!ep.stillUrl.isNullOrBlank()) {
-                                                val episodeThumbUrl = remember(ep.stillUrl) {
-                                                    ep.stillUrl.replace(
-                                                        Regex("""/t/p/(?:w\d+|original)/"""),
-                                                        "/t/p/w300/"
-                                                    )
-                                                }
-                                                AsyncImage(
-                                                    model = episodeThumbUrl,
-                                                    contentDescription = ep.title,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentScale = ContentScale.Crop
-                                                )
-                                            } else {
+                                            row.forEach { ep ->
+                                                val isCurrentEp = ep.seasonNumber == uiState.seasonNumber && ep.episodeNumber == uiState.episodeNumber
                                                 Box(
                                                     modifier = Modifier
-                                                        .fillMaxSize()
+                                                        .weight(1f)
+                                                        .height(44.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
                                                         .background(
-                                                            Brush.verticalGradient(
-                                                                listOf(Color(0xFF1F1F27), Color(0xFF121217))
-                                                            )
-                                                        ),
+                                                            if (isCurrentEp) playerAccent
+                                                            else amoledSurface(Color(0xFF16161D))
+                                                        )
+                                                        .border(
+                                                            BorderStroke(
+                                                                1.dp,
+                                                                if (isCurrentEp) playerAccent
+                                                                else Color.White.copy(alpha = 0.08f)
+                                                            ),
+                                                            RoundedCornerShape(10.dp)
+                                                        )
+                                                        .clickable {
+                                                            viewModel.playEpisode(ep.seasonNumber, ep.episodeNumber)
+                                                        },
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.PlayArrow,
-                                                        contentDescription = null,
-                                                        tint = Color.White.copy(alpha = 0.5f),
-                                                        modifier = Modifier.size(20.dp)
+                                                    Text(
+                                                        text = ep.episodeNumber.toString(),
+                                                        color = if (isCurrentEp) playerAccent.contrastInk else Color.White,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                            repeat(gridColumns - row.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = episodesListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    items(uiState.currentSeasonEpisodes) { ep ->
+                                        val isCurrentEp = ep.seasonNumber == uiState.seasonNumber && ep.episodeNumber == uiState.episodeNumber
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isCurrentEp) playerAccent.copy(alpha = 0.14f) else amoledSurface(Color(0xFF16161D)))
+                                                .border(
+                                                    BorderStroke(
+                                                        1.dp,
+                                                        if (isCurrentEp) playerAccent else Color.White.copy(alpha = 0.06f)
+                                                    ),
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable {
+                                                    viewModel.playEpisode(ep.seasonNumber, ep.episodeNumber)
+                                                }
+                                                .padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(108.dp)
+                                                    .height(62.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(amoledSurface(Color(0xFF181820)))
+                                            ) {
+                                                val thumbCandidate = ep.stillUrl?.takeIf { it.isNotBlank() }
+                                                    ?: uiState.backdropUrl?.takeIf { it.isNotBlank() }
+                                                    ?: uiState.posterUrl?.takeIf { it.isNotBlank() }
+                                                if (!thumbCandidate.isNullOrBlank()) {
+                                                    val episodeThumbUrl = remember(thumbCandidate) {
+                                                        thumbCandidate.replace(
+                                                            Regex("""/t/p/(?:w\d+|original)/"""),
+                                                            "/t/p/w300/"
+                                                        )
+                                                    }
+                                                    AsyncImage(
+                                                        model = episodeThumbUrl,
+                                                        contentDescription = ep.title,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentScale = ContentScale.Crop
+                                                    )
+                                                } else {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    listOf(Color(0xFF1F1F27), Color(0xFF121217))
+                                                                )
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = Color.White.copy(alpha = 0.5f),
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+
+                                                val durationText = "${ep.durationMinutes ?: 68}m"
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(4.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(Color.Black.copy(alpha = 0.75f))
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = durationText,
+                                                        color = Color.White,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Medium
                                                     )
                                                 }
                                             }
 
-                                            val durationText = "${ep.durationMinutes ?: 68}m"
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(4.dp)
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(Color.Black.copy(alpha = 0.75f))
-                                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                                            ) {
+                                            Spacer(modifier = Modifier.width(10.dp))
+
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                val epNumPadded = String.format(Locale.US, "%02d", ep.episodeNumber)
                                                 Text(
-                                                    text = durationText,
+                                                    text = "$epNumPadded ${ep.title}",
                                                     color = Color.White,
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Medium
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Text(
+                                                    text = ep.overview ?: "No overview available for this episode.",
+                                                    color = Color(0xFF9CA3AF),
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                        }
-
-                                        Spacer(modifier = Modifier.width(10.dp))
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            val epNumPadded = String.format(Locale.US, "%02d", ep.episodeNumber)
-                                            Text(
-                                                text = "$epNumPadded ${ep.title}",
-                                                color = Color.White,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Text(
-                                                text = ep.overview ?: "No overview available for this episode.",
-                                                color = Color(0xFF9CA3AF),
-                                                fontSize = 11.sp,
-                                                lineHeight = 14.sp,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
                                         }
                                     }
                                 }

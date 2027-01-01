@@ -69,6 +69,7 @@ class GoodShortViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun cleanHistoryTitle(raw: String): String {
         return raw
+            .replace(Regex("^(?:poster|cover|thumbnail)(?:\\s*[:\\-|]\\s*|\\s+)", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""(?i)\s*-\s*s\d+e\d+.*$"""), "")
             .replace(Regex("""(?i)\s*s\d+e\d+.*$"""), "")
             .replace(Regex("""(?i)\s*-\s*episode\s*\d+.*$"""), "")
