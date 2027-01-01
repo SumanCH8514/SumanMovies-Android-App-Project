@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.4] - 2027-01-01
+
+### What's New
+- **Manga & Comic Readers (BaeToon, MangaDex, ComicLand)**: Read manga and manhwa inside a shared vertical reader with genre/provider filters, `2:3` poster artwork, list/grid chapter switching, offline chapter downloads, and Library Favorites under the new **Manga** filter (`ComicLand` is gated behind Explicit Content and excluded from Watch Tracker).
+- **GoodShort Short-Drama Provider**: Browse 9 home sections with See All grids, 29 categories, search, fresh signed HLS stream playback, full episode lists, and Continue Watching with per-item removal.
+- **AI Video Generator**: Added Text-to-Video and Image-to-Video generation inside **MediaDownloader** with reference image upload, live queue progress, audio-enabled preview, and local MP4 saving.
+- **Timed 18+ Explicit Content Gating**: Explicit Content access now uses a 30-minute auto-expiring session with a live countdown in **Settings**, a theme/AMOLED-aware age-verification modal, and direct navigation to **SumanMovies Providers** with `18+` pre-selected.
+
+### UI & Experience Improvements
+- **Player Episodes List/Grid Toggle**: Switch between List and compact Grid episode pickers inside the player, with backdrop/poster fallback when per-episode stills are unavailable.
+- **Seamless Top Header Blur & Drawer Polish**: Eliminated the hard clip seam on the blur-and-glass top header, widened the Quality & Servers source column, and smoothly auto-scrolled vertical player controls so key actions stay reachable.
+- **Library Manga Bookmarks & About Update Feedback**: Added `All` / `Anime` / `Manga` filters in Library Favorites and visible progress/update dialogs when tapping **Check for Updates** on the About screen.
+
+### Streaming & Playback
+- **Anime Server Visibility & Dramachi Filters**: Kept `SumanAnime`, `Xanime`, and `AnimeXin` selectable in the Main Player server list, restored the missing fullscreen toggle in SumanAnime, and fixed Dramachi category filtering.
+
+### Performance & Stability
+- **Manga Reader Stability**: Restored system brightness cleanly when exiting chapters (`BRIGHTNESS_OVERRIDE_NONE`) and stabilized vertical reader scrolling with cached page aspect ratios and dynamic `Referer`/`Origin` headers.
+
+### Bug Fixes
+- **GoodShort & BaeToon Fixes**: Fixed `GoodShort` episodes falling back to placeholder lists, stripped `Poster`/`Cover` noise from GoodShort titles, and fixed the `BaeToonViewModel` startup crash and `BaeToon` chapter numbering (`C. 353`).
+
+---
+
 ## [1.3.3] - 2026-12-28
 
 ### What's New

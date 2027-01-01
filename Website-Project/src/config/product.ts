@@ -2,8 +2,8 @@ import type { ChangelogEntry, FaqItem, ProductFeature, ScreenshotEntry } from "@
 
 export const androidAppSpecs = {
   packageName: "com.sumanonline.sumanmovies",
-  repositoryVersionName: "1.3.3",
-  repositoryVersionCode: 17,
+  repositoryVersionName: "1.3.4",
+  repositoryVersionCode: 18,
   minSdk: 26,
   minAndroidVersion: "Android 8.0 (API 26)",
   targetSdk: 35,
@@ -461,6 +461,25 @@ export const screenshotEntries: ScreenshotEntry[] = [
 ];
 
 export const repositoryChangelog: ChangelogEntry[] = [
+  {
+    version: "1.3.4",
+    date: "2027-01-01",
+    summary:
+      "Introduces BaeToon, MangaDex, and ComicLand manga readers with offline chapter downloads, adds the GoodShort short-drama provider and AI Video Generator, introduces a 30-minute timed Explicit Content gate with AMOLED-aware age verification, and upgrades the player Episodes drawer with a List/Grid toggle.",
+    added: [
+      "BaeToon, MangaDex, and ComicLand manga/manhwa readers with shared genre filters, offline chapter downloads, and Library Manga bookmarks.",
+      "GoodShort short-drama provider with 9 home sections, 29 categories, fresh signed HLS playback, full episode loading, and Continue Watching.",
+      "AI Video Generator (Text-to-Video & Image-to-Video) inside MediaDownloader with live SSE queue progress and local MP4 saving.",
+      "Timed 30-minute Explicit Content session with Settings countdown, AMOLED-aware age-verification modal, and List/Grid toggle in the player Episodes drawer.",
+    ],
+    changed: [
+      "Replaced the hard top-header blur seam with a smooth offscreen alpha mask and gradient scrim.",
+      "Kept SumanAnime, Xanime, and AnimeXin selectable in Streaming Servers, widened the Quality & Servers source column, and auto-scrolled vertical player controls.",
+    ],
+    fixed: [
+      "Fixed GoodShort placeholder episode fallback and Poster/Cover title noise, BaeToonViewModel startup crash and chapter numbering, Dramachi category filters, SumanAnime fullscreen toggle, and manga reader brightness leaks.",
+    ],
+  },
   {
     version: "1.3.3",
     date: "2026-12-28",
