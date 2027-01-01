@@ -40,6 +40,8 @@ data class SettingsUiState(
     val backgroundPlayback: Boolean = false,
     val hardwareAcceleration: Boolean = true,
     val explicitContentEnabled: Boolean = false,
+    val explicitContentExpiresAt: Long = 0L,
+    val showExplicitAgeDialog: Boolean = false,
     val downloadQuality: String = "Auto",
     val autoDeleteWatchedDownloads: Boolean = false,
     val wifiOnly: Boolean = false,
@@ -83,6 +85,7 @@ class SettingsViewModel(
             backgroundPlayback = preferencesManager.backgroundPlayback.value,
             hardwareAcceleration = preferencesManager.hardwareAcceleration.value,
             explicitContentEnabled = preferencesManager.explicitContentEnabled.value,
+            explicitContentExpiresAt = preferencesManager.explicitContentExpiresAt.value,
             downloadQuality = preferencesManager.downloadQuality.value,
             autoDeleteWatchedDownloads = preferencesManager.autoDeleteWatchedDownloads.value,
             wifiOnly = preferencesManager.wifiOnly.value,
@@ -93,6 +96,24 @@ class SettingsViewModel(
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            while (true) {
+                val expired = preferencesManager.checkExplicitContentExpiry()
+                if (expired || _uiState.value.explicitContentEnabled != preferencesManager.explicitContentEnabled.value) {
+                    _uiState.value = _uiState.value.copy(
+                        explicitContentEnabled = preferencesManager.explicitContentEnabled.value,
+                        explicitContentExpiresAt = preferencesManager.explicitContentExpiresAt.value
+                    )
+                }
+                val expiresAt = preferencesManager.explicitContentExpiresAt.value
+                val waitMs = if (preferencesManager.explicitContentEnabled.value && expiresAt > 0L) {
+                    (expiresAt - System.currentTimeMillis()).coerceIn(1_000L, 10_000L)
+                } else {
+                    10_000L
+                }
+                kotlinx.coroutines.delay(waitMs)
+            }
+        }
         viewModelScope.launch {
             preferencesManager.autoDeleteWatchedDownloads.collectLatest { enabled ->
                 _uiState.value = _uiState.value.copy(autoDeleteWatchedDownloads = enabled)
@@ -162,9 +183,39 @@ class SettingsViewModel(
     }
 
     fun toggleExplicitContent() {
-        val newVal = !_uiState.value.explicitContentEnabled
-        preferencesManager.setExplicitContentEnabled(newVal)
-        _uiState.value = _uiState.value.copy(explicitContentEnabled = newVal)
+        preferencesManager.checkExplicitContentExpiry()
+        if (_uiState.value.explicitContentEnabled) {
+            preferencesManager.setExplicitContentEnabled(false)
+            _uiState.value = _uiState.value.copy(
+                explicitContentEnabled = false,
+                explicitContentExpiresAt = 0L,
+                showExplicitAgeDialog = false
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(showExplicitAgeDialog = true)
+        }
+    }
+
+    fun confirmExplicitContent18Plus() {
+        preferencesManager.setExplicitContentEnabled(true)
+        _uiState.value = _uiState.value.copy(
+            explicitContentEnabled = true,
+            explicitContentExpiresAt = preferencesManager.explicitContentExpiresAt.value,
+            showExplicitAgeDialog = false
+        )
+    }
+
+    fun dismissExplicitAgeDialog() {
+        _uiState.value = _uiState.value.copy(showExplicitAgeDialog = false)
+    }
+
+    fun checkExplicitContentExpiry() {
+        if (preferencesManager.checkExplicitContentExpiry()) {
+            _uiState.value = _uiState.value.copy(
+                explicitContentEnabled = false,
+                explicitContentExpiresAt = 0L
+            )
+        }
     }
 
     fun setPreferredSubtitleLanguage(lang: String) {

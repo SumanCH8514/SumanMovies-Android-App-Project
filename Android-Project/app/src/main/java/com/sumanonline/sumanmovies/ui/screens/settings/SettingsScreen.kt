@@ -6,9 +6,11 @@ import com.sumanonline.sumanmovies.R
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import com.sumanonline.sumanmovies.ui.theme.TextSecondary
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
@@ -70,6 +73,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -111,6 +116,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onBack: () -> Unit,
     onNavigateAbout: () -> Unit = {},
+    onOpenExplicitProviders: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -426,9 +432,35 @@ fun SettingsScreen(
                         }
                         if (matches("Explicit content (18+)")) {
                             if (added) SettingsInnerDivider(dividerColor)
+                            var remainingSec by remember(state.explicitContentEnabled, state.explicitContentExpiresAt) {
+                                mutableStateOf(
+                                    if (state.explicitContentEnabled && state.explicitContentExpiresAt > 0L) {
+                                        ((state.explicitContentExpiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                                    } else 0L
+                                )
+                            }
+                            LaunchedEffect(state.explicitContentEnabled, state.explicitContentExpiresAt) {
+                                while (state.explicitContentEnabled && state.explicitContentExpiresAt > 0L) {
+                                    val left = ((state.explicitContentExpiresAt - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                                    remainingSec = left
+                                    if (left <= 0L) {
+                                        viewModel.checkExplicitContentExpiry()
+                                        break
+                                    }
+                                    kotlinx.coroutines.delay(1000L)
+                                }
+                            }
+                            val explicitSubtitle = if (state.explicitContentEnabled && remainingSec > 0L) {
+                                val mins = remainingSec / 60L
+                                val secs = remainingSec % 60L
+                                "Auto-turns off in ${mins}m ${secs.toString().padStart(2, '0')}s"
+                            } else {
+                                "18+ confirmation required · Auto-locks after 30 min"
+                            }
                             SettingsToggleRow(
                                 icon = Icons.Default.VisibilityOff,
                                 title = "Explicit content (18+)",
+                                subtitle = explicitSubtitle,
                                 checked = state.explicitContentEnabled,
                                 accent = accent,
                                 dark = dark,
@@ -896,6 +928,154 @@ fun SettingsScreen(
         )
     }
 
+    if (state.showExplicitAgeDialog) {
+        val dialogBg = if (dark) (if (amoled) Color.Black else sheetBg) else MaterialTheme.colorScheme.surface
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { viewModel.dismissExplicitAgeDialog() },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = dialogBg,
+                border = BorderStroke(1.dp, borderColor),
+                tonalElevation = 0.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFE11D48).copy(alpha = 0.16f))
+                                .border(BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = 0.45f)), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "18+",
+                                color = Color(0xFFFB7185),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Age Verification",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = primaryText
+                            )
+                            Text(
+                                text = "Explicit content (R-18+)",
+                                fontSize = 12.sp,
+                                color = secondaryText
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.dismissExplicitAgeDialog() },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = secondaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = "Are you 18 years of age or older? Confirming will enable 18+ providers and open the 18+ filter.",
+                        color = primaryText.copy(alpha = 0.9f),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (dark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.04f))
+                            .border(BorderStroke(1.dp, borderColor), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "For safety, this toggle will automatically turn off after 30 minutes.",
+                            color = secondaryText,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel.dismissExplicitAgeDialog() },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, borderColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text(
+                                text = appText(R.string.action_cancel),
+                                color = primaryText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.confirmExplicitContent18Plus()
+                                onOpenExplicitProviders()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accent,
+                                contentColor = onAccent
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text(
+                                text = "Yes, I am 18+",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (state.showUpToDateDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissUpdateDialog() },
@@ -968,6 +1148,7 @@ private fun SettingsToggleRow(
     accent: Color,
     dark: Boolean,
     primaryText: Color,
+    subtitle: String? = null,
     onToggle: () -> Unit
 ) {
     Row(
@@ -979,15 +1160,25 @@ private fun SettingsToggleRow(
     ) {
         Icon(icon, null, tint = primaryText, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Text(
-            text = title,
-            color = primaryText,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = primaryText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = if (checked) accent else TextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         Spacer(Modifier.width(10.dp))
         SettingsPillSwitch(checked = checked, accent = accent, dark = dark)
     }

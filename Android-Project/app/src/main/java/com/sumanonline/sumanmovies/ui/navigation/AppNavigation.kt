@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -178,6 +179,7 @@ fun AppNavigation(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val context = LocalContext.current
+    var pendingOpenExplicitFilter by remember { androidx.compose.runtime.mutableStateOf(false) }
 
     val libraryState by libraryViewModel.uiState.collectAsState()
     val customState by customizationViewModel.uiState.collectAsState()
@@ -776,6 +778,14 @@ fun AppNavigation(
                         onBack = { navController.popBackStack() },
                         onNavigateAbout = {
                             navController.navigate(Screen.About.route)
+                        },
+                        onOpenExplicitProviders = {
+                            pendingOpenExplicitFilter = true
+                            navController.navigate(Screen.StreamingProviders.route) {
+                                popUpTo(Screen.Home.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     )
                 }
@@ -1949,6 +1959,8 @@ fun AppNavigation(
                         onNavigateToGoodShort = { navController.navigate(Screen.GoodShort.route) },
                         onNavigateToYoTurkish = { navController.navigate(Screen.YoTurkish.route) },
                         showExplicitContent = showExplicit,
+                        openExplicitFilter = pendingOpenExplicitFilter,
+                        onExplicitFilterConsumed = { pendingOpenExplicitFilter = false },
                         onNavigateToLiveTv = { navController.navigate(Screen.LiveTv.route) },
                         onNavigateToCategory = { key, title ->
                             navController.navigate(Screen.CategoryMedia.createRoute(key, title))

@@ -99,8 +99,28 @@ class AppPreferencesManager(private val context: Context) {
     )
     val showPlayerBackdrop: StateFlow<Boolean> = _showPlayerBackdrop.asStateFlow()
 
+    private val _explicitContentExpiresAt = MutableStateFlow(
+        prefs.getLong(KEY_EXPLICIT_CONTENT_EXPIRES_AT, 0L)
+    )
+    val explicitContentExpiresAt: StateFlow<Long> = _explicitContentExpiresAt.asStateFlow()
+
     private val _explicitContentEnabled = MutableStateFlow(
-        prefs.getBoolean(KEY_EXPLICIT_CONTENT_ENABLED, false)
+        run {
+            val savedEnabled = prefs.getBoolean(KEY_EXPLICIT_CONTENT_ENABLED, false)
+            val savedExpires = prefs.getLong(KEY_EXPLICIT_CONTENT_EXPIRES_AT, 0L)
+            if (savedEnabled && savedExpires > System.currentTimeMillis()) {
+                true
+            } else {
+                if (savedEnabled) {
+                    prefs.edit()
+                        .putBoolean(KEY_EXPLICIT_CONTENT_ENABLED, false)
+                        .putLong(KEY_EXPLICIT_CONTENT_EXPIRES_AT, 0L)
+                        .apply()
+                    _explicitContentExpiresAt.value = 0L
+                }
+                false
+            }
+        }
     )
     val explicitContentEnabled: StateFlow<Boolean> = _explicitContentEnabled.asStateFlow()
 
@@ -408,9 +428,24 @@ class AppPreferencesManager(private val context: Context) {
     }
 
     fun setExplicitContentEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_EXPLICIT_CONTENT_ENABLED, enabled).apply()
+        val expiresAt = if (enabled) System.currentTimeMillis() + EXPLICIT_SESSION_DURATION_MS else 0L
+        prefs.edit()
+            .putBoolean(KEY_EXPLICIT_CONTENT_ENABLED, enabled)
+            .putLong(KEY_EXPLICIT_CONTENT_EXPIRES_AT, expiresAt)
+            .apply()
+        _explicitContentExpiresAt.value = expiresAt
         _explicitContentEnabled.value = enabled
         notifyPreferencesChanged()
+    }
+
+    fun checkExplicitContentExpiry(): Boolean {
+        val enabled = _explicitContentEnabled.value
+        val expiresAt = _explicitContentExpiresAt.value
+        if (enabled && (expiresAt <= 0L || System.currentTimeMillis() >= expiresAt)) {
+            setExplicitContentEnabled(false)
+            return true
+        }
+        return false
     }
 
     fun setPreferredSubtitleLanguage(lang: String) {
@@ -825,6 +860,8 @@ class AppPreferencesManager(private val context: Context) {
         private const val KEY_AUTO_SKIP_CREDITS = "key_auto_skip_credits"
         private const val KEY_SHOW_PLAYER_BACKDROP = "key_show_player_backdrop"
         private const val KEY_EXPLICIT_CONTENT_ENABLED = "key_explicit_content_enabled"
+        private const val KEY_EXPLICIT_CONTENT_EXPIRES_AT = "key_explicit_content_expires_at"
+        const val EXPLICIT_SESSION_DURATION_MS = 30L * 60L * 1000L
         private const val KEY_PREFERRED_SUBTITLE_LANG = "key_preferred_subtitle_lang"
         private const val KEY_PREFERRED_AUDIO_LANG = "key_preferred_audio_lang"
         private const val KEY_SUBTITLES_BY_DEFAULT = "key_subtitles_by_default"

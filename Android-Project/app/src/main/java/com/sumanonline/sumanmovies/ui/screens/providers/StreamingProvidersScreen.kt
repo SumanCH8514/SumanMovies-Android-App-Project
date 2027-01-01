@@ -149,6 +149,8 @@ fun StreamingProvidersScreen(
     onNavigateToGoodShort: (() -> Unit)? = null,
     onNavigateToYoTurkish: (() -> Unit)? = null,
     showExplicitContent: Boolean = false,
+    openExplicitFilter: Boolean = false,
+    onExplicitFilterConsumed: () -> Unit = {},
     showBackButton: Boolean = true,
     onNavigateToCategory: ((String, String) -> Unit)? = null
 ) {
@@ -252,8 +254,11 @@ fun StreamingProvidersScreen(
     var selectedFilter by rememberSaveable { mutableStateOf("All") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(showExplicitContent) {
-        if (!showExplicitContent && selectedFilter == "18+") {
+    LaunchedEffect(showExplicitContent, openExplicitFilter) {
+        if (openExplicitFilter && showExplicitContent) {
+            selectedFilter = "18+"
+            onExplicitFilterConsumed()
+        } else if (!showExplicitContent && selectedFilter == "18+") {
             selectedFilter = "All"
         }
     }
@@ -629,7 +634,7 @@ fun StreamingProvidersScreen(
                         }
                     }
                     Text(
-                        text = appText(R.string.ui_providers),
+                        text = "SumanMovies Providers",
                         color = TextPrimary,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
